@@ -48,6 +48,7 @@ import org.unigrid.hedgehog.ledger.Mint;
 import org.unigrid.hedgehog.ledger.MintSchedule;
 import org.unigrid.hedgehog.ledger.Reference;
 import org.unigrid.hedgehog.ledger.Transfer;
+import org.unigrid.hedgehog.model.bootstrap.EvmText;
 import org.unigrid.hedgehog.model.bootstrap.MintEntry;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
@@ -287,18 +288,29 @@ public final class SporkLedgerAuthority implements LedgerAuthority {
 	private Optional<MintEntry> entryOf(Location location, BigDecimal amount) {
 		final Optional<MintEntry> entry = MintEntry.of(location, amount);
 
-		if (entry.isEmpty()) {
+		/* A mint to an EVM address is a promise the ledger is not to make, so skipping one is nothing to tell of */
+		if (entry.isEmpty() && !isForEvm(location)) {
 			reportOnce("Skipped the mint entry of " + shown(location) + ": it has no amount, or its address is "
-				+ "of neither kind");
+				+ "none that the ledger holds");
 		}
 
 		return entry;
+	}
+
+	private static boolean isForEvm(Location location) {
+		return Optional.ofNullable(location.getAddress()).map(address -> address.getWif()).filter(EvmText::isStored)
+			.isPresent();
 	}
 
 	private Optional<Mint> mintOf(MintEntry entry) {
 		final OptionalLong units = entry.units();
 
 		if (units.isEmpty()) {
+			/* A mint of nothing is one that the board took back */
+			if (entry.amount().signum() == 0) {
+				return Optional.empty();
+			}
+
 			reportOnce("Skipped the mint entry of " + entry.recipient() + " at " + entry.number() + ": "
 				+ StringUtils.abbreviate(String.valueOf(entry.amount()), SHOWN_CHARACTERS)
 				+ " is not an amount of whole units of 8 decimals");

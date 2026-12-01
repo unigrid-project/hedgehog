@@ -30,24 +30,29 @@ import org.unigrid.hedgehog.model.spork.MintStorage.SporkData.Location;
 /**
 * Sums what the mint storage spork promises an address but the chain has not minted yet: every mint
 * whose height lies above the current height. A mint at or below it is already part of the chain's own
-* balances.
+* balances. No chain mints to an EVM address, so every mint to one is pending, whatever its number.
 */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PendingMints {
 	public static BigDecimal amountFor(String address, MintStorage mintStorage, int currentHeight) {
-		LegacyAddress.decode(address);
+		final boolean isEvm = EvmText.isStored(address);
+
+		if (!isEvm) {
+			LegacyAddress.decode(address);
+		}
 
 		final Map<Location, BigDecimal> mints = Objects.isNull(mintStorage) ? Map.of()
 			: mintStorage.<MintStorage.SporkData>getData().getMints();
 
 		return mints.entrySet().stream()
-			.filter(mint -> mint.getKey().getHeight() > currentHeight && isFor(address, mint.getKey()))
+			.filter(mint -> isFor(address, mint.getKey())
+				&& (isEvm || mint.getKey().getHeight() > currentHeight))
 			.map(Map.Entry::getValue).reduce(BigDecimal.ZERO, BigDecimal::add)
 			.setScale(Coin.DECIMALS, RoundingMode.DOWN);
 	}
 
-	/* A valid address has one spelling, so the mint of an address is found by its text. The requested address
-	   is decoded once to refuse one that is not valid; the many addresses of the mints are never decoded. */
+	/* A valid address has one stored spelling, so the mint of an address is found by its text. An old-style address
+	   that was asked for is decoded once to refuse one that is not valid; those of the mints are never decoded. */
 	private static boolean isFor(String address, Location location) {
 		return address.equals(location.getAddress().getWif());
 	}

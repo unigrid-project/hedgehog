@@ -71,6 +71,11 @@ public class BootstrapResourceTest extends BaseRestClientTest {
 	private static final int TIP_HEIGHT = HEIGHTS - 1;
 	private static final String ADDRESSES = "/bootstrap/addresses";
 	private static final int MAXIMUM_ADDRESSES = LegacyWhiteList.SporkData.MAX_ENTRIES;
+	private static final String EVM = "0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed";
+	private static final String EVM_CHECKSUMMED = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed";
+	private static final String EVM_UPPER = "0x" + "5AAEB6053F3E94C9B9A09F33669435E7EF1BEAED";
+	private static final String EVM_MIS_CASED = "0x5AAeb6053F3E94C9b9A09f33669435E7Ef1BeAed";
+	private static final int EVM_TIME = 1_900_000_000;
 	private static final GenericType<List<AddressBalance>> BALANCE_LIST = new GenericType<>() { };
 
 	@Inject
@@ -89,12 +94,16 @@ public class BootstrapResourceTest extends BaseRestClientTest {
 	}
 
 	private void mint(byte[] addressHash, int height, String amount) {
+		mint(LegacyAddress.encode(addressHash), height, amount);
+	}
+
+	private void mint(String address, int number, String amount) {
 		if (Objects.isNull(sporkDatabase.getMintStorage())) {
 			sporkDatabase.setMintStorage(new MintStorage());
 		}
 
 		sporkDatabase.getMintStorage().<MintStorage.SporkData>getData().getMints().put(
-			new Location(new Address(LegacyAddress.encode(addressHash)), height), new BigDecimal(amount)
+			new Location(new Address(address), number), new BigDecimal(amount)
 		);
 	}
 
@@ -155,6 +164,85 @@ public class BootstrapResourceTest extends BaseRestClientTest {
 
 		assertThat(balance.getBalance(), equalTo(new BigDecimal("3.00000000")));
 		assertThat(balance.getTransactionCount(), equalTo(0));
+	}
+
+	/* An EVM address has no balance of the old chain, so what it is promised is all it is owed */
+	@Example
+	@SneakyThrows
+	public void shouldReportThePendingMintsOfAnEvmAddressWithNoTransactions() {
+		writeSnapshot();
+		mint(EVM, EVM_TIME, "3");
+
+		final AddressBalance balance = client.getEntity("/bootstrap/address/" + EVM, AddressBalance.class);
+
+		assertThat(balance.getAddress(), equalTo(EVM));
+		assertThat(balance.getBalance(), equalTo(new BigDecimal("3.00000000")));
+		assertThat(balance.getTransactionCount(), equalTo(0));
+	}
+
+	/* A spelled address is the one the client typed, whether it carries the checksum of its mixed case or no check */
+	@Example
+	@SneakyThrows
+	public void shouldAnswerAnEvmAddressInTheSpellingThatIsTyped() {
+		writeSnapshot();
+		mint(EVM, EVM_TIME, "2");
+
+		for (final String typed : List.of(EVM, EVM_CHECKSUMMED, EVM_UPPER)) {
+			final AddressBalance balance = client.getEntity("/bootstrap/address/" + typed, AddressBalance.class);
+
+			assertThat(typed, balance.getAddress(), equalTo(typed));
+			assertThat(typed, balance.getBalance(), equalTo(new BigDecimal("2.00000000")));
+			assertThat(typed, balance.getTransactionCount(), equalTo(0));
+		}
+	}
+
+	@Example
+	@SneakyThrows
+	public void shouldNotFindAnEvmAddressWithoutAPromise() {
+		writeSnapshot();
+
+		final Response response = client.get("/bootstrap/address/" + EVM);
+
+		assertThat(response.getStatus(), equalTo(Response.Status.NOT_FOUND.getStatusCode()));
+	}
+
+	/* A mint of nothing takes back a promise, so an address that only has cancelled mints is not found */
+	@Example
+	@SneakyThrows
+	public void shouldNotFindAnEvmAddressWhoseMintsAreAllCancelled() {
+		writeSnapshot();
+		mint(EVM, EVM_TIME, "0");
+
+		final Response response = client.get("/bootstrap/address/" + EVM);
+
+		assertThat(response.getStatus(), equalTo(Response.Status.NOT_FOUND.getStatusCode()));
+	}
+
+	@Example
+	@SneakyThrows
+	public void shouldAddNoCancelledMintToThePromise() {
+		writeSnapshot();
+		mint(EVM, EVM_TIME, "0");
+		mint(EVM, EVM_TIME + 1, "2");
+
+		final AddressBalance balance = client.getEntity("/bootstrap/address/" + EVM, AddressBalance.class);
+
+		assertThat(balance.getBalance(), equalTo(new BigDecimal("2.00000000")));
+	}
+
+	@Example
+	@SneakyThrows
+	public void shouldRejectAnEvmAddressWhoseMixedCaseDoesNotHoldTheChecksum() {
+		writeSnapshot();
+
+		try {
+			client.get("/bootstrap/address/" + EVM_MIS_CASED);
+			throw new AssertionError("An EVM address with a wrong checksum was accepted");
+
+		} catch (ResponseOddityException expected) {
+			assertThat(expected.getMessage(), startsWith(
+				String.valueOf(Response.Status.BAD_REQUEST.getStatusCode())));
+		}
 	}
 
 	@Example
@@ -280,6 +368,21 @@ public class BootstrapResourceTest extends BaseRestClientTest {
 			AddressBalance.class).getBalance()));
 		assertThat(found.get(1).getBalance(), equalTo(new BigDecimal("3.00000000")));
 		assertThat(found.get(1).getTransactionCount(), equalTo(0));
+	}
+
+	/** An address asked twice, in two spellings or the same one, is answered once, so nothing is counted twice. */
+	@Example
+	@SneakyThrows
+	public void shouldAnswerAnAddressAskedTwiceOnlyOnce() {
+		writeSnapshot();
+		mint(EVM, EVM_TIME, "3");
+
+		final String legacy = LegacyAddress.encode(ADDRESS_HASH);
+		final List<AddressBalance> found = client.post(ADDRESSES,
+			Entity.json(List.of(legacy, EVM, EVM_CHECKSUMMED, legacy))).readEntity(BALANCE_LIST);
+
+		assertThat(found.stream().map(AddressBalance::getAddress).toList(), equalTo(List.of(legacy, EVM)));
+		assertThat(found.get(1).getBalance(), equalTo(new BigDecimal("3.00000000")));
 	}
 
 	/** A malformed address, or more addresses than the cap, makes the whole list a malformed request. */

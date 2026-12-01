@@ -53,6 +53,8 @@ import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 public class MintEntryTest {
 	private static final int ACCOUNT_BYTES = 32;
 	private static final int LEGACY_BYTES = 20;
+	private static final String EVM = "0x" + "ab".repeat(LEGACY_BYTES);
+	private static final String EVM_UPPER = "0x" + "AB".repeat(LEGACY_BYTES);
 	private static final long UNSIGNED_MAXIMUM = 4_294_967_295L;
 	private static final long TIP_HEIGHT = 1_000;
 	private static final long TIP_TIME = 1_700_000_000_000L;
@@ -144,6 +146,13 @@ public class MintEntryTest {
 		assertThat(entry(tampered, 7), equalTo(Optional.empty()));
 		assertThat(entry(legacy + legacy, 7), equalTo(Optional.empty()));
 		assertThat(entry(legacy, 7).isPresent(), is(true));
+	}
+
+	/* The ledger holds no EVM address, so a mint to one is a promise that a node answers for and no MintEntry */
+	@Example
+	public void readsNothingFromAnEvmAddress() {
+		assertThat(entry(EVM, 7), equalTo(Optional.empty()));
+		assertThat(entry(EVM_UPPER, 7), equalTo(Optional.empty()));
 	}
 
 	@Example
@@ -389,6 +398,30 @@ public class MintEntryTest {
 				() -> MintEntry.heightOf(account, number)).getMessage();
 
 			assertThat(message, containsString("ledger account"));
+			assertThat(message, containsString("4294967295"));
+			assertThat(message, containsString(Long.toString(number)));
+		}
+	}
+
+	@Example
+	public void takesATimeForAStoredEvmAddressAsForALedgerAccount() {
+		assertThat(MintEntry.takesTime(EVM), is(true));
+		assertThat(MintEntry.takesTime(EVM_UPPER), is(false));
+
+		assertThat(MintEntry.heightOf(EVM, 0), equalTo(0));
+		assertThat(MintEntry.heightOf(EVM, 1_900_000_000L), equalTo(1_900_000_000));
+		assertThat(MintEntry.heightOf(EVM, 2_147_483_648L), equalTo(Integer.MIN_VALUE));
+		assertThat(MintEntry.heightOf(EVM, 4_000_000_000L), equalTo((int) 4_000_000_000L));
+		assertThat(MintEntry.heightOf(EVM, UNSIGNED_MAXIMUM), equalTo(-1));
+	}
+
+	@Example
+	public void refusesAnEvmNumberThatIsNotATimeOfThirtyTwoBits() {
+		for (long number : new long[] { -1, UNSIGNED_MAXIMUM + 1, Long.MAX_VALUE, Long.MIN_VALUE }) {
+			final String message = assertThrows(IllegalArgumentException.class,
+				() -> MintEntry.heightOf(EVM, number)).getMessage();
+
+			assertThat(message, containsString("0x"));
 			assertThat(message, containsString("4294967295"));
 			assertThat(message, containsString(Long.toString(number)));
 		}

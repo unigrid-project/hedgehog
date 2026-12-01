@@ -30,6 +30,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.apache.commons.lang3.Validate;
 import org.unigrid.hedgehog.model.Address;
+import org.unigrid.hedgehog.model.bootstrap.EvmText;
 import org.unigrid.hedgehog.model.bootstrap.LedgerText;
 import org.unigrid.hedgehog.model.bootstrap.MintEntry;
 import org.unigrid.hedgehog.model.spork.BoardKeyChain;
@@ -110,7 +111,16 @@ public final class SporkContent {
 
 		mints.validate();
 		changed(mints.getMints(), (MintStorage.SporkData) stored, MintStorage.SporkData::getMints)
+			.filter(mint -> !isCancellation(mint, (MintStorage.SporkData) stored))
 			.forEach(mint -> requireMintable(mint.getKey(), mint.getValue()));
+	}
+
+	/* An amount of nothing on an entry that the stored spork holds voids that mint, which is the one way to take a
+	   wrong one back, as no version drops an entry */
+	private static boolean isCancellation(Map.Entry<Location, BigDecimal> mint, MintStorage.SporkData stored) {
+		return Objects.nonNull(mint.getValue()) && mint.getValue().signum() == 0
+			&& SporkAmount.isWithinBounds(mint.getValue()) && Objects.nonNull(stored)
+			&& stored.getMints().containsKey(mint.getKey());
 	}
 
 	/* The amount is judged first, by the bounds of the wire: an exponent could write out as gigabytes */
@@ -121,18 +131,18 @@ public final class SporkContent {
 		Validate.isTrue(Objects.nonNull(amount) && SporkAmount.isWithinBounds(amount), "%san amount has %s", mint,
 			AMOUNT_BOUNDS);
 
-		final MintEntry entry = MintEntry.of(location, amount).orElseThrow(() -> new IllegalArgumentException(mint
-			+ "the address is neither an old-style Unigrid address nor a ledger account of 64 lower-case "
-			+ "hexadecimal characters"));
+		Validate.isTrue(EvmText.isStored(wif) || Optional.ofNullable(wif).flatMap(LedgerText::address).isPresent(),
+			"%sthe address is neither an old-style Unigrid address, a ledger account of 64 lower-case "
+				+ "hexadecimal characters nor 0x and 40 lower-case hexadecimal characters", mint);
 
 		try {
-			MintEntry.heightOf(wif, entry.number());
+			MintEntry.heightOf(wif, Integer.toUnsignedLong(location.getHeight()));
 		} catch (IllegalArgumentException ex) {
 			throw new IllegalArgumentException(mint + ex.getMessage(), ex);
 		}
 
-		Validate.isTrue(entry.units().isPresent(), "%sthe amount is below one unit (0.00000001) or above what the "
-			+ "ledger counts (92233720368.54775807)", mint);
+		Validate.isTrue(MintEntry.countedUnits(amount).isPresent(), "%sthe amount is below one unit (0.00000001) "
+			+ "or above what the ledger counts (92233720368.54775807)", mint);
 	}
 
 	private static void mintSupply(MintSupply.SporkData data) {

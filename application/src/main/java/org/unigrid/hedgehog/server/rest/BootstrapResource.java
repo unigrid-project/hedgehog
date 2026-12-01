@@ -33,13 +33,16 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.unigrid.hedgehog.model.bootstrap.ChainHeight;
 import org.unigrid.hedgehog.model.bootstrap.AddressBalance;
 import org.unigrid.hedgehog.model.bootstrap.AddressTransaction;
 import org.unigrid.hedgehog.model.bootstrap.BootstrapSnapshot;
+import org.unigrid.hedgehog.model.bootstrap.EvmText;
 import org.unigrid.hedgehog.model.bootstrap.Holder;
 import org.unigrid.hedgehog.model.bootstrap.PendingMints;
 import org.unigrid.hedgehog.model.bootstrap.SnapshotReader;
@@ -90,8 +93,11 @@ public class BootstrapResource extends CDIBridgeResource {
 		}
 
 		try {
-			final Optional<AddressBalance> balance = reader.get().balanceOf(address);
-			final BigDecimal pending = PendingMints.amountFor(address,
+			/* The snapshot holds nothing for an EVM address, which the old chain did not have */
+			final Optional<String> evm = EvmText.typed(address);
+			final Optional<AddressBalance> balance = evm.isPresent() ? Optional.empty()
+				: reader.get().balanceOf(address);
+			final BigDecimal pending = PendingMints.amountFor(evm.orElse(address),
 				(MintStorage) sporkDatabase.counting(GridSpork.Type.MINT_STORAGE),
 				chainHeight.current().orElseThrow()
 			);
@@ -114,7 +120,8 @@ public class BootstrapResource extends CDIBridgeResource {
 	/**
 	 * Many addresses in one request, each answered by the lookup of one address, so that a client checking a list needs
 	 * one request rather than one per address and both answer alike. An address that lookup does not find is left out;
-	 * a malformed or missing address, or more than the cap, is a malformed request (400).
+	 * a malformed or missing address, or more than the cap, is a malformed request (400). An address asked for twice,
+	 * in whatever spelling, is answered once, so that a client that adds the answers up counts nothing twice.
 	 */
 	@Path("/addresses") @POST
 	@Consumes(MediaType.APPLICATION_JSON)
@@ -124,8 +131,13 @@ public class BootstrapResource extends CDIBridgeResource {
 		}
 
 		final List<AddressBalance> found = new ArrayList<>();
+		final Set<String> asked = new HashSet<>();
 
 		for (final String address : addresses) {
+			if (!asked.add(EvmText.typed(address).orElse(address))) {
+				continue;
+			}
+
 			final Response answer = balance(address);
 
 			if (answer.getStatus() == Response.Status.OK.getStatusCode()) {

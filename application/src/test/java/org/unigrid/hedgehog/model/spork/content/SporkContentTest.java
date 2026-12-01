@@ -49,6 +49,7 @@ import org.unigrid.hedgehog.model.spork.VestingStorage.SporkData.Vesting;
 public class SporkContentTest {
 	private static final String OLD = LegacyAddress.encode(new byte[20]);
 	private static final String ACCOUNT = "ab".repeat(32);
+	private static final String EVM = "0x" + "ab".repeat(20);
 	private static final int HEIGHT = 4_200_000;
 
 	private static MintStorage mintOf(String address, int height, String amount) {
@@ -106,6 +107,20 @@ public class SporkContentTest {
 		assertThat(refusal(mintOf(OLD, -1, "5"), null), containsString("height of the old chain"));
 	}
 
+	/* An amount of nothing voids an entry that the stored spork holds, and is no mint of its own anywhere else */
+	@Example
+	public void shouldTakeACancellationOfAMintThatTheStoredSporkHolds() {
+		SporkContent.validate(mintOf(EVM, HEIGHT, "0"), mintOf(EVM, HEIGHT, "5"));
+		SporkContent.validate(mintOf(ACCOUNT, HEIGHT, "0"), mintOf(ACCOUNT, HEIGHT, "5"));
+	}
+
+	@Example
+	public void shouldRefuseACancellationOfAMintThatTheStoredSporkDoesNotHold() {
+		assertThat(refusal(mintOf(EVM, HEIGHT, "0"), null), containsString(EVM));
+		assertThat(refusal(mintOf(EVM, HEIGHT, "0"), mintOf(OLD, HEIGHT, "5")), containsString(EVM));
+		assertThat(refusal(mintOf(EVM, HEIGHT + 1, "0"), mintOf(EVM, HEIGHT, "5")), containsString(EVM));
+	}
+
 	/* A version stored before a rule existed was taken then; only what a new version changes is judged */
 	@Example
 	public void shouldJudgeOnlyTheMintsThatTheNewVersionChanges() {
@@ -155,7 +170,7 @@ public class SporkContentTest {
 	   terminal does not show, so a new vesting is to an address as a mint is */
 	@Example
 	public void shouldRefuseAVestingToAnAddressThatIsNoneOfALedger() {
-		for (String address : List.of(OLD + "​", "garbage", ACCOUNT.toUpperCase(), ACCOUNT.substring(1))) {
+		for (String address : List.of(OLD + "​", "garbage", ACCOUNT.toUpperCase(), ACCOUNT.substring(1), EVM)) {
 			final VestingStorage spork = new VestingStorage();
 
 			spork.<VestingStorage.SporkData>getData().getVestingAddresses().put(new Address(address), vesting());

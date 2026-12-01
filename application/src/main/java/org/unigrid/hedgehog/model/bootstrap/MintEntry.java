@@ -45,7 +45,11 @@ import org.unigrid.hedgehog.model.spork.MintStorage.SporkData.Location;
    The snapshot tip is no part of it, since no snapshot balance can exist for such an account. Upper-case hex is not
    an account, which leaves one spelling per account and so one reference per grant.
 
-   An address that is neither is an entry the ledger cannot mint, which is for the caller to skip.
+   An EVM address, 0x and 40 lower-case hex characters (see EvmText): its number is a time like that of an account.
+   The ledger holds no such address, so the entry is a promise that a node answers for and the ledger skips.
+
+   An address that is none of these is an entry no node takes. The last two are no MintEntry, as the ledger cannot
+   mint them, which is for the caller to skip.
  */
 public record MintEntry(Address recipient, long number, BigDecimal amount) {
 	public enum Kind {
@@ -76,13 +80,18 @@ public record MintEntry(Address recipient, long number, BigDecimal amount) {
 	/* The int to keep for a number that was typed or sent. One rule for the command line and the node, so they agree
 	   on what a number may be for each kind of address. */
 	public static int heightOf(final String address, final long number) {
-		return LedgerText.isAccount(address) ? secondsOf(number) : oldHeightOf(number);
+		return takesTime(address) ? secondsOf(number) : oldHeightOf(number);
+	}
+
+	/* Whether the number of an address is a time, as it is for every address that the old chain did not have */
+	public static boolean takesTime(final String address) {
+		return LedgerText.isAccount(address) || EvmText.isStored(address);
 	}
 
 	private static int secondsOf(final long number) {
 		if (number < 0 || number > MAXIMUM_NUMBER) {
-			throw new IllegalArgumentException("A ledger account takes a time in whole seconds from 0 to "
-				+ MAXIMUM_NUMBER + " (1970 to 2106), found " + number);
+			throw new IllegalArgumentException("A ledger account or 0x address takes a time in whole "
+				+ "seconds from 0 to " + MAXIMUM_NUMBER + " (1970 to 2106), found " + number);
 		}
 
 		return (int) number;
@@ -114,7 +123,12 @@ public record MintEntry(Address recipient, long number, BigDecimal amount) {
 	}
 
 	public OptionalLong units() {
-		final BigInteger units = unitsOf(amount);
+		return countedUnits(amount);
+	}
+
+	/* The whole units of an amount that can be minted: at least one, and no more than a long counts */
+	public static OptionalLong countedUnits(final BigDecimal coins) {
+		final BigInteger units = unitsOf(coins);
 
 		return units.signum() > 0 && units.bitLength() < Long.SIZE ? OptionalLong.of(units.longValueExact())
 			: OptionalLong.empty();

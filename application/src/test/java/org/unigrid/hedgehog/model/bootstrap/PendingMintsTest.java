@@ -37,6 +37,8 @@ public class PendingMintsTest {
 	private static final String ADDRESS = LegacyAddress.encode(new byte[Hashing.ADDRESS_HASH_SIZE]);
 	private static final String OTHER_ADDRESS = LegacyAddress.encode(filledHash((byte) 1));
 	private static final String LEDGER_ACCOUNT = "ab".repeat(AccountKey.SIZE);
+	private static final String EVM = "0x" + "ab".repeat(20);
+	private static final String OTHER_EVM = "0x" + "cd".repeat(20);
 	private static final int MINTS_OF_OTHERS = 200;
 
 	private final MintStorage mintStorage = new MintStorage();
@@ -113,6 +115,31 @@ public class PendingMintsTest {
 
 		assertThat(pending(), equalTo(new BigDecimal("2.00000000")));
 		assertThat(decodes.get(), is(1));
+	}
+
+	/* No chain mints to an EVM address, so every promise to one is still pending, whatever its number says */
+	@Example
+	public void shouldCountEveryMintToAnEvmAddressWhateverItsNumber() {
+		mint(EVM, 0, "1");
+		mint(EVM, CURRENT_HEIGHT, "2");
+		mint(EVM, CURRENT_HEIGHT - 1, "4");
+
+		assertThat(PendingMints.amountFor(EVM, mintStorage, CURRENT_HEIGHT), equalTo(new BigDecimal("7.00000000")));
+	}
+
+	@Example
+	public void shouldCountNoMintOfAnotherEvmAddress() {
+		mint(OTHER_EVM, CURRENT_HEIGHT - 1, "5");
+
+		assertThat(PendingMints.amountFor(EVM, mintStorage, CURRENT_HEIGHT).signum(), is(0));
+	}
+
+	@Example
+	public void shouldCountNothingOfACancelledMint() {
+		mint(EVM, CURRENT_HEIGHT - 1, "0");
+		mint(EVM, CURRENT_HEIGHT + 1, "2");
+
+		assertThat(PendingMints.amountFor(EVM, mintStorage, CURRENT_HEIGHT), equalTo(new BigDecimal("2.00000000")));
 	}
 
 	@Example
