@@ -21,6 +21,7 @@ package org.unigrid.hedgehog.server.rest;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import java.math.BigDecimal;
+import java.util.List;
 import lombok.SneakyThrows;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
@@ -52,6 +53,10 @@ public class MintStorageResourceNumberTest extends BaseRestClientTest {
 	private static final int HASH_LENGTH = 20;
 	private static final long UNSIGNED_MAXIMUM = 4_294_967_295L;
 	private static final String URL = "/gridspork/mint-storage/";
+	private static final String EVM = "0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed";
+	private static final String EVM_CHECKSUMMED = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed";
+	private static final String EVM_UPPER = "0x" + "5AAEB6053F3E94C9B9A09F33669435E7EF1BEAED";
+	private static final int EVM_TIME = 1_900_000_000;
 
 	@Provide
 	public Arbitrary<String> accounts() {
@@ -107,6 +112,22 @@ public class MintStorageResourceNumberTest extends BaseRestClientTest {
 
 		growAndCosign(address, height, amount);
 		assertStored(address, Integer.toString(height), height, amount);
+	}
+
+	/* The spork holds one spelling per EVM address, and the path takes any spelling that holds its checksum */
+	@SneakyThrows
+	@Property(tries = 1, shrinking = ShrinkingMode.OFF)
+	public void showsTheMintOfAnEvmAddressInWhateverSpellingIsTyped(
+		@ForAll("provideSignature") Signature signature) {
+
+		final BigDecimal amount = BigDecimal.TEN;
+
+		growAndCosign(EVM, EVM_TIME, amount);
+
+		for (String typed : List.of(EVM, EVM_CHECKSUMMED, EVM_UPPER)) {
+			assertThat(new BigDecimal(client.getEntity(URL + typed + "/" + EVM_TIME, String.class)),
+				comparesEqualTo(amount));
+		}
 	}
 
 	@Property(tries = 1, shrinking = ShrinkingMode.OFF)
