@@ -19,7 +19,6 @@
 package org.unigrid.hedgehog.service.ledger;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.nio.file.FileSystem;
 import java.nio.file.Path;
@@ -35,8 +34,6 @@ import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 import lombok.SneakyThrows;
-import mockit.Delegate;
-import mockit.Expectations;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
 import net.jqwik.api.lifecycle.AfterTry;
@@ -56,7 +53,6 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.unigrid.hedgehog.service.ledger.LedgerFleet.COIN;
 import org.unigrid.hedgehog.Hedgehog;
 import org.unigrid.hedgehog.command.HedgehogCli;
-import org.unigrid.hedgehog.model.option.RestOptions;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
 import org.unigrid.hedgehog.ledger.AccountKey;
 import org.unigrid.hedgehog.ledger.Claim;
@@ -121,34 +117,9 @@ public class LedgerCommandsAcceptanceTest extends BaseLedgerAcceptanceTest {
 		super.ready();
 	}
 
-	/* The options are mocked in the base of the fleet tests, so their getters answer what the servers were set up with.
-	   They read the fields instead, where picocli puts what the line says. */
-	private static void readTheLine() {
-		new Expectations() {{
-			RestOptions.getHost(); minTimes = 0; result = fieldOf("host");
-			RestOptions.getPort(); minTimes = 0; result = fieldOf("port");
-			RestOptions.getToken(); minTimes = 0; result = fieldOf("token");
-		}};
-	}
-
-	private static Delegate<Object> fieldOf(final String name) {
-		return new Delegate<Object>() {
-			@SneakyThrows
-			Object read() {
-				final Field field = RestOptions.class.getDeclaredField(name);
-
-				field.setAccessible(true);
-				return field.get(null);
-			}
-		};
-	}
-
 	private HedgehogCli.Result cli(final RestServer node, final String... command) {
-		readTheLine();
-
-		return HedgehogCli.run(() -> new CommandLine(Hedgehog.class).registerConverter(Path.class, keys::getPath),
-			Stream.concat(Stream.of("cli", "-R", node.getHostName(), "-r", String.valueOf(node.getPort()),
-				"--resttoken", node.getToken(), "ledger"), Stream.of(command)).toArray(String[]::new));
+		return FleetCli.run(() -> new CommandLine(Hedgehog.class).registerConverter(Path.class, keys::getPath),
+			node, Stream.concat(Stream.of("ledger"), Stream.of(command)).toArray(String[]::new));
 	}
 
 	private HedgehogCli.Result cli(final int node, final String... command) {
