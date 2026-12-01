@@ -19,12 +19,15 @@
 package org.unigrid.hedgehog.server.rest;
 
 import jakarta.inject.Inject;
+import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import java.math.BigDecimal;
 import java.util.List;
+import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.ShrinkingMode;
+import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -38,22 +41,36 @@ import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.MintStorage;
 import org.unigrid.hedgehog.model.spork.MintStorage.SporkData.Location;
+import org.unigrid.hedgehog.model.spork.MintSupply;
 import org.unigrid.hedgehog.model.spork.PendingSporks;
+import org.unigrid.hedgehog.model.spork.SporkDatabase;
 
 /* A mint that no node can make is refused when it is handed to a node, not found out by every node when it is due: an
-   amount of nothing, below one unit of 1e-8, beyond what a long counts or with more decimals than the wire carries,
-   and an address that is neither of the two forms. An amount that would write out as gigabytes cannot be signed at
-   all, and the command line refuses it first (SporkContentTest). */
+   amount below one unit of 1e-8 (except an entry of nothing that takes back one the stored spork holds), beyond what a
+   long counts or with more decimals than the wire carries, and an address that is none of the forms. An amount that
+   would write out as gigabytes cannot be signed at all, and the command line refuses it first (SporkContentTest). */
 public class MintStorageResourceAmountTest extends BaseRestClientTest {
 	private static final String ACCOUNT = "ab".repeat(32);
 	private static final String OLD = LegacyAddress.encode(new byte[20]);
+	private static final String EVM = "0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed";
+	private static final String EVM_CHECKSUMMED = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed";
+	private static final String EVM_UPPER = "0x" + "5AAEB6053F3E94C9B9A09F33669435E7EF1BEAED";
 	private static final int NUMBER = 4_200_000;
 
 	@Inject private PendingSporks pendingSporks;
 
+	@Inject private SporkDatabase sporkDatabase;
+
 	@BeforeTry
 	public void leaveNoProposalOfTheTriesBefore() {
 		pendingSporks.remove(Type.MINT_STORAGE);
+	}
+
+	/* A maximum supply set by one test would cap the next, so it is lifted again */
+	@AfterTry
+	public void liftTheMaximumSupplyOfTheTest() {
+		sporkDatabase.setMintSupply(null);
+		pendingSporks.remove(Type.MINT_SUPPLY);
 	}
 
 	private Status grow(final String address, final String amount) {
@@ -91,13 +108,42 @@ public class MintStorageResourceAmountTest extends BaseRestClientTest {
 	}
 
 	@Property(tries = 1, shrinking = ShrinkingMode.OFF)
-	public void refusesAnAddressThatIsNeitherAnOldAddressNorAnAccountInLowerCase(
-		@ForAll("provideSignature") final Signature signature) {
+	public void takesAnEvmAddressInTheStoredLowerCase(@ForAll("provideSignature") final Signature signature) {
+		assertThat(grow(EVM, "5"), equalTo(Status.ACCEPTED));
+	}
 
+	@Property(tries = 1, shrinking = ShrinkingMode.OFF)
+	public void refusesAnAddressThatIsNoneOfTheForms(@ForAll("provideSignature") final Signature signature) {
 		for (final String address : List.of(ACCOUNT.toUpperCase(), "garbage", "abc" + ACCOUNT, ACCOUNT.substring(1),
-			"0123456789")) {
+			"0123456789", EVM_CHECKSUMMED, EVM_UPPER)) {
 
 			assertRefused(address, "5");
 		}
+	}
+
+	/* An amount of nothing takes back a mint that the stored spork holds, and only one that it holds */
+	@Example
+	public void takesACancellationOnlyOfAMintThatTheStoredSporkHolds() {
+		mockNetworkKeys();
+
+		final Response proposal = propose(Type.MINT_STORAGE, (MintStorage.SporkData data) -> data.getMints()
+			.put(new Location(new Address(EVM), NUMBER), BigDecimal.ONE));
+
+		assertThat(Status.fromStatusCode(cosign(proposal).getStatus()), equalTo(Status.OK));
+		assertRefused(OLD, "0");
+		assertThat(grow(EVM, "0"), equalTo(Status.ACCEPTED));
+	}
+
+	/* The mints still to be made are bounded by the counted maximum supply */
+	@Property(tries = 1, shrinking = ShrinkingMode.OFF)
+	public void refusesAMintSporkThatPromisesMoreThanTheCountedMaximumSupply(
+		@ForAll("provideSignature") final Signature signature) {
+
+		final Response supply = propose(Type.MINT_SUPPLY,
+			(MintSupply.SporkData data) -> data.setMaxSupply(new BigDecimal("2")));
+
+		assertThat(Status.fromStatusCode(cosign(supply).getStatus()), equalTo(Status.OK));
+		assertRefused(EVM, "3");
+		assertThat(grow(EVM, "2"), equalTo(Status.ACCEPTED));
 	}
 }

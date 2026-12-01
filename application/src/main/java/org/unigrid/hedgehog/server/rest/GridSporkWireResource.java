@@ -29,6 +29,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.Optional;
 import org.apache.commons.lang3.Validate;
+import org.unigrid.hedgehog.model.bootstrap.ChainHeight;
 import org.unigrid.hedgehog.model.cdi.CDIBridgeInject;
 import org.unigrid.hedgehog.model.cdi.CDIBridgeResource;
 import org.unigrid.hedgehog.model.network.Topology;
@@ -41,6 +42,8 @@ import org.unigrid.hedgehog.model.spork.SporkDatabase;
 import org.unigrid.hedgehog.model.spork.SporkIntake;
 import org.unigrid.hedgehog.model.spork.SporkLag;
 import org.unigrid.hedgehog.model.spork.SporkRelease;
+import org.unigrid.hedgehog.model.spork.MintSupply;
+import org.unigrid.hedgehog.model.spork.content.MintCap;
 import org.unigrid.hedgehog.model.spork.content.SporkContent;
 
 /* The sporks as a board member signs them on their own machine: the command line reads the stored spork and the
@@ -67,6 +70,9 @@ public class GridSporkWireResource extends CDIBridgeResource {
 
 	@CDIBridgeInject
 	private SporkLag lag;
+
+	@CDIBridgeInject
+	private ChainHeight chainHeight;
 
 	@Path("/wire/{type}") @GET
 	@Produces(MediaType.APPLICATION_OCTET_STREAM)
@@ -103,6 +109,7 @@ public class GridSporkWireResource extends CDIBridgeResource {
 			spork = SporkWire.decode(wire);
 			Validate.isTrue(SporkRelease.isTaken(spork.getType()), TAKES_NO, spork.getType());
 			SporkContent.validate(spork, sporkDatabase.get(spork.getType()));
+			requireWithinSupply(spork);
 		} catch (IllegalArgumentException ex) {
 			return refused(Response.Status.BAD_REQUEST, ex.getMessage());
 		}
@@ -115,6 +122,14 @@ public class GridSporkWireResource extends CDIBridgeResource {
 		   the network has moved on */
 		lag.record(spork, sporkDatabase, SporkLag.LOCAL);
 		return spork.isPending() ? hold(spork) : store(spork);
+	}
+
+	/* Judged here and not by the rules of the content, as it takes the supply spork and the tip that this node holds */
+	private void requireWithinSupply(GridSpork spork) {
+		if (spork.getType() == GridSpork.Type.MINT_STORAGE) {
+			MintCap.require(spork, sporkDatabase.get(spork.getType()),
+				(MintSupply) sporkDatabase.counting(GridSpork.Type.MINT_SUPPLY), chainHeight.current());
+		}
 	}
 
 	private static boolean isSignedByTheBoard(GridSpork spork) {
