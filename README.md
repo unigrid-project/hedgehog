@@ -30,6 +30,8 @@ __In development or planned:__
 </p>
 
 ## Documentation
+How the board makes a mint is described in [Minting](documentation/minting.md).
+
 The [wiki](https://github.com/unigrid-project/hedgehog/wiki) gives a short overview of each part:
 
 - [Architecture overview](https://github.com/unigrid-project/hedgehog/wiki/Architecture-overview)
