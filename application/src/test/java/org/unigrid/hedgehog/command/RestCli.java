@@ -16,7 +16,7 @@
     If not, see <http://www.gnu.org/licenses/> and <https://github.com/unigrid-project/hedgehog>.
  */
 
-package org.unigrid.hedgehog.service.ledger;
+package org.unigrid.hedgehog.command;
 
 import java.lang.reflect.Field;
 import java.util.function.Supplier;
@@ -26,17 +26,18 @@ import lombok.NoArgsConstructor;
 import lombok.SneakyThrows;
 import mockit.Delegate;
 import mockit.Expectations;
-import org.unigrid.hedgehog.command.HedgehogCli;
 import org.unigrid.hedgehog.model.option.RestOptions;
 import org.unigrid.hedgehog.server.rest.RestServer;
 import picocli.CommandLine;
 
-/* A command of `cli` as a person runs it, against the real REST server of one node of a fleet. The options are mocked
-   in the base of the fleet tests, so their getters answer what the servers were set up with. They read the fields
-   instead, where picocli puts what the line says. */
+/* A command of `cli` as a person runs it, against the real REST server of one node of a test network. The options
+   are mocked in the base of the network tests, so their getters answer what the servers were set up with. They read
+   the fields instead, where picocli puts what the line says. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class FleetCli {
-	static HedgehogCli.Result run(final Supplier<CommandLine> line, final RestServer node, final String... command) {
+public final class RestCli {
+	public static HedgehogCli.Result run(final Supplier<CommandLine> line, final RestServer node,
+		final String... command) {
+
 		readTheLine();
 
 		return HedgehogCli.run(line, Stream.concat(Stream.of("cli", "-R", node.getHostName(), "-r",

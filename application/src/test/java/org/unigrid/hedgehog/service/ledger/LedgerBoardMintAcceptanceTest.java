@@ -42,6 +42,7 @@ import static org.hamcrest.Matchers.is;
 import org.unigrid.hedgehog.Hedgehog;
 import org.unigrid.hedgehog.client.rest.RestClient;
 import org.unigrid.hedgehog.command.HedgehogCli;
+import org.unigrid.hedgehog.command.RestCli;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
 import org.unigrid.hedgehog.ledger.AccountKey;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
@@ -77,7 +78,7 @@ public class LedgerBoardMintAcceptanceTest extends BaseLedgerAcceptanceTest {
 	}
 
 	private HedgehogCli.Result cli(final int node, final String... command) {
-		return FleetCli.run(() -> new CommandLine(Hedgehog.class), fleet().restOf(node), command);
+		return RestCli.run(() -> new CommandLine(Hedgehog.class), fleet().restOf(node), command);
 	}
 
 	private static HedgehogCli.Result succeeded(final HedgehogCli.Result result) {

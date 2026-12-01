@@ -53,6 +53,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.unigrid.hedgehog.service.ledger.LedgerFleet.COIN;
 import org.unigrid.hedgehog.Hedgehog;
 import org.unigrid.hedgehog.command.HedgehogCli;
+import org.unigrid.hedgehog.command.RestCli;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
 import org.unigrid.hedgehog.ledger.AccountKey;
 import org.unigrid.hedgehog.ledger.Claim;
@@ -118,7 +119,7 @@ public class LedgerCommandsAcceptanceTest extends BaseLedgerAcceptanceTest {
 	}
 
 	private HedgehogCli.Result cli(final RestServer node, final String... command) {
-		return FleetCli.run(() -> new CommandLine(Hedgehog.class).registerConverter(Path.class, keys::getPath),
+		return RestCli.run(() -> new CommandLine(Hedgehog.class).registerConverter(Path.class, keys::getPath),
 			node, Stream.concat(Stream.of("ledger"), Stream.of(command)).toArray(String[]::new));
 	}
 
