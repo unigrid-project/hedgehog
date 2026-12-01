@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Starts four ledger validators from the built jar on this machine, takes the spork database of an earlier build
 # through the launch, sets the sporks of a private network, follows a coin from a mint to a transfer, and changes the
-# board keys while the network runs. The nodes dial no seeds, trust board keys made here and bind to the loopback, so
-# nothing touches the real network.
+# board keys while the network runs. It then restarts the nodes as the release runs them, without the preview and the
+# ledger, and has two board members make a mint at two nodes that the wallet beside every node sees. The nodes dial no
+# seeds, trust board keys made here and bind to the loopback, so nothing touches the real network.
 # Usage: rehearsal/ledger-rehearsal.sh [snapshot]
 # The snapshot defaults to ~/hedgehog-release/bootstrap.dat. A copy of it is made and signed with a test key, because
 # a node uses only a snapshot that its own board keys have signed. The hash in the genesis does not change by that.
@@ -339,5 +340,134 @@ for n in $(seq "$NODES"); do
 	node "$n" ledger info | grep -q "$CHAIN" || fail "node $n is on another chain than the genesis"
 done
 
+# The nodes as the release runs them: without the preview and without the ledger, on the spork databases they saved
+# when they stopped. A board member proposes mints at node 1, another co-signs them at node 3, and the wallet that runs
+# beside any node then sees them, the way Janus reads them: a legacy address at /bootstrap/address, which adds the
+# mints above the tip of the snapshot, and a new (EVM) address from the mint storage spork.
+log "release: the nodes restarted without the preview and the ledger"
+for n in $(seq "$NODES"); do
+	node "$n" stop > /dev/null
+	until_true 60 "node $n to stop" stopped "$n"
+done
+
+start_release_node() {
+	local n=$1
+	XDG_DATA_HOME="$WORK/n$n" HEDGEHOG_REST_TOKEN="token$n" "$JAVA" -jar "$JAR" daemon --no-seeds -H 127.0.0.1 \
+		-p $((P2P_BASE + n)) -r $((REST_BASE + n)) --network-keys "$NETWORK_KEYS" --no-s3 -vv >> "n$n.log" 2>&1 &
+	PIDS[n]=$!
+}
+
+mints_count() { node "$1" gridspork-get mint-storage | grep -q '"counting" : true'; }
+for n in $(seq "$NODES"); do
+	start_release_node "$n"
+done
+for n in $(seq "$NODES"); do
+	until_true 120 "node $n to run as the release with the mints it held" mints_count "$n"
+done
+for n in $(seq 2 "$NODES"); do
+	node "$n" node-add "127.0.0.1:$((P2P_BASE + 1))" > /dev/null
+done
+
+# rest <n> <path>: the body of what node n answers to a GET; status 1 when it has nothing there (204 or 404)
+rest() {
+	local answer status
+	answer=$(curl -sk -w '\n%{http_code}' -H "Authorization: Bearer token$1" \
+		"https://127.0.0.1:$((REST_BASE + $1))$2") || return 2
+	status=${answer##*$'\n'}
+	case $status in
+		200) printf '%s' "${answer%$'\n'*}" ;;
+		204|404) return 1 ;;
+		*) return 2 ;;
+	esac
+}
+
+# legacy_balance <n> <address>: what the wallet shows for a legacy address, or none when the node knows nothing of it
+legacy_balance() {
+	local body status=0
+	body=$(rest "$1" "/bootstrap/address/$2") || status=$?
+	case $status in
+		0) python3 -I -c 'import json, sys; from decimal import Decimal
+print(json.loads(sys.stdin.read(), parse_float=Decimal)["balance"])' <<< "$body" ;;
+		1) echo none ;;
+		*) return 1 ;;
+	esac
+}
+
+# promised <n> <address>: what the wallet shows for a new address, the sum of the mints of the spork keyed by it in
+# either case, or none when that is nothing
+promised() {
+	local body status=0
+	body=$(rest "$1" /gridspork/mint-storage) || status=$?
+	case $status in
+		0) python3 -I -c 'import json, sys; from decimal import Decimal
+mints = json.loads(sys.stdin.read(), parse_float=Decimal)["data"]["mints"]
+owed = sum((Decimal(amount) for key, amount in mints.items()
+	if key.rsplit("/", 1)[0].lower() == sys.argv[1].lower()), Decimal(0))
+print(owed if owed > 0 else "none")' "$2" <<< "$body" ;;
+		1) echo none ;;
+		*) return 1 ;;
+	esac
+}
+
+# wallet_sees <n> <legacy_balance|promised> <address> <amount|none>
+wallet_sees() {
+	local seen
+	seen=$("$2" "$1" "$3") || return 1
+	if [ "$seen" = none ] || [ "$4" = none ]; then
+		[ "$seen" = "$4" ]
+	else
+		python3 -I -c 'import sys; from decimal import Decimal
+sys.exit(Decimal(sys.argv[1]) != Decimal(sys.argv[2]))' "$seen" "$4"
+	fi
+}
+
+plus() { python3 -I -c 'import sys; from decimal import Decimal; print(Decimal(sys.argv[1]) + Decimal(sys.argv[2]))' "$@"; }
+
+# A legacy address that the snapshot holds, one that it does not, and a new address in the mixed case of its checksum
+TIP=$(rest 1 /bootstrap | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["tipHeight"])')
+HOLDER=$(rest 1 /bootstrap/holders/0 | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["address"])')
+NEWCOMER=$(python3 -I -c 'import hashlib, os
+raw = bytes([40]) + os.urandom(20)
+raw += hashlib.sha256(hashlib.sha256(raw).digest()).digest()[:4]
+digits, number, text = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz", int.from_bytes(raw, "big"), ""
+while number:
+	number, digit = divmod(number, 58)
+	text = digits[digit] + text
+print(text)')
+EVM=0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed
+HELD=$(legacy_balance 1 "$HOLDER")
+[ "$HELD" != none ] || fail "node 1 shows nothing for $HOLDER, the first holder of the snapshot"
+
+log "release: board key 2 proposes mints at node 1, above the tip $TIP for the legacy addresses"
+node 1 gridspork-grow mint-storage --address "$HOLDER" --height $((TIP + 1000)) -D 5 -k "$BOARD2_PRIVATE" > /dev/null
+node 1 gridspork-grow mint-storage --address "$NEWCOMER" --height $((TIP + 1)) -D 1.5 -k "$BOARD2_PRIVATE" > /dev/null
+node 1 gridspork-grow mint-storage --address "$EVM" --time "$(date -u -d '+30 days' +%Y-%m-%dT%H:%M:%SZ)" -D 3.25 \
+	-k "$BOARD2_PRIVATE" > /dev/null
+
+for n in $(seq "$NODES"); do
+	wallet_sees "$n" legacy_balance "$HOLDER" "$HELD" || fail "a proposal alone changed $HOLDER on node $n"
+	wallet_sees "$n" legacy_balance "$NEWCOMER" none || fail "a proposal alone showed $NEWCOMER on node $n"
+	wallet_sees "$n" promised "$EVM" none || fail "a proposal alone showed $EVM on node $n"
+done
+
+pending_digests() { node "$1" gridspork-pending | awk '/"digest" :/ { gsub(/[",]/, "", $3); print $3 }'; }
+DIGEST=$(pending_digests 1)
+[ "$(echo "$DIGEST" | wc -w)" -eq 1 ] || fail "expected one proposal of mints on node 1, found: $DIGEST"
+reached_node_3() { [ "$(pending_digests 3)" = "$DIGEST" ]; }
+until_true 120 "the proposal to reach node 3" reached_node_3
+
+log "release: board key 3 co-signs at node 3"
+node 3 gridspork-cosign -k "$BOARD3_PRIVATE" "$DIGEST" > cosign-mints.txt
+grep -qF "Co-signed $DIGEST" cosign-mints.txt || fail "node 3 did not take the co-signature; see cosign-mints.txt"
+
+log "release: the wallet beside every node sees the mints"
+for n in $(seq "$NODES"); do
+	until_true 120 "$HOLDER to show the mint on node $n" wallet_sees "$n" legacy_balance "$HOLDER" "$(plus "$HELD" 5)"
+	wallet_sees "$n" legacy_balance "$NEWCOMER" 1.5 || fail "node $n shows another balance for $NEWCOMER"
+	wallet_sees "$n" promised "$EVM" 3.25 || fail "the spork of node $n promises $EVM another amount"
+	wallet_sees "$n" legacy_balance "$EVM" 3.25 || fail "node $n shows another balance for $EVM"
+done
+
 log "PASS: the sporks of an earlier build launched on every node, $NODES validators, one chain, mint and transfers"\
-" seen on every node, the board keys changed on every node"
+" seen on every node, the board keys changed on every node, and a mint co-signed across nodes seen by the wallet"\
+" beside every node as the release runs them"

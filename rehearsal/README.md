@@ -6,6 +6,13 @@ a third key comes in and the first is switched off, the change reaches every nod
 again, a second transfer goes through under them, and the switched-off key signs nothing. It builds the jar when
 there is none.
 
+Last, it restarts the nodes as the release runs them, without the preview and the ledger. Board key 2 proposes
+mints at node 1: to a legacy address of the snapshot and to one it does not hold, both above its tip, and to an
+EVM address. Board key 3 co-signs them at node 3. The script then reads every node the way the Janus wallet does:
+`/bootstrap/address` for a legacy address, which adds the mints above the tip, and `/gridspork/mint-storage` for
+an EVM address. A proposal alone must show nothing, and after the co-signature every node must show each amount.
+This part needs `curl` and `python3`.
+
 Before the sporks are set, it rehearses the launch with the spork database of an earlier build, the test fixture
 `legacy-spork.db`: node 4 starts on it and leaves its sporks out, two board keys sign it with `util spork-db sign
 --key-file`, `util spork-db import` refuses while node 1 runs and installs it once node 1 is stopped, and every node
