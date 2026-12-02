@@ -93,7 +93,7 @@ public class BoardKeysRecordCommandTest {
 
 		assertThat(first.out(), allOf(containsString("Recorded in"), containsString("change 0, made at "
 			+ ADDING.getMadeAt()), containsString(NOTHING_AWAITS)));
-		assertThat(again.out(), equalTo(NOTHING_AWAITS + "\n"));
+		assertThat(again.out(), equalTo(NOTHING_AWAITS + System.lineSeparator()));
 		assertThat(again.err(), equalTo(""));
 	}
 

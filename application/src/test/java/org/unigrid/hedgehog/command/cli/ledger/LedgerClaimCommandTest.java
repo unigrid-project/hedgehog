@@ -157,7 +157,7 @@ public class LedgerClaimCommandTest {
 			ACCOUNT.toUpperCase(Locale.ROOT));
 
 		assertThat(outcome.cli().exitCode(), equalTo(0));
-		assertThat(outcome.cli().out(), containsString("Text to sign: " + TEXT + "\n"));
+		assertThat(outcome.cli().out(), containsString("Text to sign: " + TEXT + System.lineSeparator()));
 		assertThat(outcome.cli().out(), not(containsString(ACCOUNT.toUpperCase(Locale.ROOT))));
 	}
 

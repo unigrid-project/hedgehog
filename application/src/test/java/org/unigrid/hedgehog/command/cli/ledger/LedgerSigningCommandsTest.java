@@ -27,6 +27,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
@@ -192,9 +193,14 @@ public class LedgerSigningCommandsTest {
 
 			assertThat(refused.cli().err().lines().toList(), equalTo(List.of(command.signed(), PRINTABLE)));
 			assertThat(errored.cli().err().lines().toList(), equalTo(List.of(PRINTABLE)));
-			assertThat(refused.cli().err().chars().noneMatch(LedgerSigningCommandsTest::isStray), equalTo(true));
-			assertThat(errored.cli().err().chars().noneMatch(LedgerSigningCommandsTest::isStray), equalTo(true));
+			assertThat(shown(refused.cli().err()).noneMatch(LedgerSigningCommandsTest::isStray), equalTo(true));
+			assertThat(shown(errored.cli().err()).noneMatch(LedgerSigningCommandsTest::isStray), equalTo(true));
 		}
+	}
+
+	/* The line separator of the platform ends a line, whatever its characters */
+	private static IntStream shown(final String text) {
+		return text.replace(System.lineSeparator(), "\n").chars();
 	}
 
 	private static boolean isStray(final int character) {

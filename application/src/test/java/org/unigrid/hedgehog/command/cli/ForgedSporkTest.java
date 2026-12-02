@@ -274,7 +274,8 @@ public class ForgedSporkTest {
 	}
 
 	private static boolean isPrintable(String text) {
-		return text.codePoints().allMatch(point -> point == '\n' || !Character.isISOControl(point));
+		return text.replace(System.lineSeparator(), "\n").codePoints()
+			.allMatch(point -> point == '\n' || !Character.isISOControl(point));
 	}
 
 	/* A terminal acts on control characters, which a node can put in what it answers and in the data it holds */
