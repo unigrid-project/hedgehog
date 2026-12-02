@@ -40,8 +40,9 @@ public final class RestCli {
 
 		readTheLine();
 
+		/* A token may begin with a dash, which would read as an option of its own after a space */
 		return HedgehogCli.run(line, Stream.concat(Stream.of("cli", "-R", node.getHostName(), "-r",
-			String.valueOf(node.getPort()), "--resttoken", node.getToken()), Stream.of(command))
+			String.valueOf(node.getPort()), "--resttoken=" + node.getToken()), Stream.of(command))
 			.toArray(String[]::new));
 	}
 

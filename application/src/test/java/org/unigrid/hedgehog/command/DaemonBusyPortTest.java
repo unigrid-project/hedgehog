@@ -128,8 +128,8 @@ public class DaemonBusyPortTest {
 
 		try {
 			return HedgehogCli.run("daemon", "-v", "--nethost", HOST, "--netport", String.valueOf(netPort),
-				"--resthost", HOST, "--restport", String.valueOf(restPort), "--resttoken", RestToken.generate(),
-				"--no-seeds");
+				"--resthost", HOST, "--restport", String.valueOf(restPort),
+				"--resttoken=" + RestToken.generate(), "--no-seeds");
 		} finally {
 			stopper.interrupt();
 		}

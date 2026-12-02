@@ -91,7 +91,7 @@ public class InboundCeilingDefaultNodeTest extends BaseDefaultNodeTest {
 			OptionsCli.parse(List.of("daemon"), "--nethost",
 				HOST.map(InetAddress::getHostAddress).orElse(NetOptions.getHost()), "--netport",
 				String.valueOf(NetOptions.getPort()), "--resthost", RestOptions.getHost(), "--restport",
-				String.valueOf(RestOptions.getPort()), "--resttoken", RestOptions.getToken(), "--no-seeds",
+				String.valueOf(RestOptions.getPort()), "--resttoken=" + RestOptions.getToken(), "--no-seeds",
 				"--s3host", S3Options.getHost(), "--s3port", String.valueOf(S3Options.getPort()),
 				"--netmaxinbound", String.valueOf(CEILING));
 		}

@@ -45,8 +45,8 @@ public class DefaultNodeHook implements BeforeContainerHook {
 		try (FreePort net = FreePort.hold(); FreePort rest = FreePort.hold(); FreePort s3 = FreePort.hold()) {
 			OptionsCli.parse(List.of("daemon"), "--nethost", "localhost", "--netport",
 				String.valueOf(net.getNumber()), "--resthost", "localhost", "--restport",
-				String.valueOf(rest.getNumber()), "--resttoken", RestToken.generate(), "--no-seeds", "--s3host",
-				"localhost", "--s3port", String.valueOf(s3.getNumber()));
+				String.valueOf(rest.getNumber()), "--resttoken=" + RestToken.generate(), "--no-seeds",
+				"--s3host", "localhost", "--s3port", String.valueOf(s3.getNumber()));
 		}
 	}
 }

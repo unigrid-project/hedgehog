@@ -76,7 +76,7 @@ public class RestServerPortTest {
 
 	private static RestServer serverOn(final int port) {
 		OptionsCli.parse(List.of("daemon"), "--resthost", "localhost", "--restport", String.valueOf(port),
-			"--resttoken", RestToken.generate());
+			"--resttoken=" + RestToken.generate());
 
 		return new RestServer();
 	}

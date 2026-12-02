@@ -200,7 +200,7 @@ public class PreviewCommandDefaultNodeTest extends BaseDefaultNodeTest {
 	private HedgehogCli.Result run(Hidden hidden) {
 		final List<String> arguments = new ArrayList<>(List.of("cli", "--nethost", NetOptions.getHost(), "--netport",
 			String.valueOf(NetOptions.getPort()), "--resthost", RestOptions.getHost(), "--restport",
-			String.valueOf(RestOptions.getPort()), "--resttoken", RestOptions.getToken(), "--no-seeds"));
+			String.valueOf(RestOptions.getPort()), "--resttoken=" + RestOptions.getToken(), "--no-seeds"));
 
 		arguments.addAll(List.of(hidden.words()));
 

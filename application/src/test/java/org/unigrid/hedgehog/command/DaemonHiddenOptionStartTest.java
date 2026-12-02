@@ -71,7 +71,7 @@ public class DaemonHiddenOptionStartTest extends BaseDefaultNodeTest {
 		public void beforeContainer(ContainerLifecycleContext context) {
 			final List<String> arguments = new ArrayList<>(List.of("daemon", "--nethost", NetOptions.getHost(),
 				"--netport", String.valueOf(NetOptions.getPort()), "--resthost", RestOptions.getHost(), "--restport",
-				String.valueOf(RestOptions.getPort()), "--resttoken", RestOptions.getToken(), "--no-seeds",
+				String.valueOf(RestOptions.getPort()), "--resttoken=" + RestOptions.getToken(), "--no-seeds",
 				"--s3host", S3Options.getHost(), "--s3port", String.valueOf(S3Options.getPort())));
 
 			arguments.addAll(HIDDEN);
