@@ -18,6 +18,7 @@
 
 package org.unigrid.hedgehog.model.bootstrap;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -44,44 +45,34 @@ public final class SnapshotReader {
 	private final ByteBuffer entries;
 	private final ByteBuffer transactions;
 	private final int addressCount;
-	private SignatureStatus signature;
+	private final SignatureStatus signature;
 
-	private SnapshotReader(FileChannel channel, Path path) throws IOException {
-		this.header = map(channel, "header", 0, SnapshotFormat.HEADER_SIZE, 1);
-		this.fields = SnapshotHeader.of(header, path).verifyFormat();
-
-		this.addressCount = (int) nonNegative("address count", header.getInt(SnapshotFormat.ADDRESS_COUNT_OFFSET));
-		final long entryCount = nonNegative("entry count", header.getLong(SnapshotFormat.ENTRY_COUNT_OFFSET));
-		final long transactionCount = nonNegative("transaction count",
-			header.getLong(SnapshotFormat.TRANSACTION_COUNT_OFFSET));
-		final long blockTimeCount = nonNegative("tip height", header.getInt(SnapshotFormat.TIP_HEIGHT_OFFSET)) + 1;
-
-		this.addresses = map(channel, "address table", header.getLong(SnapshotFormat.ADDRESS_TABLE_OFFSET),
-			addressCount, SnapshotFormat.ADDRESS_RECORD_SIZE);
-		this.blockTimes = map(channel, "block time table", header.getLong(SnapshotFormat.BLOCK_TIME_TABLE_OFFSET),
-			blockTimeCount, SnapshotFormat.BLOCK_TIME_RECORD_SIZE);
-		this.entries = map(channel, "entry table", header.getLong(SnapshotFormat.ENTRY_TABLE_OFFSET),
-			entryCount, SnapshotFormat.ENTRY_RECORD_SIZE);
-		this.transactions = map(channel, "transaction table",
-			header.getLong(SnapshotFormat.TRANSACTION_TABLE_OFFSET), transactionCount, Hashing.HASH_SIZE);
+	private SnapshotReader(FileChannel channel, Layout layout, SignatureStatus signature) throws IOException {
+		this.header = layout.header();
+		this.fields = layout.fields();
+		this.addressCount = layout.addressCount();
+		this.addresses = layout.addresses().map(channel);
+		this.blockTimes = layout.blockTimes().map(channel);
+		this.entries = layout.entries().map(channel);
+		this.transactions = layout.transactions().map(channel);
+		this.signature = signature;
 	}
 
+	/* Nothing of a file that is refused is mapped: Windows replaces no file while a mapping of it lives, which is
+	   until the garbage collector frees the buffer, and the snapshot of the release is fetched over a refused one.
+	   The tables are mapped from the channel that the header was read from, whatever is at the path by then. */
 	public static SnapshotReader open(Path path) throws IOException {
-		final SnapshotReader reader;
-
 		try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ)) {
-			reader = new SnapshotReader(channel, path);
+			final Layout layout = Layout.of(channel, path);
+			final SignatureStatus status = SnapshotSignature.read(path).getStatus();
+
+			if (status == SignatureStatus.INVALID || status == SignatureStatus.MALFORMED) {
+				throw new IOException("The snapshot at " + path + " has a signature that does not "
+					+ "verify against any trusted key and will not be used");
+			}
+
+			return new SnapshotReader(channel, layout, status);
 		}
-
-		final SignatureStatus status = SnapshotSignature.read(path).getStatus();
-
-		if (status == SignatureStatus.INVALID || status == SignatureStatus.MALFORMED) {
-			throw new IOException("The snapshot at " + path + " has a signature that does not "
-				+ "verify against any trusted key and will not be used");
-		}
-
-		reader.signature = status;
-		return reader;
 	}
 
 	public SnapshotInfo getInfo() {
@@ -241,7 +232,7 @@ public final class SnapshotReader {
 
 	/* The header is untrusted: a count or an offset that is negative, or a table that does not fit in the file,
 	   is refused as a damaged file, as mapping it would fail in other ways than an I/O error */
-	private static ByteBuffer map(FileChannel channel, String table, long offset, long count, int recordSize)
+	private static Region region(FileChannel channel, String table, long offset, long count, int recordSize)
 		throws IOException {
 
 		nonNegative(table + " offset", offset);
@@ -256,6 +247,52 @@ public final class SnapshotReader {
 			throw new IOException("Snapshot " + table + " at " + offset + " runs past the end of the file");
 		}
 
-		return channel.map(FileChannel.MapMode.READ_ONLY, offset, size);
+		return new Region(table, offset, size);
+	}
+
+	/* The header, read into memory, and where it says the tables are, each checked against the file */
+	private record Layout(ByteBuffer header, SnapshotHeader fields, int addressCount, Region addresses,
+		Region blockTimes, Region entries, Region transactions) {
+
+		static Layout of(FileChannel channel, Path path) throws IOException {
+			final ByteBuffer header = region(channel, "header", 0, SnapshotFormat.HEADER_SIZE, 1).read(channel);
+			final SnapshotHeader fields = SnapshotHeader.of(header, path).verifyFormat();
+
+			final int addressCount = (int) nonNegative("address count",
+				header.getInt(SnapshotFormat.ADDRESS_COUNT_OFFSET));
+			final long entryCount = nonNegative("entry count", header.getLong(SnapshotFormat.ENTRY_COUNT_OFFSET));
+			final long transactionCount = nonNegative("transaction count",
+				header.getLong(SnapshotFormat.TRANSACTION_COUNT_OFFSET));
+			final long blockTimeCount = nonNegative("tip height",
+				header.getInt(SnapshotFormat.TIP_HEIGHT_OFFSET)) + 1;
+
+			return new Layout(header, fields, addressCount,
+				region(channel, "address table", header.getLong(SnapshotFormat.ADDRESS_TABLE_OFFSET), addressCount,
+					SnapshotFormat.ADDRESS_RECORD_SIZE),
+				region(channel, "block time table", header.getLong(SnapshotFormat.BLOCK_TIME_TABLE_OFFSET),
+					blockTimeCount, SnapshotFormat.BLOCK_TIME_RECORD_SIZE),
+				region(channel, "entry table", header.getLong(SnapshotFormat.ENTRY_TABLE_OFFSET), entryCount,
+					SnapshotFormat.ENTRY_RECORD_SIZE),
+				region(channel, "transaction table", header.getLong(SnapshotFormat.TRANSACTION_TABLE_OFFSET),
+					transactionCount, Hashing.HASH_SIZE));
+		}
+	}
+
+	private record Region(String table, long offset, long size) {
+		ByteBuffer read(FileChannel channel) throws IOException {
+			final ByteBuffer buffer = ByteBuffer.allocate((int) size);
+
+			while (buffer.hasRemaining()) {
+				if (channel.read(buffer, offset + buffer.position()) < 0) {
+					throw new EOFException("Snapshot " + table + " at " + offset + " runs past the end of the file");
+				}
+			}
+
+			return buffer.flip();
+		}
+
+		ByteBuffer map(FileChannel channel) throws IOException {
+			return channel.map(FileChannel.MapMode.READ_ONLY, offset, size);
+		}
 	}
 }
