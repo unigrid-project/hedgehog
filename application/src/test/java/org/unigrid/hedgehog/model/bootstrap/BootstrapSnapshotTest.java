@@ -246,9 +246,9 @@ public class BootstrapSnapshotTest {
 		assertThat(snapshot.getReader().isPresent(), equalTo(true));
 	}
 
-	/* The channel that maps the tables is closed before the signature is read from the path, so a snapshot that is
-	   moved into place in between is signed as the file it replaced is served. The next request has to see that the
-	   file is not the one that was mapped. */
+	/* The signature is read from the path, and the tables are mapped from the channel that was opened before, so a
+	   snapshot that is moved into place in between is signed as the file it replaced is served. The next request has
+	   to see that the file is not the one that was mapped. */
 	@Example
 	@SneakyThrows
 	public void shouldMapTheSnapshotThatReplacedOneWhileItsSignatureWasRead() {
