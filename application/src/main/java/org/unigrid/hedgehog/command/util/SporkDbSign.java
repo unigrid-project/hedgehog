@@ -20,6 +20,8 @@ package org.unigrid.hedgehog.command.util;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.json.JsonWriteFeature;
+import com.fasterxml.jackson.core.util.DefaultIndenter;
+import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -58,8 +60,11 @@ import picocli.CommandLine.Spec;
 		+ " Any other spork signed once is refused, as is one stamped ahead of the clock."
 )
 public class SporkDbSign implements Runnable {
+	/* The data is shown with line feeds whatever the platform, as the carriage return of Windows is a control
+	   character that refuses the spork */
 	private static final ObjectWriter JSON = new JsonConfiguration().getContext(ChunkData.class)
-		.writerWithDefaultPrettyPrinter().with(JsonWriteFeature.ESCAPE_NON_ASCII);
+		.writer(new DefaultPrettyPrinter().withObjectIndenter(new DefaultIndenter("  ", "\n")))
+		.with(JsonWriteFeature.ESCAPE_NON_ASCII);
 
 	@Parameters(index = "0", paramLabel = "<file>", description = "The spork database to sign.")
 	private Path file;
