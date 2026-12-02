@@ -84,13 +84,14 @@ public class TestServer {
 
 	private static void mockOptions() {
 		new Expectations() {{
-			int port = FreePortFinder.findFreeLocalPort();
-
+			/* Each call moves the finder on. Asking for the port after the last one would leave it to be handed to
+			   the next caller as well, and a host that lets a port be bound twice, once to an address and once to
+			   every address, calls it free. */
 			NetOptions.getHost(); result = "localhost";
-			NetOptions.getPort(); result = port;
+			NetOptions.getPort(); result = FreePortFinder.findFreeLocalPort();
 			NetOptions.getMaxInbound(); result = ConnectionLimiter.MAX_IN_ALL; minTimes = 0;
 			RestOptions.getHost(); result = "localhost";
-			RestOptions.getPort(); result = FreePortFinder.findFreeLocalPort(port + 1);
+			RestOptions.getPort(); result = FreePortFinder.findFreeLocalPort();
 		}};
 	}
 }
