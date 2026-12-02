@@ -467,14 +467,15 @@ public class SporkLedgerAuthorityTest {
 
 	/* The ledger judges every due mint once for each tick of the node and once for each block it checks, so a
 	   judgement that looks through all the entries makes thousands of them take seconds and the node falls behind.
-	   Four times the entries may take about four times as long, never the sixteen times of a scan per judgement; the
-	   two are timed side by side, so a busy machine slows both and no bound in milliseconds is needed. */
+	   Sixteen times the entries may take some sixteen times as long, and more on a host whose caches hold the few but
+	   not the many, never the 256 times of a scan per judgement; the two are timed side by side, so a busy machine
+	   slows both and no bound in milliseconds is needed. */
 	@Example
 	public void shouldJudgeThousandsOfDueMintsInTimeThatDoesNotGrowWithTheSquareOfTheirNumber() {
-		final long few = fastestJudgementOfAll(2_000);
-		final long many = fastestJudgementOfAll(8_000);
+		final long few = fastestJudgementOfAll(1_000);
+		final long many = fastestJudgementOfAll(16_000);
 
-		assertThat(many, lessThan(10 * few + Duration.ofMillis(20).toNanos()));
+		assertThat(many, lessThan(80 * few + Duration.ofMillis(20).toNanos()));
 	}
 
 	private static long fastestJudgementOfAll(int entries) {
