@@ -30,12 +30,14 @@ import java.util.Map;
 import java.util.stream.IntStream;
 import lombok.SneakyThrows;
 import net.jqwik.api.Arbitrary;
+import net.jqwik.api.Assume;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.LongRange;
+import org.apache.commons.lang3.SystemUtils;
 import org.unigrid.hedgehog.ledger.LegacyAddress;
 import org.unigrid.hedgehog.ledger.MintSchedule;
 import org.unigrid.hedgehog.model.bootstrap.AddressBalance;
@@ -108,6 +110,9 @@ public class LedgerSnapshotTest {
 	@Example
 	@SneakyThrows
 	public void shouldKeepAnsweringFromTheSnapshotItWasBuiltOn() {
+		/* Windows replaces no file that is mapped, and the snapshot here is mapped as it is replaced */
+		Assume.that(!SystemUtils.IS_OS_WINDOWS);
+
 		final String hash = "11".repeat(LegacyAddress.SIZE);
 		final Path file = AddressSnapshots.write(Map.of(hash, 5L));
 		final BootstrapSnapshot bootstrap = new BootstrapSnapshot(file);
