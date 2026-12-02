@@ -458,6 +458,8 @@
 					<forkCount>${system.numcores}</forkCount>
 					<systemPropertyVariables>
 						<testoutput.target>${project.build.directory}</testoutput.target>
+						<!-- Picocli takes the bash of a Windows runner for a terminal and colours what the tests read -->
+						<picocli.ansi>false</picocli.ansi>
 					</systemPropertyVariables>
 					<enableAssertions>true</enableAssertions>
 				</configuration>
