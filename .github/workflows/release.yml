@@ -98,6 +98,11 @@ jobs:
           distribution: temurin
           cache: maven
 
+      # macOS routes only 127.0.0.1; the proxy exit tests bind and dial more of 127.0.0.0/8
+      - name: Alias the loopback addresses the proxy tests use
+        if: runner.os == 'macOS'
+        run: for last in 2 3 10 200; do sudo ifconfig lo0 alias 127.0.0.$last up; done
+
       - name: Test the application and the modules it needs
         shell: bash
         run: mvn -B -ntp -pl application -am test -DskipTests=${{ inputs.skip-tests == true }}
