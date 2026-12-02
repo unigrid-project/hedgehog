@@ -45,7 +45,7 @@ public class BootstrapMissingFileTest {
 
 	private void assertNamesTheMissingFile(HedgehogCli.Result result, int exitCode, Path file) {
 		assertThat(result.err().lines().toList(),
-			equalTo(List.of("Cannot access " + file + ": no such file or directory")));
+			equalTo(List.of("Cannot access " + BootstrapCli.named(file) + ": no such file or directory")));
 		assertThat(result.exitCode(), equalTo(exitCode));
 		result.assertNoStackTrace();
 	}

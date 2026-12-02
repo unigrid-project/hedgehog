@@ -39,6 +39,12 @@ public final class BootstrapCli {
 		return HedgehogCli.run(Stream.concat(Stream.of("bootstrap"), Stream.of(args)).toArray(String[]::new));
 	}
 
+	/* A failure names its file as the file system of the platform reads the name, which for a path in memory has
+	   other separators on Windows */
+	public static String named(Object file) {
+		return Path.of(file.toString()).toString();
+	}
+
 	/* A stand-in for classes whose constructor needs a real snapshot; a MockUp answers its methods */
 	public static <T> T withoutConstructor(Class<T> type) {
 		return OBJENESIS.newInstance(type);

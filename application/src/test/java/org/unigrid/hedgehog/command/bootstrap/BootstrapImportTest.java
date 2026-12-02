@@ -166,7 +166,8 @@ public class BootstrapImportTest {
 
 		result.assertNoStackTrace();
 		assertThat(result.out(), equalTo(""));
-		assertThat(result.err().lines().toList(), equalTo(List.of("Cannot access /blocks: permission denied")));
+		assertThat(result.err().lines().toList(), equalTo(List.of("Cannot access " + BootstrapCli.named("/blocks")
+			+ ": permission denied")));
 		assertThat(result.exitCode(), equalTo(ExitCode.FAILED));
 	}
 
@@ -181,7 +182,8 @@ public class BootstrapImportTest {
 
 		result.assertNoStackTrace();
 		assertThat(result.out(), equalTo(""));
-		assertThat(result.err().lines().toList(), equalTo(List.of("Cannot write " + snapshot + ": Is a directory")));
+		assertThat(result.err().lines().toList(), equalTo(List.of("Cannot write " + BootstrapCli.named(snapshot)
+			+ ": Is a directory")));
 		assertThat(result.exitCode(), equalTo(ExitCode.FAILED));
 	}
 

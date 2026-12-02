@@ -113,7 +113,7 @@ public class BootstrapInfoTest {
 
 		assertThat(result.exitCode(), equalTo(ExitCode.UNUSABLE));
 		assertThat(result.err().lines().toList(),
-			equalTo(List.of("Cannot access " + snapshot + ": permission denied")));
+			equalTo(List.of("Cannot access " + BootstrapCli.named(snapshot) + ": permission denied")));
 		result.assertNoStackTrace();
 	}
 }

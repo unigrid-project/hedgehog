@@ -199,7 +199,7 @@ public class BootstrapFetchTest {
 
 		assertThat(result.exitCode(), equalTo(ExitCode.UNUSABLE));
 		assertThat(result.err().lines().toList(),
-			equalTo(List.of("Cannot access " + snapshot.getParent() + ": permission denied")));
+			equalTo(List.of("Cannot access " + BootstrapCli.named(snapshot.getParent()) + ": permission denied")));
 		result.assertNoStackTrace();
 	}
 
@@ -213,7 +213,8 @@ public class BootstrapFetchTest {
 		final HedgehogCli.Result result = BootstrapCli.run("fetch");
 
 		assertThat(result.exitCode(), equalTo(ExitCode.UNUSABLE));
-		assertThat(result.err().lines().toList(), equalTo(List.of("Cannot write " + snapshot + ": Is a directory")));
+		assertThat(result.err().lines().toList(), equalTo(List.of("Cannot write " + BootstrapCli.named(snapshot)
+			+ ": Is a directory")));
 		result.assertNoStackTrace();
 	}
 }
