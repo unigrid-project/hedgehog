@@ -43,11 +43,17 @@ public final class RestToken {
 		return ApplicationDirectory.create().getUserDataDir().resolve(FILE);
 	}
 
+	/* Never begins with a dash: after --resttoken such a token reads as an option, even when joined to it with = */
 	public static String generate() {
 		final byte[] token = new byte[TOKEN_BYTES];
+		String encoded;
 
-		RANDOM.nextBytes(token);
-		return Base64.getUrlEncoder().withoutPadding().encodeToString(token);
+		do {
+			RANDOM.nextBytes(token);
+			encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(token);
+		} while (encoded.startsWith("-"));
+
+		return encoded;
 	}
 
 	public static void write(Path file, String token) throws IOException {

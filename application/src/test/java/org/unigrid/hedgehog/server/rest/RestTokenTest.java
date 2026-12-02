@@ -66,6 +66,14 @@ public class RestTokenTest extends BaseMockedWeldTest {
 		assertThat(RestToken.generate(), matchesPattern("[A-Za-z0-9_-]{" + TOKEN_LENGTH + "}"));
 	}
 
+	/* One draw in 64 begins with a dash, so this many draws would all but surely show one */
+	@Example
+	public void shouldGenerateNoTokenThatReadsAsAnOption() {
+		assertThat(IntStream.range(0, 100 * TOKENS).mapToObj(i -> RestToken.generate())
+			.filter(token -> token.startsWith("-")).toList(), hasSize(0)
+		);
+	}
+
 	@Example
 	public void shouldGenerateDistinctTokens() {
 		assertThat(IntStream.range(0, TOKENS).mapToObj(i -> RestToken.generate()).collect(Collectors.toSet()),
