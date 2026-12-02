@@ -1,3 +1,5 @@
 .graphify-out/graph.json merge=graphify
 # The signature test vectors are hashed byte for byte
 s3/src/test/resources/aws-sig-v4-test-suite/** -text
+# The genesis file is written with line feeds and compared byte for byte
+application/src/test/resources/ledger-genesis-test.json text eol=lf
