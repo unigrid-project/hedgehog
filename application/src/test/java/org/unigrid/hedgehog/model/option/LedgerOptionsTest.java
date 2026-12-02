@@ -44,7 +44,7 @@ public class LedgerOptionsTest {
 	private static final List<String> DAEMON = List.of("daemon");
 
 	private static Path pathOf(List<String> names) {
-		return Path.of("/", names.toArray(String[]::new));
+		return Path.of("/" + String.join("/", names));
 	}
 
 	@Example

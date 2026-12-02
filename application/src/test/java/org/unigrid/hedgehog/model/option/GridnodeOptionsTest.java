@@ -51,7 +51,7 @@ public class GridnodeOptionsTest {
 		@ForAll("provideHost") String host, @ForAll @IntRange(min = 1, max = OptionsCli.MAX_PORT) int port,
 		@ForAll boolean longName) {
 
-		final Path path = Path.of("/", keyFile.toArray(String[]::new));
+		final Path path = Path.of("/" + String.join("/", keyFile));
 
 		OptionsCli.parse(DAEMON, longName ? "--gridnode" : "-G", path.toString(), "--announce-address", host + ":" + port);
 
