@@ -23,7 +23,6 @@ import jakarta.enterprise.context.spi.AlterableContext;
 import jakarta.enterprise.inject.spi.BeanManager;
 import jakarta.enterprise.inject.spi.CDI;
 import java.nio.file.FileSystem;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Collections;
@@ -56,6 +55,7 @@ import org.unigrid.hedgehog.ledger.LedgerDriver.DriverOptions;
 import org.unigrid.hedgehog.ledger.LedgerGenesis;
 import org.unigrid.hedgehog.ledger.LedgerPeer;
 import org.unigrid.hedgehog.ledger.Transaction;
+import org.unigrid.hedgehog.model.bootstrap.AddressSnapshots;
 import org.unigrid.hedgehog.model.cdi.CDIUtil;
 import org.unigrid.hedgehog.model.network.Node;
 import org.unigrid.hedgehog.model.network.Topology;
@@ -537,7 +537,7 @@ public final class LedgerFleet implements AutoCloseable {
 
 	@SneakyThrows
 	private void release() {
-		Files.deleteIfExists(chain.snapshot());
+		AddressSnapshots.delete(chain.snapshot());
 		files.close();
 	}
 }

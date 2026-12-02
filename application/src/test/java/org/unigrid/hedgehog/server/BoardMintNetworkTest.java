@@ -143,7 +143,7 @@ public class BoardMintNetworkTest extends BaseServerTest {
 		DIALS.clear();
 
 		if (Objects.nonNull(snapshot)) {
-			Files.deleteIfExists(snapshot);
+			AddressSnapshots.delete(snapshot);
 			snapshot = null;
 		}
 	}

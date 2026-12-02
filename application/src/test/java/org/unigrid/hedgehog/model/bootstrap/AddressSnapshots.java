@@ -18,6 +18,7 @@
 
 package org.unigrid.hedgehog.model.bootstrap;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HexFormat;
@@ -81,5 +82,15 @@ public final class AddressSnapshots {
 
 	public static Path write(Map<String, Long> holdings) {
 		return write(holdings, 0, 0);
+	}
+
+	/* Windows deletes no file that is mapped, and a node maps its snapshot for as long as the process runs, so the
+	   file is then left to the temporary directory it is in */
+	public static void delete(Path snapshot) {
+		try {
+			Files.deleteIfExists(snapshot);
+		} catch (IOException ex) {
+			snapshot.toFile().deleteOnExit();
+		}
 	}
 }
