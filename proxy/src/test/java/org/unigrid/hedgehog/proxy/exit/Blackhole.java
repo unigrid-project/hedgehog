@@ -19,12 +19,14 @@
 package org.unigrid.hedgehog.proxy.exit;
 
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.util.ArrayList;
 import java.util.List;
+import net.jqwik.api.Assume;
 
 /* A loopback listener whose accept queue is full, so the kernel drops every new connection attempt and a connect to
    it hangs until it times out or is closed. Once the queue has room again, an attempt still under way gets in with
@@ -52,6 +54,11 @@ final class Blackhole implements AutoCloseable {
 			} catch (SocketTimeoutException full) {
 				socket.close();
 				return;
+			} catch (ConnectException refused) {
+				/* Windows refuses a connection the full queue has no room for instead of dropping it */
+				socket.close();
+				close();
+				Assume.that(false);
 			}
 		}
 
