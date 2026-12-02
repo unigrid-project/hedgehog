@@ -1092,7 +1092,8 @@ public class LedgerServiceTest {
 	}
 
 	private static List<String> ours(final Rig rig) {
-		return rig.appender.list.stream().filter(entry -> entry.getLevel().equals(Level.ERROR)
+		/* The service logs from its own thread, so a copy is read, not the list as it grows */
+		return List.copyOf(rig.appender.list).stream().filter(entry -> entry.getLevel().equals(Level.ERROR)
 			&& entry.getLoggerName().equals(LedgerService.class.getName()))
 			.map(ILoggingEvent::getFormattedMessage).filter(line -> line.contains("halted")).toList();
 	}
