@@ -33,6 +33,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 import lombok.SneakyThrows;
+import net.jqwik.api.Assume;
 import net.jqwik.api.Example;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
@@ -130,6 +131,9 @@ public class RestServerPortTest {
 	   held for as long as the node runs is open to the network and serves nothing. */
 	@Example
 	public void shouldListenOnNoPortButItsOwn() {
+		/* Only Linux has the descriptors and the socket tables of the kernel under /proc */
+		Assume.that(Files.isDirectory(Path.of("/proc/self/fd")));
+
 		final int port = anyFreePort();
 
 		started(serverOn(port), () -> assertThat(portsListenedOnForEveryAddress(), is(empty())));
