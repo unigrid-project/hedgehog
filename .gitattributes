@@ -1,1 +1,3 @@
 .graphify-out/graph.json merge=graphify
+# The signature test vectors are hashed byte for byte
+s3/src/test/resources/aws-sig-v4-test-suite/** -text
