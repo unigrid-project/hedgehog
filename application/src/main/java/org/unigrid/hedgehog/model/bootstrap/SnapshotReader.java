@@ -260,15 +260,16 @@ public final class SnapshotReader {
 
 			final int addressCount = (int) nonNegative("address count",
 				header.getInt(SnapshotFormat.ADDRESS_COUNT_OFFSET));
-			final long entryCount = nonNegative("entry count", header.getLong(SnapshotFormat.ENTRY_COUNT_OFFSET));
+			final long entryCount = nonNegative("entry count",
+				header.getLong(SnapshotFormat.ENTRY_COUNT_OFFSET));
 			final long transactionCount = nonNegative("transaction count",
 				header.getLong(SnapshotFormat.TRANSACTION_COUNT_OFFSET));
 			final long blockTimeCount = nonNegative("tip height",
 				header.getInt(SnapshotFormat.TIP_HEIGHT_OFFSET)) + 1;
 
 			return new Layout(header, fields, addressCount,
-				region(channel, "address table", header.getLong(SnapshotFormat.ADDRESS_TABLE_OFFSET), addressCount,
-					SnapshotFormat.ADDRESS_RECORD_SIZE),
+				region(channel, "address table", header.getLong(SnapshotFormat.ADDRESS_TABLE_OFFSET),
+					addressCount, SnapshotFormat.ADDRESS_RECORD_SIZE),
 				region(channel, "block time table", header.getLong(SnapshotFormat.BLOCK_TIME_TABLE_OFFSET),
 					blockTimeCount, SnapshotFormat.BLOCK_TIME_RECORD_SIZE),
 				region(channel, "entry table", header.getLong(SnapshotFormat.ENTRY_TABLE_OFFSET), entryCount,
@@ -284,7 +285,8 @@ public final class SnapshotReader {
 
 			while (buffer.hasRemaining()) {
 				if (channel.read(buffer, offset + buffer.position()) < 0) {
-					throw new EOFException("Snapshot " + table + " at " + offset + " runs past the end of the file");
+					throw new EOFException("Snapshot " + table + " at " + offset
+						+ " runs past the end of the file");
 				}
 			}
 
