@@ -33,8 +33,10 @@ import lombok.SneakyThrows;
 import mockit.Invocation;
 import mockit.Mock;
 import mockit.MockUp;
+import net.jqwik.api.Assume;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AfterTry;
+import org.apache.commons.lang3.SystemUtils;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
@@ -206,6 +208,9 @@ public class BootstrapSnapshotTest {
 	@Example
 	@SneakyThrows
 	public void shouldOpenAGoodSnapshotThatReplacedARefusedOneWhileItWasBeingOpened() {
+		/* Windows replaces no file that is open, as the snapshot is here while its signature is read */
+		Assume.that(!SystemUtils.IS_OS_WINDOWS);
+
 		final Path path = snapshot();
 		final Path replacement = path.resolveSibling(path.getFileName() + ".new");
 		final AtomicBoolean replaced = new AtomicBoolean();
@@ -247,6 +252,9 @@ public class BootstrapSnapshotTest {
 	@Example
 	@SneakyThrows
 	public void shouldMapTheSnapshotThatReplacedOneWhileItsSignatureWasRead() {
+		/* Windows replaces no file that is open, as the snapshot is here while its signature is read */
+		Assume.that(!SystemUtils.IS_OS_WINDOWS);
+
 		final Path path = snapshot();
 		final Path replacement = path.resolveSibling(path.getFileName() + ".new");
 		final byte[] bytes = Files.readAllBytes(path);
