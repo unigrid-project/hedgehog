@@ -19,6 +19,7 @@
 package org.unigrid.hedgehog.model.network;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
@@ -161,6 +162,13 @@ public class Node {
 		final List<Connection> open = Stream.of(open(connection), open(inbound)).flatMap(Optional::stream).toList();
 
 		return open.isEmpty() ? link().stream().toList() : open;
+	}
+
+	/* Whether the node is linked to this one while it is listed: by the connection this node dialed or the stream the
+	   node opened, as long as either is open. A node read back from JSON holds no link, so what it says is not read. */
+	@JsonProperty(value = "connected", access = JsonProperty.Access.READ_ONLY)
+	public boolean isConnected() {
+		return open(connection).or(() -> open(inbound)).isPresent();
 	}
 
 	private static Optional<Connection> open(Optional<Connection> link) {

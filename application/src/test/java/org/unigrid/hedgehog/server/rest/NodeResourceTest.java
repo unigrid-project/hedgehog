@@ -18,6 +18,9 @@
 
 package org.unigrid.hedgehog.server.rest;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.BooleanNode;
 import io.netty.channel.embedded.EmbeddedChannel;
 import jakarta.inject.Inject;
 import jakarta.interceptor.InvocationContext;
@@ -56,6 +59,7 @@ import org.unigrid.hedgehog.jqwik.ArbitraryGenerator;
 import org.unigrid.hedgehog.jqwik.Expect;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 import org.unigrid.hedgehog.jqwik.TestFileOutput;
+import org.unigrid.hedgehog.model.JsonConfiguration;
 import org.unigrid.hedgehog.model.cdi.ProtectedInterceptor;
 import org.unigrid.hedgehog.model.network.Connection;
 import org.unigrid.hedgehog.model.network.Dialed;
@@ -191,6 +195,68 @@ public class NodeResourceTest extends BaseRestClientTest {
 		assertThat("the client that the dial handed over was left open", stream.isOpen(), is(false));
 		assertThat("the removed node still answers for the stream of that client", topology.getChannels().get(stream),
 			is(Optional.empty()));
+	}
+
+	/* What the list of nodes says of the node at an address, as the server wrote it */
+	@SneakyThrows
+	private JsonNode listed(String address) {
+		for (JsonNode node : new ObjectMapper().readTree(client.get("/node").readEntity(String.class))) {
+			if (address.equals(node.path("address").asText())) {
+				return node;
+			}
+		}
+
+		throw new AssertionError("The node at " + address + " is not listed");
+	}
+
+	/* A node is listed as connected while the connection that this node dialed to it, or the stream that it opened to
+	   this one, is open, and the client reads the list that says so */
+	@Example
+	@SneakyThrows
+	public void shouldListANodeWithAnOpenLinkAsConnected() {
+		final Node dialed = Node.builder().address(new InetSocketAddress("45.9.9.16", 1234))
+			.connection(Optional.of(LedgerStreams.connection(LedgerStreams.stream(true)))).build();
+		final Node opened = Node.builder().address(new InetSocketAddress("45.9.9.17", 1234))
+			.inbound(Optional.of(LedgerStreams.connection(LedgerStreams.stream(true)))).build();
+
+		assertThat(topology.addNode(dialed), is(true));
+		assertThat(topology.addNode(opened), is(true));
+
+		assertThat(listed("45.9.9.16:1234").path("connected"), equalTo(BooleanNode.TRUE));
+		assertThat(listed("45.9.9.17:1234").path("connected"), equalTo(BooleanNode.TRUE));
+		assertThat(client.get("/node").readEntity(new GenericType<Set<Node>>() { }), hasItems(dialed, opened));
+	}
+
+	/* A node that this node only knows of, or whose links have all closed, is listed as not connected */
+	@Example
+	public void shouldListANodeWithoutAnOpenLinkAsNotConnected() {
+		final EmbeddedChannel closed = LedgerStreams.stream(true);
+
+		assertThat(topology.addNode(Node.builder().address(new InetSocketAddress("45.9.9.18", 1234)).build()),
+			is(true));
+		assertThat(topology.addNode(Node.builder().address(new InetSocketAddress("45.9.9.19", 1234))
+			.connection(Optional.of(LedgerStreams.connection(closed))).build()), is(true));
+
+		closed.close();
+		assertThat(listed("45.9.9.18:1234").path("connected"), equalTo(BooleanNode.FALSE));
+		assertThat(listed("45.9.9.19:1234").path("connected"), equalTo(BooleanNode.FALSE));
+	}
+
+	/* A node is read from JSON that does not say whether it is connected, as one written before it was said, and from
+	   JSON that does, which holds no link to read it into */
+	@Example
+	@SneakyThrows
+	public void shouldReadANodeWhetherOrNotItSaysThatItIsConnected() {
+		final ObjectMapper mapper = new JsonConfiguration().getContext(Node.class);
+		final Node node = Node.builder().address(new InetSocketAddress("45.9.9.20", 1234)).build();
+		final String fields = "\"address\":\"45.9.9.20:1234\",\"details\":{\"protocols\":null,\"version\":0},"
+			+ "\"nsPing\":0";
+		final Node said = new ObjectMapper().readValue("{" + fields + ",\"connected\":true}", Node.class);
+
+		assertThat(mapper.readValue("{" + fields + "}", Node.class), equalTo(node));
+		assertThat(new ObjectMapper().readValue("{" + fields + "}", Node.class), equalTo(node));
+		assertThat(said, equalTo(node));
+		assertThat(said.isConnected(), is(false));
 	}
 
 	@Example
