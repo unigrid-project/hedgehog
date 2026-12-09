@@ -19,6 +19,7 @@
 package org.unigrid.hedgehog.command.cli;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.BooleanNode;
 import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.core.Response;
 import java.net.InetSocketAddress;
@@ -52,7 +53,8 @@ public class NodeListTest {
 	private static final Request LISTING = new Request(HttpMethod.GET, "/node", Optional.empty(), Optional.empty());
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 
-	/* Printing a node as JSON asks whether it is this machine, which depends on the network interfaces it has */
+	/* Writing a node as JSON, as the answers here are written, asks whether it is this machine, which depends on the
+	   network interfaces it has */
 	@BeforeContainer
 	private static void installFakes() {
 		new MockUp<Node>() {
@@ -74,20 +76,37 @@ public class NodeListTest {
 	@SneakyThrows
 	@Property(tries = 30)
 	public void printsTheNodesAsJson(@ForAll("nodes") Set<Node> nodes) {
-		final Result result = RestCommandFixture.run(new NodeList(), Response.ok(nodes).build());
+		final String body = MAPPER.writeValueAsString(nodes);
+		final Result result = RestCommandFixture.run(new NodeList(), Response.ok(body).build());
 
 		assertThat(result.request(), equalTo(Optional.of(LISTING)));
-		assertThat(MAPPER.readTree(result.out()), equalTo(MAPPER.readTree(MAPPER.writeValueAsString(nodes))));
+		assertThat(MAPPER.readTree(result.out()), equalTo(MAPPER.readTree(body)));
 		assertThat(result.err(), equalTo(""));
 	}
 
 	@Example
+	@SneakyThrows
 	public void printsANodeThatDoesNotResolveAmongTheOthers() {
 		final Node unresolved = Node.builder().address(InetSocketAddress.createUnresolved("no-such-host.invalid", 52883))
 			.build();
-		final Result result = RestCommandFixture.run(new NodeList(), Response.ok(Set.of(unresolved)).build());
+		final Result result = RestCommandFixture.run(new NodeList(),
+			Response.ok(MAPPER.writeValueAsString(Set.of(unresolved))).build());
 
 		assertThat(result.out(), containsString("no-such-host.invalid:52883"));
+		assertThat(result.err(), equalTo(""));
+	}
+
+	/* Only the node that holds the links knows whether a node is connected, and only that node knows whether a node
+	   is itself, so both are printed as it sent them and not made again on this machine */
+	@Example
+	@SneakyThrows
+	public void printsWhatTheNodeSaysOfEachNodeAsItSentIt() {
+		final String body = "[{\"address\":\"45.9.9.16:1234\",\"details\":{\"protocols\":null,\"version\":0},"
+			+ "\"nsPing\":0,\"me\":true,\"connected\":true}]";
+		final Result result = RestCommandFixture.run(new NodeList(), Response.ok(body).build());
+
+		assertThat(MAPPER.readTree(result.out()).path(0).path("connected"), equalTo(BooleanNode.TRUE));
+		assertThat(MAPPER.readTree(result.out()), equalTo(MAPPER.readTree(body)));
 		assertThat(result.err(), equalTo(""));
 	}
 

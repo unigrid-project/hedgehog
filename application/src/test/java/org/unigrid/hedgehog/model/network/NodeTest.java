@@ -291,6 +291,17 @@ public class NodeTest extends BaseMockedWeldTest {
 		assertThat(node.link().map(Connection::getChannel), equalTo(Optional.of(opened)));
 	}
 
+	/* A node is still connected once the connection that this node dialed to it has closed, while the stream that it
+	   opened to this one is open */
+	@Example
+	public void shouldBeConnectedByAnOpenStreamWhenTheDialedConnectionClosed() {
+		final EmbeddedChannel dialed = new EmbeddedChannel();
+		final Node node = linkedBy(dialed, new EmbeddedChannel());
+
+		dialed.close();
+		assertThat(node.isConnected(), is(true));
+	}
+
 	/* A node that dialed this one pays for what comes on that connection from the share of the peers it chose, and for
 	   what comes on one that this node dialed from the share of anyone (PublishSporkChannelHandler), while the stream
 	   that it opened is known as its own by its address and the port it said alone, which another one behind that

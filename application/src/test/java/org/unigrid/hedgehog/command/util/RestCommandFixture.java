@@ -18,6 +18,8 @@
 
 package org.unigrid.hedgehog.command.util;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.jimfs.Configuration;
 import com.google.common.jimfs.Jimfs;
 import jakarta.ws.rs.HttpMethod;
@@ -50,6 +52,7 @@ import mockit.MockUp;
 import org.slf4j.LoggerFactory;
 import org.unigrid.hedgehog.client.rest.ResponseOddityException;
 import org.unigrid.hedgehog.client.rest.RestClient;
+import org.unigrid.hedgehog.model.JsonConfiguration;
 import org.unigrid.hedgehog.model.option.RestOptions;
 import org.unigrid.hedgehog.model.spork.BoardKeysRecordFixture;
 import org.unigrid.hedgehog.server.rest.RestToken;
@@ -181,10 +184,23 @@ public final class RestCommandFixture {
 				return type == InputStream.class ? streamOf(entity) : entity;
 			}
 
+			/* A body that the node sent as text is read into the type asked for, as the client reads it */
 			@Mock public Object readEntity(Invocation invocation, GenericType<?> type) {
-				return invocation.<Response>getInvokedInstance().getEntity();
+				final Object entity = invocation.<Response>getInvokedInstance().getEntity();
+
+				return entity instanceof String body && type.getRawType() != String.class ? read(body, type) : entity;
 			}
 		};
+	}
+
+	private static Object read(String body, GenericType<?> type) {
+		final ObjectMapper mapper = new JsonConfiguration().getContext(Object.class);
+
+		try {
+			return mapper.readValue(body, mapper.constructType(type.getType()));
+		} catch (JsonProcessingException ex) {
+			throw new ProcessingException(ex);
+		}
 	}
 
 	private static InputStream streamOf(Object entity) {

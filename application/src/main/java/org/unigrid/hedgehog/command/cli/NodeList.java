@@ -20,11 +20,9 @@ package org.unigrid.hedgehog.command.cli;
 
 import org.unigrid.hedgehog.command.util.RestClientCommand;
 import jakarta.ws.rs.HttpMethod;
-import jakarta.ws.rs.core.GenericType;
 import jakarta.ws.rs.core.Response;
 import java.util.HashSet;
 import java.util.Optional;
-import java.util.Set;
 import org.unigrid.hedgehog.model.Json;
 import org.unigrid.hedgehog.model.network.Node;
 import picocli.CommandLine.Command;
@@ -37,6 +35,6 @@ public class NodeList extends RestClientCommand {
 
 	@Override
 	protected void execute(Response response) {
-		System.out.println(Json.parse(response.readEntity(new GenericType<Set<Node>>() { })));
+		System.out.println(Json.parse(response.readEntity(String.class)));
 	}
 }
