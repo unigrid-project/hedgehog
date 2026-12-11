@@ -37,6 +37,7 @@ import org.unigrid.hedgehog.model.Network;
 import org.unigrid.hedgehog.model.gridnode.SealingKeyFile;
 import org.unigrid.hedgehog.model.network.channel.ChannelCodec;
 import org.unigrid.hedgehog.model.network.Packet;
+import org.unigrid.hedgehog.model.network.packet.PublishNodeDetails;
 import org.unigrid.hedgehog.model.network.packet.Ping;
 import org.unigrid.hedgehog.model.storage.GroupId;
 import org.unigrid.hedgehog.model.storage.GroupKey;
@@ -63,6 +64,8 @@ public class FrameDecoder extends LengthFieldBasedFrameDecoder {
 	private static final int PEER_SIZE = Long.BYTES + PublishPeersDecoder.MAX_HOST_ADDRESS + 1;
 	private static final int GRIDNODE_SIZE = 1 + Long.BYTES + 3 * Short.BYTES + GridnodeDecoder.ID_LENGTH
 		+ SealingKeyFile.KEY_SIZE;
+	private static final int NODE_DETAILS_SIZE = 1 + PublishNodeDetails.MAX_TEXT_LENGTH
+		+ 1 + PublishNodeDetails.MAX_PROTOCOLS * (1 + PublishNodeDetails.MAX_TEXT_LENGTH);
 	private static final int GROUPS_SIZE = Long.BYTES + Short.BYTES;
 	private static final int TOMBSTONE_SIZE = GroupKey.PUBLIC_KEY_SIZE + Long.BYTES + GroupKey.SIGNATURE_SIZE;
 	private static final int MAX_GROUPS = StorageCodecs.MAX_GROUPS_PER_PACKET;
@@ -77,6 +80,7 @@ public class FrameDecoder extends LengthFieldBasedFrameDecoder {
 		Map.entry(Packet.Type.ASK_PEERS, BodySize.exactly(Long.BYTES)),
 		Map.entry(Packet.Type.PUBLISH_PEERS, new BodySize(Long.BYTES, Long.BYTES + Short.MAX_VALUE * PEER_SIZE)),
 		Map.entry(Packet.Type.ASK_NODE_DETAILS, BodySize.exactly(Long.BYTES)),
+		Map.entry(Packet.Type.PUBLISH_NODE_DETAILS, new BodySize(2, NODE_DETAILS_SIZE)),
 		Map.entry(Packet.Type.PUBLISH_SPORK, new BodySize(Short.BYTES, MAX_SPORK_SIZE)),
 		Map.entry(Packet.Type.GRIDNODE, new BodySize(GRIDNODE_SIZE,
 			GRIDNODE_SIZE + GridnodeDecoder.MAX_HOST_LENGTH + GridnodeDecoder.MAX_SIGNATURE_LENGTH)),

@@ -37,6 +37,12 @@ import org.unigrid.hedgehog.model.network.codec.PublishSporkDecoder;
 import org.unigrid.hedgehog.model.network.codec.PublishSporkEncoder;
 import org.unigrid.hedgehog.transport.handler.EndedStreamHandler;
 import org.unigrid.hedgehog.transport.handler.HelloChannelHandler;
+import org.unigrid.hedgehog.model.network.codec.AskNodeDetailsDecoder;
+import org.unigrid.hedgehog.model.network.codec.AskNodeDetailsEncoder;
+import org.unigrid.hedgehog.model.network.codec.PublishNodeDetailsDecoder;
+import org.unigrid.hedgehog.model.network.codec.PublishNodeDetailsEncoder;
+import org.unigrid.hedgehog.transport.handler.AskNodeDetailsChannelHandler;
+import org.unigrid.hedgehog.transport.handler.PublishNodeDetailsChannelHandler;
 import org.unigrid.hedgehog.transport.handler.PeerActivityHandler;
 import org.unigrid.hedgehog.transport.handler.PingChannelHandler;
 import org.unigrid.hedgehog.transport.handler.PublishGridnodeChannelHandler;
@@ -84,7 +90,10 @@ public final class PeerPipeline {
 			new PingEncoder(), new PingDecoder(),
 			new PublishSporkEncoder(), new PublishSporkDecoder(SporkProtocol::inTheLayoutOfThisRelease),
 			new PublishPeersEncoder(), new PublishPeersDecoder(),
-			new PingChannelHandler(), new PublishSporkChannelHandler()
+			new AskNodeDetailsEncoder(), new AskNodeDetailsDecoder(),
+			new PublishNodeDetailsEncoder(), new PublishNodeDetailsDecoder(),
+			new PingChannelHandler(), new PublishSporkChannelHandler(),
+			new AskNodeDetailsChannelHandler(), new PublishNodeDetailsChannelHandler()
 		));
 
 		if (side == Type.SERVER) {

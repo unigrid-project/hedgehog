@@ -41,6 +41,12 @@ public final class PeerProtocol {
 				|| Network.LEDGER_PROTOCOL.equals(protocol)).isPresent();
 	}
 
+	/* The protocol that the connection settled on, for a stream or the QUIC connection it belongs to */
+	public static Optional<String> agreedOn(final Channel channel) {
+		return connectionOf(channel).map(QuicChannel::sslEngine).map(SSLEngine::getApplicationProtocol)
+			.filter(protocol -> !protocol.isEmpty());
+	}
+
 	private static Optional<QuicChannel> connectionOf(final Channel channel) {
 		return Optional.ofNullable(channel).map(stream -> stream instanceof QuicChannel ? stream : stream.parent())
 			.filter(QuicChannel.class::isInstance).map(QuicChannel.class::cast);

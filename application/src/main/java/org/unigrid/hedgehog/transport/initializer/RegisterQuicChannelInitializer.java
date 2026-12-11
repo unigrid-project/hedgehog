@@ -38,6 +38,8 @@ import org.unigrid.hedgehog.transport.schedule.PublishSporkSchedule;
 import org.unigrid.hedgehog.transport.schedule.Schedulable;
 import org.unigrid.hedgehog.model.spork.PendingSporks;
 import org.unigrid.hedgehog.model.spork.SporkDatabase;
+import org.unigrid.hedgehog.model.network.packet.AskNodeDetails;
+import org.unigrid.hedgehog.transport.handler.SporkProtocol;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -68,6 +70,12 @@ public class RegisterQuicChannelInitializer extends ChannelInitializer<QuicStrea
 			log.atTrace().log("Sending HELLO message to {}", channel.remoteAddress());
 			channel.writeAndFlush(Hello.builder().port(NetOptions.getPort()).build());
 		}
+
+		/* A node of an earlier release than 0.0.9 does not drop a frame that it has no stage for */
+		if (SporkProtocol.negotiatedOn(channel)) {
+			channel.writeAndFlush(AskNodeDetails.builder().build());
+		}
+
 		log.atDebug().log("Schedulers");
 
 		/* Asked once, as a supplier may hand out a different list each time */

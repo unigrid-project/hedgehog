@@ -43,12 +43,18 @@ import org.unigrid.hedgehog.model.network.codec.GridnodeEncoder;
 import org.unigrid.hedgehog.model.network.codec.HelloEncoder;
 import org.unigrid.hedgehog.model.network.codec.PingDecoder;
 import org.unigrid.hedgehog.model.network.codec.PingEncoder;
+import org.unigrid.hedgehog.model.network.codec.AskNodeDetailsDecoder;
+import org.unigrid.hedgehog.model.network.codec.AskNodeDetailsEncoder;
+import org.unigrid.hedgehog.model.network.codec.PublishNodeDetailsDecoder;
+import org.unigrid.hedgehog.model.network.codec.PublishNodeDetailsEncoder;
 import org.unigrid.hedgehog.model.network.codec.PublishPeersDecoder;
 import org.unigrid.hedgehog.model.network.codec.PublishPeersEncoder;
 import org.unigrid.hedgehog.model.network.codec.PublishSporkDecoder;
 import org.unigrid.hedgehog.model.network.codec.PublishSporkEncoder;
 import org.unigrid.hedgehog.transport.handler.EndedStreamHandler;
 import org.unigrid.hedgehog.transport.handler.PeerActivityHandler;
+import org.unigrid.hedgehog.transport.handler.AskNodeDetailsChannelHandler;
+import org.unigrid.hedgehog.transport.handler.PublishNodeDetailsChannelHandler;
 import org.unigrid.hedgehog.transport.handler.PingChannelHandler;
 import org.unigrid.hedgehog.transport.handler.PublishGridnodeChannelHandler;
 import org.unigrid.hedgehog.transport.handler.PublishPeersChannelHandler;
@@ -77,7 +83,10 @@ public class P2PClientPipelineTest {
 
 	private static final List<Class<?>> CORE = List.of(PingEncoder.class, PingDecoder.class,
 		PublishSporkEncoder.class, PublishSporkDecoder.class, PublishPeersEncoder.class, PublishPeersDecoder.class,
-		PingChannelHandler.class, PublishSporkChannelHandler.class, PublishPeersChannelHandler.class);
+		AskNodeDetailsEncoder.class, AskNodeDetailsDecoder.class, PublishNodeDetailsEncoder.class,
+		PublishNodeDetailsDecoder.class,
+		PingChannelHandler.class, PublishSporkChannelHandler.class, AskNodeDetailsChannelHandler.class,
+		PublishNodeDetailsChannelHandler.class, PublishPeersChannelHandler.class);
 
 	private static final List<Class<?>> GRIDNODE_STAGE = List.of(PublishGridnodeChannelHandler.class);
 	private static final List<Class<?>> DROP = List.of(UnclaimedFrameHandler.class);

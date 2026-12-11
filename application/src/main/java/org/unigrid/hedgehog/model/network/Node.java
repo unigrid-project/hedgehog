@@ -23,6 +23,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
+import io.netty.util.AttributeKey;
 import io.netty.util.concurrent.Future;
 import jakarta.ws.rs.core.UriBuilder;
 import java.net.InetAddress;
@@ -83,8 +84,24 @@ public class Node {
 	@AllArgsConstructor
 	public static class Details {
 
+		/* What the node at the other end of a stream said about itself */
+		public static final AttributeKey<Details> KEY = AttributeKey.valueOf("NODE_DETAILS");
+
 		private String[] protocols;
-		private int version;
+		private String version;
+	}
+
+	/* What the node said on a link that is open. A node of release 0.0.9 or earlier says nothing, so of it only the
+	   protocol that the handshake settled on is known. */
+	public Details getDetails() {
+		return open(connection).or(() -> open(inbound)).map(Connection::getChannel)
+			.flatMap(Node::detailsOf).orElse(details);
+	}
+
+	private static Optional<Details> detailsOf(Channel stream) {
+		return Optional.ofNullable(stream.hasAttr(Details.KEY) ? stream.attr(Details.KEY).get() : null)
+			.or(() -> PeerProtocol.agreedOn(stream)
+				.map(protocol -> Details.builder().protocols(new String[] { protocol }).build()));
 	}
 
 	/* Whether the node is this one: on the port it listens on, at an address of one of its interfaces or the one it

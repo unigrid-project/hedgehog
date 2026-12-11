@@ -249,7 +249,7 @@ public class NodeResourceTest extends BaseRestClientTest {
 	public void shouldReadANodeWhetherOrNotItSaysThatItIsConnected() {
 		final ObjectMapper mapper = new JsonConfiguration().getContext(Node.class);
 		final Node node = Node.builder().address(new InetSocketAddress("45.9.9.20", 1234)).build();
-		final String fields = "\"address\":\"45.9.9.20:1234\",\"details\":{\"protocols\":null,\"version\":0},"
+		final String fields = "\"address\":\"45.9.9.20:1234\",\"details\":{\"protocols\":null,\"version\":null},"
 			+ "\"nsPing\":0";
 		final Node said = new ObjectMapper().readValue("{" + fields + ",\"connected\":true}", Node.class);
 

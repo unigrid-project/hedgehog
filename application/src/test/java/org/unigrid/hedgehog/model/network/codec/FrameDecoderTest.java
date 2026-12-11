@@ -101,6 +101,7 @@ public class FrameDecoderTest {
 		Map.entry(Packet.Type.ASK_PEERS, 8),
 		Map.entry(Packet.Type.PUBLISH_PEERS, 8 + Short.MAX_VALUE * (8 + PublishPeersDecoder.MAX_HOST_ADDRESS + 1)),
 		Map.entry(Packet.Type.ASK_NODE_DETAILS, 8),
+		Map.entry(Packet.Type.PUBLISH_NODE_DETAILS, 1 + 64 + 1 + 16 * (1 + 64)),
 		Map.entry(Packet.Type.PUBLISH_SPORK, 16 * 1024 * 1024),
 		Map.entry(Packet.Type.GRIDNODE, GRIDNODE + 255 + 150),
 		Map.entry(Packet.Type.FETCH_FRAGMENT, Long.BYTES + GroupId.SIZE),
@@ -122,6 +123,7 @@ public class FrameDecoderTest {
 		Map.entry(Packet.Type.ASK_PEERS, CAPS.get(Packet.Type.ASK_PEERS)),
 		Map.entry(Packet.Type.PUBLISH_PEERS, 8),
 		Map.entry(Packet.Type.ASK_NODE_DETAILS, CAPS.get(Packet.Type.ASK_NODE_DETAILS)),
+		Map.entry(Packet.Type.PUBLISH_NODE_DETAILS, 2),
 		Map.entry(Packet.Type.PUBLISH_SPORK, Short.BYTES),
 		Map.entry(Packet.Type.GRIDNODE, GRIDNODE),
 		Map.entry(Packet.Type.STORE_FRAGMENT, Long.BYTES + Integer.BYTES),
@@ -149,7 +151,7 @@ public class FrameDecoderTest {
 
 	/* Types that no codec reads or writes */
 	private static final Set<Packet.Type> UNREAD_TYPES = Set.of(Packet.Type.UNDEFINED,
-		Packet.Type.PUBLISH_NODE_DETAILS, Packet.Type.ASK_SPORKS, Packet.Type.GROW_SPORK);
+		Packet.Type.ASK_SPORKS, Packet.Type.GROW_SPORK);
 
 	/* The types that only a node run with the preview has stages for, those of the gridnodes and the storage, and the
 	   types that only a node that offers the ledger has stages for */
