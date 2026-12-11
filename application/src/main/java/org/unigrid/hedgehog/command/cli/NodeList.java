@@ -18,8 +18,11 @@
 
 package org.unigrid.hedgehog.command.cli;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.unigrid.hedgehog.command.util.RestClientCommand;
 import jakarta.ws.rs.HttpMethod;
+import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.core.Response;
 import java.util.HashSet;
 import java.util.Optional;
@@ -35,6 +38,20 @@ public class NodeList extends RestClientCommand {
 
 	@Override
 	protected void execute(Response response) {
-		System.out.println(Json.parse(response.readEntity(String.class)));
+		final String body = response.readEntity(String.class);
+
+		requireList(body);
+		System.out.println(Json.parse(body));
+	}
+
+	/* The body is printed as it came, so nothing else would notice an answer that is no list of nodes */
+	private static void requireList(String body) {
+		try {
+			if (!new ObjectMapper().readTree(body).isArray()) {
+				throw new ProcessingException("The answer is no list of nodes");
+			}
+		} catch (JsonProcessingException ex) {
+			throw new ProcessingException(ex);
+		}
 	}
 }
