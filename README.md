@@ -55,6 +55,18 @@ The native executable wraps a JVM and the Hedgehog jar. Build it with `mvn packa
 ## Releases
 Every release on the [releases page](https://github.com/unigrid-project/hedgehog/releases) carries the executables for Linux, macOS on Apple Silicon and Windows, the runnable jar, and the signed chain snapshot `bootstrap.dat.gz` that `hedgehog bootstrap fetch` downloads. Intel Macs run the jar.
 
+Every asset has a detached signature (`.asc`) made with the Unigrid Foundation release key, [release-key.asc](release-key.asc), fingerprint
+
+> A1CB 0037 B3B9 2D59 5FA1 536C 95A9 8E88 8B0B A5D9
+
+To verify all downloads at once, from the directory that holds them:
+
+> gpg --import release-key.asc
+>
+> gpg --verify SHA256SUMS.asc SHA256SUMS
+>
+> sha256sum -c SHA256SUMS
+
 ### Running on Windows
 The Windows executable is built with the Microsoft Visual C++ toolchain and needs the Visual C++ runtime DLLs (`VCRUNTIME140.dll`, `VCRUNTIME140_1.dll` and `MSVCP140.dll`). A fresh Windows installation does not always have them, and the executable then fails to start with a "The code execution cannot proceed because VCRUNTIME140.dll was not found" dialog. To install them and start Hedgehog:
 
@@ -67,18 +79,6 @@ The Windows executable is built with the Microsoft Visual C++ toolchain and need
 7. Allow the executable through Windows Defender Firewall when it asks, so that other nodes can reach it.
 
 The runnable jar needs no extra DLLs, only Java 25+: `java -jar hedgehog-<version>-jar-with-dependencies.jar --help`.
-
-Every asset has a detached signature (`.asc`) made with the Unigrid Foundation release key, [release-key.asc](release-key.asc), fingerprint
-
-> A1CB 0037 B3B9 2D59 5FA1 536C 95A9 8E88 8B0B A5D9
-
-To verify all downloads at once, from the directory that holds them:
-
-> gpg --import release-key.asc
->
-> gpg --verify SHA256SUMS.asc SHA256SUMS
->
-> sha256sum -c SHA256SUMS
 
 ### Cutting a release
 Releases are cut from a clean `master` with `release.sh`, which needs `gh` logged in and the secret half of the release key:
