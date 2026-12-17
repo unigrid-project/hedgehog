@@ -55,6 +55,19 @@ The native executable wraps a JVM and the Hedgehog jar. Build it with `mvn packa
 ## Releases
 Every release on the [releases page](https://github.com/unigrid-project/hedgehog/releases) carries the executables for Linux, macOS on Apple Silicon and Windows, the runnable jar, and the signed chain snapshot `bootstrap.dat.gz` that `hedgehog bootstrap fetch` downloads. Intel Macs run the jar.
 
+### Running on Windows
+The Windows executable is built with the Microsoft Visual C++ toolchain and needs the Visual C++ runtime DLLs (`VCRUNTIME140.dll`, `VCRUNTIME140_1.dll` and `MSVCP140.dll`). A fresh Windows installation does not always have them, and the executable then fails to start with a "The code execution cannot proceed because VCRUNTIME140.dll was not found" dialog. To install them and start Hedgehog:
+
+1. Download `vc_redist.x64.exe` from Microsoft: [aka.ms/vs/17/release/vc_redist.x64.exe](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+2. Run it, accept the licence terms and click Install. Approve the administrator prompt. Choose Repair if it says the runtime is already installed.
+3. Restart the computer if the installer asks for it.
+4. Download `hedgehog-<version>-win64.exe` and its `.asc` signature from the [releases page](https://github.com/unigrid-project/hedgehog/releases) into one folder, and verify it as described above.
+5. Open PowerShell or Command Prompt in that folder and run `.\hedgehog-<version>-win64.exe --help`.
+6. When Windows SmartScreen warns about an unknown publisher, choose More info, then Run anyway.
+7. Allow the executable through Windows Defender Firewall when it asks, so that other nodes can reach it.
+
+The runnable jar needs no extra DLLs, only Java 25+: `java -jar hedgehog-<version>-jar-with-dependencies.jar --help`.
+
 Every asset has a detached signature (`.asc`) made with the Unigrid Foundation release key, [release-key.asc](release-key.asc), fingerprint
 
 > A1CB 0037 B3B9 2D59 5FA1 536C 95A9 8E88 8B0B A5D9
