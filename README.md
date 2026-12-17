@@ -41,6 +41,7 @@ The [wiki](https://github.com/unigrid-project/hedgehog/wiki) gives a short overv
 - [Network storage](https://github.com/unigrid-project/hedgehog/wiki/Network-storage) and [Erasure coding](https://github.com/unigrid-project/hedgehog/wiki/Erasure-coding)
 - [S3 endpoint](https://github.com/unigrid-project/hedgehog/wiki/S3-endpoint)
 - [SOCKS proxy](https://github.com/unigrid-project/hedgehog/wiki/SOCKS-proxy)
+- [Running on Windows](https://github.com/unigrid-project/hedgehog/wiki/Running-on-Windows)
 - [Build, testing and native image](https://github.com/unigrid-project/hedgehog/wiki/Build-testing-and-native-image)
 
 ## Building and running
@@ -66,19 +67,6 @@ To verify all downloads at once, from the directory that holds them:
 > gpg --verify SHA256SUMS.asc SHA256SUMS
 >
 > sha256sum -c SHA256SUMS
-
-### Running on Windows
-The Windows executable is built with the Microsoft Visual C++ toolchain and needs the Visual C++ runtime DLLs (`VCRUNTIME140.dll`, `VCRUNTIME140_1.dll` and `MSVCP140.dll`). A fresh Windows installation does not always have them, and the executable then fails to start with a "The code execution cannot proceed because VCRUNTIME140.dll was not found" dialog. To install them and start Hedgehog:
-
-1. Download `vc_redist.x64.exe` from Microsoft: [aka.ms/vs/17/release/vc_redist.x64.exe](https://aka.ms/vs/17/release/vc_redist.x64.exe).
-2. Run it, accept the licence terms and click Install. Approve the administrator prompt. Choose Repair if it says the runtime is already installed.
-3. Restart the computer if the installer asks for it.
-4. Download `hedgehog-<version>-win64.exe` and its `.asc` signature from the [releases page](https://github.com/unigrid-project/hedgehog/releases) into one folder, and verify it as described above.
-5. Open PowerShell or Command Prompt in that folder and run `.\hedgehog-<version>-win64.exe --help`.
-6. When Windows SmartScreen warns about an unknown publisher, choose More info, then Run anyway.
-7. Allow the executable through Windows Defender Firewall when it asks, so that other nodes can reach it.
-
-The runnable jar needs no extra DLLs, only Java 25+: `java -jar hedgehog-<version>-jar-with-dependencies.jar --help`.
 
 ### Cutting a release
 Releases are cut from a clean `master` with `release.sh`, which needs `gh` logged in and the secret half of the release key:
