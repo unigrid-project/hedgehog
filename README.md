@@ -41,6 +41,7 @@ The [wiki](https://github.com/unigrid-project/hedgehog/wiki) gives a short overv
 - [Network storage](https://github.com/unigrid-project/hedgehog/wiki/Network-storage) and [Erasure coding](https://github.com/unigrid-project/hedgehog/wiki/Erasure-coding)
 - [S3 endpoint](https://github.com/unigrid-project/hedgehog/wiki/S3-endpoint)
 - [SOCKS proxy](https://github.com/unigrid-project/hedgehog/wiki/SOCKS-proxy)
+- [Running on Windows](https://github.com/unigrid-project/hedgehog/wiki/Running-on-Windows)
 - [Build, testing and native image](https://github.com/unigrid-project/hedgehog/wiki/Build-testing-and-native-image)
 
 ## Building and running

@@ -30,23 +30,42 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.unigrid.hedgehog.common.model.ApplicationDirectory;
 
 public class NativeImage {
-	private static int start(Path basePath, String[] args) throws ExecuteException, InterruptedException, IOException {
+	private static final String FORCE_UNPACK = "--force-unpack";
+	private static final String LAUNCHER_DEBUG = "--launcher-debug";
+
+	/* Goes to stderr, as the output of the node is not touched by it */
+	private static void debug(boolean enabled, String format, Object... values) {
+		if (enabled) {
+			System.err.println("[launcher] " + String.format(format, values));
+		}
+	}
+
+	private static int start(Path basePath, String[] args, boolean debug)
+		throws ExecuteException, InterruptedException, IOException {
 		final Path script = basePath.resolve(Path.of(
 			NativeProperties.BIN_DIRECTORY, NativeProperties.getRunScript())
 		);
 
+		debug(debug, "script %s exists=%s", script, Files.exists(script));
+
 		final CommandLine cmdLine = new CommandLine(script.toString());
 		cmdLine.addArguments(args);
+		debug(debug, "running %s", cmdLine);
 
 		final DefaultExecutor executor = DefaultExecutor.builder().get();
 		executor.setExitValue(0);
 
 		try {
-			return executor.execute(cmdLine);
+			final int exitValue = executor.execute(cmdLine);
+
+			debug(debug, "the script exited with %d", exitValue);
+			return exitValue;
 
 		/* error code 1/2 comes from PicoCLI, which has already printed it: it is handed on as the exit code,
 		   without a stack trace */
 		} catch (ExecuteException ex) {
+			debug(debug, "the script exited with %d: %s", ex.getExitValue(), ex.getMessage());
+
 			if (ex.getExitValue() != 1 && ex.getExitValue() != 2) {
 				throw ex;
 			}
@@ -59,16 +78,22 @@ public class NativeImage {
 		final InputStream archive = Thread.currentThread().getContextClassLoader()
 			.getResourceAsStream(NativeProperties.getBundledJlinkZip().toString());
 
+		final boolean debug = ArrayUtils.contains(args, LAUNCHER_DEBUG);
 		final ApplicationDirectory applicationDirectory = ApplicationDirectory.create();
 		final Path jlinkDistribution = applicationDirectory.getUserDataDir().resolve(
 			Path.of(NativeProperties.getHash())
 		);
 
-		if (Files.notExists(jlinkDistribution) || ArrayUtils.contains(args, "--force-unpack")) {
+		debug(debug, "runtime %s exists=%s", jlinkDistribution, Files.exists(jlinkDistribution));
+
+		if (Files.notExists(jlinkDistribution) || ArrayUtils.contains(args, FORCE_UNPACK)) {
+			debug(debug, "unpacking into %s", applicationDirectory.getUserDataDir());
 			final SeekableByteChannel channel = new SeekableInMemoryByteChannel(IOUtils.toByteArray(archive));
 			Unzipper.unzip(channel, applicationDirectory.getUserDataDir());
 		}
 
-		System.exit(start(jlinkDistribution, ArrayUtils.removeAllOccurrences(args, "--force-unpack")));
+		System.exit(start(jlinkDistribution,
+			ArrayUtils.removeAllOccurrences(ArrayUtils.removeAllOccurrences(args, FORCE_UNPACK), LAUNCHER_DEBUG),
+			debug));
 	}
 }
