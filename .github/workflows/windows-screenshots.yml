@@ -1,0 +1,55 @@
+name: Windows screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag whose Windows executable is shown, empty for the latest
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: windows-2022
+    steps:
+      - name: Download the Windows executable
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          New-Item -ItemType Directory -Force shots, dl | Out-Null
+          $tag = $env:TAG
+          if ($tag -and $tag -notmatch '^v?[0-9][0-9A-Za-z._-]*$') { throw 'invalid tag' }
+          if ($tag) { gh release download $tag -R $env:GITHUB_REPOSITORY -p '*-win64.exe' -D dl }
+          else { gh release download -R $env:GITHUB_REPOSITORY -p '*-win64.exe' -D dl }
+          Get-ChildItem dl
+
+      - name: Capture the runtime install and the help output
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shoot($name) {
+            Start-Sleep -Seconds 3
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$PWD\shots\$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          }
+          function InWindow($name, $script) {
+            $p = Start-Process powershell -PassThru -ArgumentList '-NoExit', '-Command', $script
+            Shoot $name
+            Stop-Process -Id $p.Id -Force
+          }
+          $exe = (Get-ChildItem dl -Filter *-win64.exe).FullName
+          InWindow 'winget-install' 'winget install --id Microsoft.VCRedist.2015+.x64 -e --accept-source-agreements --accept-package-agreements'
+          InWindow 'help' "& '$exe' --help"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-screenshots
+          path: shots/*.png
