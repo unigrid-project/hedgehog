@@ -28,28 +28,73 @@ jobs:
           else { gh release download -R $env:GITHUB_REPOSITORY -p '*-win64.exe' -D dl }
           Get-ChildItem dl
 
-      - name: Capture the runtime install and the help output
+      - name: Capture the help output
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          function Shoot($name) {
-            Start-Sleep -Seconds 3
+          function Shoot($name, $delay = 3) {
+            Start-Sleep -Seconds $delay
             $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
             $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
             $g = [System.Drawing.Graphics]::FromImage($bmp)
             $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
             $bmp.Save("$PWD\shots\$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
           }
-          function InWindow($name, $script) {
+          function InWindow($name, $script, $delay = 3) {
             $p = Start-Process powershell -PassThru -ArgumentList '-NoExit', '-Command', $script
-            Shoot $name
+            Shoot $name $delay
             Stop-Process -Id $p.Id -Force
           }
           $exe = (Get-ChildItem dl -Filter *-win64.exe).FullName
-          InWindow 'winget-install' 'winget install --id Microsoft.VCRedist.2015+.x64 -e --accept-source-agreements --accept-package-agreements'
           InWindow 'help' "& '$exe' --help"
 
       - uses: actions/upload-artifact@v4
         with:
           name: windows-screenshots
+          path: shots/*.png
+
+  missing-runtime:
+    runs-on: windows-2022
+    steps:
+      - name: Download the Windows executable
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          New-Item -ItemType Directory -Force shots, dl | Out-Null
+          $tag = $env:TAG
+          if ($tag -and $tag -notmatch '^v?[0-9][0-9A-Za-z._-]*$') { throw 'invalid tag' }
+          if ($tag) { gh release download $tag -R $env:GITHUB_REPOSITORY -p '*-win64.exe' -D dl }
+          else { gh release download -R $env:GITHUB_REPOSITORY -p '*-win64.exe' -D dl }
+
+      - name: Start the executable without the Visual C++ runtime
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $exe = (Get-ChildItem dl -Filter *-win64.exe).FullName
+          foreach ($dir in "$env:windir\System32", "$env:windir\SysWOW64") {
+            foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll') {
+              $f = Join-Path $dir $dll
+              if (Test-Path $f) {
+                takeown /f $f | Out-Null
+                icacls $f /grant 'Administrators:F' | Out-Null
+                Rename-Item $f "$dll.hidden"
+              }
+            }
+          }
+          Add-Type -Namespace Win -Name Err -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetErrorMode(uint mode);'
+          [Win.Err]::SetErrorMode(0) | Out-Null
+          $env:PATH = "$env:windir\System32;$env:windir"
+          $p = Start-Process $exe -ArgumentList '--help' -PassThru
+          Start-Sleep -Seconds 8
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD\shots\missing-runtime.png", [System.Drawing.Imaging.ImageFormat]::Png)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-screenshots-missing-runtime
           path: shots/*.png
