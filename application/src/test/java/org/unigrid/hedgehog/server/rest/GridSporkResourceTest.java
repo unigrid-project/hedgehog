@@ -58,6 +58,13 @@ public class GridSporkResourceTest extends BaseRestClientTest {
 
 		SporkDatabaseInfo info = client.get("/gridspork").readEntity(SporkDatabaseInfo.class);
 		assertThat(info.getMintStorageEntries().getLastChanged(), equalTo(SporkDatabaseInfo.LASTCHANGED_NEVER));
+		assertThat(info.getStorage(), is(nullValue()));
+		assertThat(info.getLedgerBlacklistEntries(), is(nullValue()));
+		assertThat(info.getLedgerFee(), is(nullValue()));
+		assertThat(info.getCommunication(), is(nullValue()));
+		assertThat(info.getLegacyWhiteListEntries(), is(notNullValue()));
+		assertThat(info.getStatisticsPubKey(), is(notNullValue()));
+		assertThat(info.getBoardKeyChanges(), is(notNullValue()));
 
 		sporkDatabase.setMintStorage(new MintStorage());
 		sporkDatabase.getMintStorage().setData(new MintStorage.SporkData());

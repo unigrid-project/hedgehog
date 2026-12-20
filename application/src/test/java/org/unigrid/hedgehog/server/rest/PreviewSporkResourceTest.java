@@ -18,6 +18,8 @@
 
 package org.unigrid.hedgehog.server.rest;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.netty.channel.embedded.EmbeddedChannel;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response.Status;
@@ -183,6 +185,15 @@ public class PreviewSporkResourceTest extends BaseRestClientTest {
 		final SporkDatabaseInfo info = client.getEntity("/gridspork", SporkDatabaseInfo.class);
 
 		assertThat(info.getNotCounting(), contains(Type.MINT_STORAGE));
+	}
+
+	@SneakyThrows
+	@Example
+	public void shouldShowNoOverviewOfASporkOfThePreview() {
+		final JsonNode shown = new ObjectMapper().readTree(client.get("/gridspork").readEntity(String.class));
+
+		List.of("storage", "ledgerBlacklistEntries", "ledgerFee", "communication")
+			.forEach(name -> assertThat(name, shown.has(name), is(false)));
 	}
 
 	@Example
