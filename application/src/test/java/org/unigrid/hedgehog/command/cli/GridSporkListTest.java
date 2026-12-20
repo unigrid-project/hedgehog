@@ -112,7 +112,7 @@ public class GridSporkListTest {
 
 	@Property(tries = 30)
 	public void getsAndPrintsTheOverviewOfTheSporkDatabase(@ForAll("databases") SporkDatabaseInfo info) {
-		final Result result = RestCommandFixture.run(new GridSporkList(), Response.ok(info).build());
+		final Result result = RestCommandFixture.run(new GridSporkList(), Response.ok(json(info)).build());
 
 		assertThat(result.request(), equalTo(Optional.of(new Request(HttpMethod.GET, "/gridspork", Optional.empty(),
 			Optional.empty()))));
@@ -128,7 +128,7 @@ public class GridSporkListTest {
 		run(false);
 
 		final SporkDatabaseInfo empty = new SporkDatabaseInfo(new SporkDatabase());
-		final Result result = RestCommandFixture.run(new GridSporkList(), Response.ok(empty).build());
+		final Result result = RestCommandFixture.run(new GridSporkList(), Response.ok(json(empty)).build());
 		final JsonNode shown = tree(result.out());
 
 		List.of("mintStorageEntries", "mintSupply", "vestingStoragEntries", "legacyWhiteListEntries",
@@ -153,7 +153,7 @@ public class GridSporkListTest {
 		run(true);
 
 		final SporkDatabaseInfo empty = new SporkDatabaseInfo(new SporkDatabase());
-		final Result result = RestCommandFixture.run(new GridSporkList(), Response.ok(empty).build());
+		final Result result = RestCommandFixture.run(new GridSporkList(), Response.ok(json(empty)).build());
 		final JsonNode shown = tree(result.out());
 
 		List.of("mintStorageEntries", "mintSupply", "vestingStoragEntries", "storage", "ledgerBlacklistEntries",
@@ -164,6 +164,23 @@ public class GridSporkListTest {
 					equalTo(SporkDatabaseInfo.LASTCHANGED_NEVER));
 			});
 
+		assertThat(result.err(), equalTo(""));
+	}
+
+	/* A node of an earlier release answers with the three overviews only, and the command prints just those */
+	@Example
+	public void printsTheAnswerOfANodeWithTheThreeOverviewsOnly() {
+		run(false);
+
+		final String answer = """
+			{"mintStorageEntries":{"amount":3,"lastChanged":"2026-12-01T10:00:00Z"},
+			"mintSupply":{"amount":150000000,"lastChanged":"never"},
+			"vestingStoragEntries":{"amount":0,"lastChanged":"never"},
+			"notCounting":[]}""";
+
+		final Result result = RestCommandFixture.run(new GridSporkList(), Response.ok(answer).build());
+
+		assertThat(tree(result.out()), equalTo(tree(answer)));
 		assertThat(result.err(), equalTo(""));
 	}
 

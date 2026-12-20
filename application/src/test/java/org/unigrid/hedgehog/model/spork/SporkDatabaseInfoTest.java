@@ -22,6 +22,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 import lombok.SneakyThrows;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
@@ -57,40 +60,47 @@ public class SporkDatabaseInfoTest extends BaseSporkDatabaseTest {
 		}
 	}
 
+	private static final Map<Type, Function<SporkDatabaseInfo, Overview<?, String>>> OVERVIEWS = Map.of(
+		Type.MINT_STORAGE, SporkDatabaseInfo::getMintStorageEntries,
+		Type.MINT_SUPPLY, SporkDatabaseInfo::getMintSupply,
+		Type.VESTING_STORAGE, SporkDatabaseInfo::getVestingStoragEntries,
+		Type.STORAGE, SporkDatabaseInfo::getStorage,
+		Type.LEDGER_BLACKLIST, SporkDatabaseInfo::getLedgerBlacklistEntries,
+		Type.LEDGER_FEE, SporkDatabaseInfo::getLedgerFee,
+		Type.COMMUNICATION, SporkDatabaseInfo::getCommunication,
+		Type.LEGACY_WHITELIST, SporkDatabaseInfo::getLegacyWhiteListEntries,
+		Type.STATISTICS_PUBKEY, SporkDatabaseInfo::getStatisticsPubKey,
+		Type.BOARD_KEYS, SporkDatabaseInfo::getBoardKeyChanges
+	);
+
+	/* The types whose overview counts entries, so that it starts at zero */
+	private static final Set<Type> COUNTED = Set.of(Type.MINT_STORAGE, Type.VESTING_STORAGE, Type.LEDGER_BLACKLIST,
+		Type.LEGACY_WHITELIST, Type.BOARD_KEYS);
+
+	private static final Map<Type, Function<GridSpork, Object>> AMOUNTS = Map.of(
+		Type.MINT_STORAGE, spork -> spork.<MintStorage.SporkData>getData().getMints().size(),
+		Type.MINT_SUPPLY, spork -> spork.<MintSupply.SporkData>getData().getMaxSupply(),
+		Type.VESTING_STORAGE, spork -> spork.<VestingStorage.SporkData>getData().getVestingAddresses().size(),
+		Type.LEDGER_BLACKLIST, spork -> spork.<LedgerBlacklist.SporkData>getData().getLegacyAddresses().size(),
+		Type.LEGACY_WHITELIST,
+			spork -> spork.<LegacyWhiteList.SporkData>getData().getApprovedLegacyAddresses().size(),
+		Type.BOARD_KEYS, spork -> spork.<BoardKeys.SporkData>getData().getChanges().size()
+	);
+
 	private static Overview<?, String> overviewOf(SporkDatabaseInfo info, Type type) {
-		return switch (type) {
-			case MINT_STORAGE -> info.getMintStorageEntries();
-			case MINT_SUPPLY -> info.getMintSupply();
-			case VESTING_STORAGE -> info.getVestingStoragEntries();
-			case STORAGE -> info.getStorage();
-			case LEDGER_BLACKLIST -> info.getLedgerBlacklistEntries();
-			case LEDGER_FEE -> info.getLedgerFee();
-			case COMMUNICATION -> info.getCommunication();
-			case LEGACY_WHITELIST -> info.getLegacyWhiteListEntries();
-			case STATISTICS_PUBKEY -> info.getStatisticsPubKey();
-			case BOARD_KEYS -> info.getBoardKeyChanges();
-			case UNDEFINED -> null;
-		};
+		return OVERVIEWS.getOrDefault(type, unused -> null).apply(info);
 	}
 
 	private static Object noneOf(Type type) {
-		return switch (type) {
-			case MINT_STORAGE, VESTING_STORAGE, LEDGER_BLACKLIST, LEGACY_WHITELIST, BOARD_KEYS -> 0;
-			case MINT_SUPPLY -> BigDecimal.ZERO;
-			case STORAGE, LEDGER_FEE, COMMUNICATION, STATISTICS_PUBKEY, UNDEFINED -> null;
-		};
+		if (type == Type.MINT_SUPPLY) {
+			return BigDecimal.ZERO;
+		}
+
+		return COUNTED.contains(type) ? 0 : null;
 	}
 
 	private static Object amountOf(GridSpork spork) {
-		return switch (spork.getType()) {
-			case MINT_STORAGE -> spork.<MintStorage.SporkData>getData().getMints().size();
-			case MINT_SUPPLY -> spork.<MintSupply.SporkData>getData().getMaxSupply();
-			case VESTING_STORAGE -> spork.<VestingStorage.SporkData>getData().getVestingAddresses().size();
-			case LEDGER_BLACKLIST -> spork.<LedgerBlacklist.SporkData>getData().getLegacyAddresses().size();
-			case LEGACY_WHITELIST -> spork.<LegacyWhiteList.SporkData>getData().getApprovedLegacyAddresses().size();
-			case BOARD_KEYS -> spork.<BoardKeys.SporkData>getData().getChanges().size();
-			case STORAGE, LEDGER_FEE, COMMUNICATION, STATISTICS_PUBKEY, UNDEFINED -> null;
-		};
+		return AMOUNTS.getOrDefault(spork.getType(), unused -> null).apply(spork);
 	}
 
 	@Provide
