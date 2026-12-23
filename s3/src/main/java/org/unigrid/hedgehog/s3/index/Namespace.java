@@ -737,7 +737,8 @@ public final class Namespace implements AutoCloseable {
 			: Keys.upload(bucket, key, sequence.getAsLong()));
 	}
 
-	/* Whether the key that a listing goes on in has a version before that place, so that the next one is not its latest */
+	/* Whether the key that a listing goes on in has a version before that place, so that the next one is not its
+	   latest */
 	private static boolean hasNewerVersion(final View view, final String bucket, final ListQuery query,
 		final byte[] position) throws IOException, BlobStoreException {
 
