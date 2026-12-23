@@ -32,7 +32,8 @@ public final class HostLiteral {
 
 	/* An IPv6 literal with a port is in brackets, which are no part of it */
 	private static Optional<String> hostOf(String hostName) {
-		if (hostName == null) {
+		/* The host is what follows an at sign, whatever address stands before it */
+		if (hostName == null || hostName.indexOf('@') >= 0) {
 			return Optional.empty();
 		}
 

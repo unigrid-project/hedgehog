@@ -32,6 +32,13 @@ public class HostLiteralTest {
 		assertThat(HostLiteral.of("[2001:218::1]:52883"), equalTo(Optional.of(InetAddress.ofLiteral("2001:218::1"))));
 	}
 
+	/* An address before an at sign is no host, and whoever takes it for one connects elsewhere than it thinks */
+	@Example
+	public void readsNothingOfWhatStandsBeforeTheHost() {
+		assertThat(HostLiteral.of("81.2.69.160:x@gn.example.org"), equalTo(Optional.empty()));
+		assertThat(HostLiteral.of("[2001:218::1]@gn.example.org:52883"), equalTo(Optional.empty()));
+	}
+
 	/* A name is never resolved */
 	@Example
 	public void readsNothingOfAHostName() {
