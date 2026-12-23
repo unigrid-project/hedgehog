@@ -98,3 +98,49 @@ jobs:
         with:
           name: windows-screenshots-missing-runtime
           path: shots/*.png
+
+  board-guides:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download the Windows executable and the snapshot
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          New-Item -ItemType Directory -Force shots, dl | Out-Null
+          $tag = $env:TAG
+          if ($tag -and $tag -notmatch '^v?[0-9][0-9A-Za-z._-]*$') { throw 'invalid tag' }
+          $release = @($tag | Where-Object { $_ })
+          gh release download @release -R $env:GITHUB_REPOSITORY -p '*-win64.exe' -p 'bootstrap.dat.gz' -D dl
+          if ($LASTEXITCODE -ne 0) { throw 'the download failed' }
+
+      - name: Cut the signature off the snapshot, which the practice board keys did not make
+        shell: pwsh
+        run: |
+          $from = [IO.File]::OpenRead("$PWD\dl\bootstrap.dat.gz")
+          $gzip = [IO.Compression.GZipStream]::new($from, [IO.Compression.CompressionMode]::Decompress)
+          $file = [IO.File]::Create("$PWD\dl\bootstrap.dat")
+          $gzip.CopyTo($file)
+          $tail = [byte[]]::new([Math]::Min(1024, $file.Length))
+          $start = $file.Length - $tail.Length
+          $file.Position = $start
+          $file.ReadExactly($tail)
+          $at = [Text.Encoding]::Latin1.GetString($tail).LastIndexOf('UGDSIGN1', [StringComparison]::Ordinal)
+          if ($at -ge 0) { $file.SetLength($start + $at) }
+          $file.Dispose(); $gzip.Dispose(); $from.Dispose()
+
+      - name: Take the pictures of the board guides
+        shell: powershell
+        run: |
+          $exe = (Get-ChildItem dl -Filter *-win64.exe).FullName
+          .github\windows-screenshots\board-guides.ps1 -Executable $exe -Snapshot "$PWD\dl\bootstrap.dat" -Output "$PWD\shots"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-screenshots-board-guides
+          path: shots
