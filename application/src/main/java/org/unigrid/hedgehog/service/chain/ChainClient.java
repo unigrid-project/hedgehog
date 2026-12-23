@@ -25,7 +25,6 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -362,23 +361,9 @@ public final class ChainClient {
 	   any of those this node holds an open stream to */
 	private Map<Channel, String> connected(final List<String> members) {
 		final List<String> shuffled = new ArrayList<>(members);
-		final Map<Channel, String> connected = new LinkedHashMap<>();
 
 		Collections.shuffle(shuffled, new Random(random.nextLong()));
-		shuffled.forEach(member -> streamTo(member).ifPresent(stream -> connected.putIfAbsent(stream, member)));
-		return connected;
-	}
-
-	/* A stream that is not open is none: its close has run or is running. A broken lookup leaves that member out,
-	   not the group, and only the class of the failure is logged, as its message may name an address. */
-	private Optional<Channel> streamTo(final String member) {
-		try {
-			return Objects.requireNonNullElse(transport.awaitStreamTo(member), Optional.<Channel>empty())
-				.filter(Channel::isActive);
-		} catch (RuntimeException ex) {
-			log.warn("The lookup of a member stream failed with {}", ex.getClass().getName());
-			return Optional.empty();
-		}
+		return OpenStreams.to(shuffled, transport::awaitStreamTo);
 	}
 
 	/* A fresh writer for every attachment, as it is the identity of this node on that chain and nowhere else */

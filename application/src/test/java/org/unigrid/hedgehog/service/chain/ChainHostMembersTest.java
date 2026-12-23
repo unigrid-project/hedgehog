@@ -18,10 +18,7 @@
 
 package org.unigrid.hedgehog.service.chain;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import io.netty.channel.Channel;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.lang.reflect.Modifier;
@@ -45,7 +42,6 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
-import org.slf4j.LoggerFactory;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 import org.unigrid.hedgehog.model.gridnode.Gridnode;
 import org.unigrid.hedgehog.proxy.chain.Chain;
@@ -116,30 +112,6 @@ public class ChainHostMembersTest {
 
 			return Optional.of(fleet.stream(OWN, member));
 		};
-	}
-
-	/* The module descriptor reads logback-classic only, so the in-memory appender of logback-core is out of reach */
-	private static void readLogbackCore() {
-		ChainHostMembersTest.class.getModule()
-			.addReads(ModuleLayer.boot().findModule("ch.qos.logback.core").orElseThrow());
-	}
-
-	private static List<ILoggingEvent> warningsWhile(final Runnable action) {
-		readLogbackCore();
-
-		final Logger logger = (Logger) LoggerFactory.getLogger(ChainHost.class);
-		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
-
-		appender.start();
-		logger.addAppender(appender);
-
-		try {
-			action.run();
-		} finally {
-			logger.detachAppender(appender);
-		}
-
-		return appender.list.stream().filter(event -> event.getLevel().isGreaterOrEqual(Level.WARN)).toList();
 	}
 
 	@Example
@@ -362,7 +334,7 @@ public class ChainHostMembersTest {
 		final ChainHost host = fleet.hostOver(OWN,
 			failingFor(fleet, othersInTheGroupOf(fleet, OWN).get(0), new AtomicBoolean(true)));
 
-		final List<ILoggingEvent> warnings = warningsWhile(host::refresh);
+		final List<ILoggingEvent> warnings = ChainFleet.warningsWhile(host::refresh);
 
 		assertThat(warnings, hasSize(1));
 		assertThat(warnings.get(0).getFormattedMessage(), containsString(IllegalStateException.class.getName()));

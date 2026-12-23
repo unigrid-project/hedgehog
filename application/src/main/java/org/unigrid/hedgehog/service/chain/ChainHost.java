@@ -394,28 +394,8 @@ public class ChainHost implements ChainService {
 
 		next.current().values().forEach(hosted -> hosted.setMembers(next.peers()));
 		next.all().filter(hosted -> !hosted.getMembers().isEmpty()).forEach(hosted -> hosted.holdMembers(
-			streams.computeIfAbsent(hosted.getMembers(), this::streamsTo)));
-	}
-
-	/* The open streams to the members, in their order, each with the id of its gridnode */
-	private Map<Channel, String> streamsTo(final List<String> members) {
-		final Map<Channel, String> streams = new LinkedHashMap<>();
-
-		members.forEach(member -> lookUp(member).filter(Channel::isActive)
-			.ifPresent(stream -> streams.putIfAbsent(stream, member)));
-		return streams;
-	}
-
-	/* One broken lookup leaves that member without a stream, not every member, and the refresh which runs about
-	   once a second must not fail for it. Only the class of the failure is logged, as its message may name an
-	   address. */
-	private Optional<Channel> lookUp(final String member) {
-		try {
-			return Objects.requireNonNullElse(transport.streamTo(member), Optional.empty());
-		} catch (RuntimeException ex) {
-			log.warn("The lookup of a member stream failed with {}", ex.getClass().getName());
-			return Optional.empty();
-		}
+			streams.computeIfAbsent(hosted.getMembers(),
+				members -> OpenStreams.to(members, transport::streamTo))));
 	}
 
 	private Set<String> activeIds() {
