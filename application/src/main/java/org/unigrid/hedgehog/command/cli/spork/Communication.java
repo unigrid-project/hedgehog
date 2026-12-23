@@ -34,11 +34,6 @@ public class Communication extends SporkCommand<SporkData> {
 	private static final ObjectMapper JSON = new JsonConfiguration().getContext(SporkData.class);
 
 	@Override
-	protected String location() {
-		return "/gridspork/communication";
-	}
-
-	@Override
 	protected GridSpork.Type type() {
 		return GridSpork.Type.COMMUNICATION;
 	}

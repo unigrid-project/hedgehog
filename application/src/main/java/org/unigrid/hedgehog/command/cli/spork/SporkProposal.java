@@ -24,7 +24,6 @@ import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import java.io.IOException;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -61,8 +60,6 @@ public final class SporkProposal {
 
 	static final String FIRST_VERSION = "Make the first version of the spork when the node holds none. A first version"
 		+ " takes the place of the one the network holds, so give this only for a spork the network has none of.";
-
-	private static final String SHOWN = "/gridspork/";
 
 	/* What a command judges with the node before anything is signed; an IllegalArgumentException says what is wrong */
 	@FunctionalInterface
@@ -140,7 +137,7 @@ public final class SporkProposal {
 	   answer, leaves the option to be told. */
 	private static void requireTaken(GridSpork.Type type, RestClient rest) throws ResponseOddityException {
 		try {
-			rest.get(SHOWN + type.name().toLowerCase(Locale.ROOT).replace('_', '-')).close();
+			rest.get(SporkCommand.locationOf(type)).close();
 		} catch (ResponseOddityException ex) {
 			final boolean isUnavailable = ex.getStatusCode() == Status.SERVICE_UNAVAILABLE.getStatusCode();
 

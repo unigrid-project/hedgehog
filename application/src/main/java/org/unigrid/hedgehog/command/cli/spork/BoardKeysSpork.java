@@ -59,11 +59,6 @@ public class BoardKeysSpork extends SporkCommand<ProposedKeyChange> {
 	}
 
 	@Override
-	protected String location() {
-		return "/gridspork/board-keys";
-	}
-
-	@Override
 	protected GridSpork.Type type() {
 		return GridSpork.Type.BOARD_KEYS;
 	}

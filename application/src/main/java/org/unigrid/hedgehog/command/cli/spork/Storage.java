@@ -32,11 +32,6 @@ public class Storage extends SporkCommand<SporkData> {
 	private static final ObjectMapper JSON = new JsonConfiguration().getContext(SporkData.class);
 
 	@Override
-	protected String location() {
-		return "/gridspork/storage";
-	}
-
-	@Override
 	protected GridSpork.Type type() {
 		return GridSpork.Type.STORAGE;
 	}

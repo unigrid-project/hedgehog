@@ -30,11 +30,6 @@ import picocli.CommandLine.ParameterException;
 )
 public class LedgerFee extends SporkCommand<SporkData> {
 	@Override
-	protected String location() {
-		return "/gridspork/ledger-fee";
-	}
-
-	@Override
 	protected GridSpork.Type type() {
 		return GridSpork.Type.LEDGER_FEE;
 	}

@@ -18,8 +18,6 @@
 
 package org.unigrid.hedgehog.command.cli.spork;
 
-import jakarta.ws.rs.HttpMethod;
-import jakarta.ws.rs.core.Response;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -28,9 +26,7 @@ import java.util.regex.Pattern;
 import lombok.Getter;
 import org.apache.commons.lang3.ObjectUtils;
 import org.unigrid.hedgehog.command.ExitCode;
-import org.unigrid.hedgehog.command.util.RestClientCommand;
 import org.unigrid.hedgehog.model.Address;
-import org.unigrid.hedgehog.model.Json;
 import org.unigrid.hedgehog.model.bootstrap.EvmText;
 import org.unigrid.hedgehog.model.bootstrap.MintEntry;
 import org.unigrid.hedgehog.model.spork.GridSpork;
@@ -86,15 +82,7 @@ public class MintStorage implements Runnable, IExitCodeGenerator {
 	@Override
 	public void run() {
 		if (spec.parent().userObject() instanceof GridSporkGet) {
-			final RestClientCommand get = new RestClientCommand(HttpMethod.GET, "/gridspork/mint-storage") {
-				@Override
-				protected void execute(Response response) {
-					System.out.println(Json.parse(response.readEntity(String.class)));
-				}
-			};
-
-			get.run();
-			exitCode = get.getExitCode();
+			exitCode = SporkCommand.get(GridSpork.Type.MINT_STORAGE);
 		} else if (spec.parent().userObject() instanceof GridSporkGrow grow) {
 			exitCode = grow(grow);
 		} else {

@@ -20,6 +20,7 @@ package org.unigrid.hedgehog.command.cli.spork;
 
 import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.core.Response;
+import java.util.Locale;
 import lombok.Getter;
 import org.unigrid.hedgehog.command.ExitCode;
 import org.unigrid.hedgehog.command.util.RestClientCommand;
@@ -41,8 +42,6 @@ abstract class SporkCommand<D> implements Runnable, IExitCodeGenerator {
 
 	@Getter private int exitCode = ExitCode.OK;
 
-	protected abstract String location();
-
 	protected abstract GridSpork.Type type();
 
 	/* What the data of the command says, or a ParameterException that says what is wrong with it */
@@ -59,7 +58,7 @@ abstract class SporkCommand<D> implements Runnable, IExitCodeGenerator {
 	@Override
 	public final void run() {
 		if (spec.parent().userObject() instanceof GridSporkGet) {
-			exitCode = get();
+			exitCode = get(type());
 		} else if (spec.parent().userObject() instanceof GridSporkSet set) {
 			exitCode = propose(set, read(GridSporkSet.getData()));
 		} else {
@@ -74,8 +73,14 @@ abstract class SporkCommand<D> implements Runnable, IExitCodeGenerator {
 			set.isFirstVersion());
 	}
 
-	private int get() {
-		final RestClientCommand get = new RestClientCommand(HttpMethod.GET, location()) {
+	/* Where a node shows a spork, under the name of its type */
+	static String locationOf(GridSpork.Type type) {
+		return "/gridspork/" + type.name().toLowerCase(Locale.ROOT).replace('_', '-');
+	}
+
+	/* Prints the spork as the node shows it, and gives the exit code */
+	static int get(GridSpork.Type type) {
+		final RestClientCommand get = new RestClientCommand(HttpMethod.GET, locationOf(type)) {
 			@Override
 			protected void execute(final Response response) {
 				System.out.println(Json.parse(response.readEntity(String.class)));

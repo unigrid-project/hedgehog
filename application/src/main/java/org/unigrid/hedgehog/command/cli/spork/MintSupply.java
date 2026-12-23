@@ -27,11 +27,6 @@ import picocli.CommandLine.ParameterException;
 @Command(name = "mint-supply")
 public class MintSupply extends SporkCommand<BigDecimal> {
 	@Override
-	protected String location() {
-		return "/gridspork/mint-supply";
-	}
-
-	@Override
 	protected GridSpork.Type type() {
 		return GridSpork.Type.MINT_SUPPLY;
 	}
