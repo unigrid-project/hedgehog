@@ -29,6 +29,8 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import lombok.SneakyThrows;
 import mockit.Invocation;
 import mockit.Mock;
@@ -75,13 +77,15 @@ public class BootstrapSignTrailerTest {
 	private static byte[] block;
 	private static int written;
 
-	/* The one key of the board, as making one takes longer than a signing */
-	private static final Signature BOARD = boardKey();
+	/* The keys that the board has in turn, one for each try, as making one takes longer than a signing */
+	private static final List<Signature> KEYS = Stream.generate(BootstrapSignTrailerTest::newKey).limit(8).toList();
+	private static final AtomicInteger TURN = new AtomicInteger();
+	private static Signature board;
 
 	private Path snapshot;
 
 	@SneakyThrows
-	private static Signature boardKey() {
+	private static Signature newKey() {
 		return new Signature();
 	}
 
@@ -92,12 +96,13 @@ public class BootstrapSignTrailerTest {
 		stop = WRITES_ALL;
 		cutFails = false;
 		block = null;
+		board = KEYS.get(TURN.getAndIncrement() % KEYS.size());
 		BoardKeysRecordFixture.inMemory();
 
 		if (FAKED.compareAndSet(false, true)) {
 			new MockUp<NetworkKey>() {
 				@Mock public String[] getPublicKeys() {
-					return new String[] { BOARD.getPublicKey() };
+					return new String[] { board.getPublicKey() };
 				}
 			};
 
@@ -145,7 +150,7 @@ public class BootstrapSignTrailerTest {
 		Files.write(snapshot, ByteBuffer.allocate(content.length + remains.capacity()).put(content)
 			.put(remains.array()).array());
 
-		final HedgehogCli.Result result = BootstrapCli.run("sign", "-k", BOARD.getPrivateKey(), "--force");
+		final HedgehogCli.Result result = BootstrapCli.run("sign", "-k", board.getPrivateKey(), "--force");
 
 		assertThat(result.err(), result.exitCode(), equalTo(0));
 		assertThat(SnapshotSignature.read(snapshot).getStatus(), equalTo(SignatureStatus.SIGNED));
@@ -162,7 +167,7 @@ public class BootstrapSignTrailerTest {
 
 		final byte[] content = existing(content());
 
-		SnapshotSignature.signAndReplace(snapshot, BOARD.getPrivateKey());
+		SnapshotSignature.signAndReplace(snapshot, board.getPrivateKey());
 		stop = at;
 
 		final HedgehogCli.Result stopped = sign("--force");
@@ -186,7 +191,7 @@ public class BootstrapSignTrailerTest {
 	public void shouldKeepTheOldSignatureWhenItCannotBeCutOff() {
 		final byte[] content = existing(content());
 
-		SnapshotSignature.signAndReplace(snapshot, BOARD.getPrivateKey());
+		SnapshotSignature.signAndReplace(snapshot, board.getPrivateKey());
 
 		final byte[] signed = Files.readAllBytes(snapshot);
 
@@ -247,7 +252,7 @@ public class BootstrapSignTrailerTest {
 	}
 
 	private HedgehogCli.Result sign(String... extra) {
-		final String[] args = { "sign", "-k", BOARD.getPrivateKey() };
+		final String[] args = { "sign", "-k", board.getPrivateKey() };
 		final String[] all = Arrays.copyOf(args, args.length + extra.length);
 
 		System.arraycopy(extra, 0, all, args.length, extra.length);
