@@ -49,7 +49,7 @@ final class FakeLedgerNode {
 		this.info = info;
 		this.account = account;
 		this.submitted = submitted;
-		this.exchange = RestCommandFixture.open(host, this::answer);
+		this.exchange = RestCommandFixture.openLedger(host, this::answer);
 	}
 
 	private Response answer(Request request) {

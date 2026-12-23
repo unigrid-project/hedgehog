@@ -98,15 +98,17 @@ public final class RestCommandFixture {
 		private final String host;
 		private final Token token;
 		private final Answer answer;
+		private final boolean takesUnboundedPosts;
 		private final List<Request> requests = new ArrayList<>();
 		private Optional<Connection> connection = Optional.empty();
 		private Optional<Request> request = Optional.empty();
 		private boolean closed;
 
-		private Exchange(String host, Token token, Answer answer) {
+		private Exchange(String host, Token token, Answer answer, boolean takesUnboundedPosts) {
 			this.host = host;
 			this.token = token;
 			this.answer = answer;
+			this.takesUnboundedPosts = takesUnboundedPosts;
 		}
 
 		public List<Request> requests() {
@@ -140,15 +142,16 @@ public final class RestCommandFixture {
 
 	private static volatile Exchange current;
 
-	public static Exchange open(String host, Answer answer) {
-		return open(host, () -> TOKEN, answer);
+	/* A node of the ledger, which a command may never wait for without an end once it has posted a transaction */
+	public static Exchange openLedger(String host, Answer answer) {
+		return open(new Exchange(host, () -> TOKEN, answer, false));
 	}
 
 	/* Making a fake rewrites the class that it stands for, and the JVM then throws away what it had compiled, which took
 	   most of the time of a command. So the fakes are made once and ask the node of the moment, and are made again only
 	   where a test cleared them or put its own in front, which the port tells. */
-	private static Exchange open(String host, Token token, Answer answer) {
-		current = new Exchange(host, token, answer);
+	private static Exchange open(Exchange exchange) {
+		current = exchange;
 
 		if (RestOptions.getPort() != PORT) {
 			fakeOptions();
@@ -156,7 +159,7 @@ public final class RestCommandFixture {
 			readsBackItsEntity();
 		}
 
-		return current;
+		return exchange;
 	}
 
 	public static Result run(Runnable command, Response canned) {
@@ -200,7 +203,7 @@ public final class RestCommandFixture {
 	}
 
 	private static Result run(String host, Runnable command, Token token, Answer answer, Path recordDirectory) {
-		final Exchange exchange = open(host, token, answer);
+		final Exchange exchange = open(new Exchange(host, token, answer, true));
 		final ByteArrayOutputStream out = new ByteArrayOutputStream();
 		final ByteArrayOutputStream err = new ByteArrayOutputStream();
 		final PrintStream originalOut = System.out;
@@ -293,6 +296,10 @@ public final class RestCommandFixture {
 		}
 
 		@Mock public Response post(String location, Entity<?> entity) throws ResponseOddityException {
+			if (!current.takesUnboundedPosts) {
+				throw new AssertionError("A request that may wait for ever went out to " + location);
+			}
+
 			return current.respond(HttpMethod.POST, location, entity, null);
 		}
 
