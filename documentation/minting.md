@@ -3,6 +3,8 @@
 A mint is an entry of the mint storage spork: an address, a number and an amount. A node counts it once the
 spork holds the signatures of two different board keys that are active.
 
+A step-by-step guide with pictures for Windows is on the wiki: [Minting tokens](https://github.com/unigrid-project/hedgehog/wiki/Guide-minting-tokens).
+
 ## What you need
 
 - Both members' daemons run a release that takes the addresses used: an older node refuses a `0x` mint.
