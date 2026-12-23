@@ -22,27 +22,26 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import java.util.List;
 import mockit.Mock;
 import mockit.MockUp;
-import net.jqwik.api.ForAll;
-import net.jqwik.api.Property;
-import net.jqwik.api.ShrinkingMode;
+import net.jqwik.api.Example;
 import org.hamcrest.Matcher;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.*;
 import org.slf4j.LoggerFactory;
 import org.unigrid.hedgehog.client.p2p.P2PClient;
+import org.unigrid.hedgehog.jqwik.Instances;
 import org.unigrid.hedgehog.model.Network;
 import org.unigrid.hedgehog.server.BaseServerTest;
 import org.unigrid.hedgehog.server.TestServer;
 
+@Instances(1)
 public class ProtocolMismatchHandlerTest extends BaseServerTest {
 	private static final String[] RELEASE_0_0_7_PROTOCOLS = { "hedgehog/0.0.2", "gridspork/0.0.2" };
 
-	@Property(tries = 1, shrinking = ShrinkingMode.OFF)
-	public void shouldWarnAboutANodeSpeakingOtherProtocols(@ForAll("provideTestServers") List<TestServer> servers) {
-		final TestServer server = servers.getFirst();
+	@Example
+	public void shouldWarnAboutANodeSpeakingOtherProtocols() {
+		final TestServer server = servers().getFirst();
 		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
 
 		appender.start();

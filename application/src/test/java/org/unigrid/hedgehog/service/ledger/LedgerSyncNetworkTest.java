@@ -46,6 +46,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import org.unigrid.hedgehog.client.p2p.P2PClient;
+import org.unigrid.hedgehog.jqwik.Instances;
 import org.unigrid.hedgehog.model.option.NetOptions;
 import org.unigrid.hedgehog.jqwik.NamedCDIProvider;
 import org.unigrid.hedgehog.ledger.Block;
@@ -62,6 +63,7 @@ import org.unigrid.hedgehog.server.p2p.P2PServer;
 
 /* Ledger nodes on real QUIC servers: each node is a container with its own server and gateway, and a driver over a
    ledger in memory. The nodes dial each other as they do on one host, and every one of them has a port of its own. */
+@Instances(4)
 public class LedgerSyncNetworkTest extends BaseServerTest {
 	private static final int BLOCKS = 20;
 	private static final int CHECKPOINT_HEIGHT = 10;

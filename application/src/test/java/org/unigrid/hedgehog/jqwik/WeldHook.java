@@ -33,6 +33,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -155,6 +156,11 @@ public class WeldHook implements AroundContainerHook, AroundPropertyHook {
 		return lists;
 	}
 
+	private static int instancesOf(Field field, Class<?> clazz) {
+		return Optional.ofNullable(clazz.getAnnotation(Instances.class))
+			.orElseGet(() -> field.getAnnotation(Instances.class)).value();
+	}
+
 	private void forEachListInjectionPoint(List<Field> fields, PropertyLifecycleContext context,
 		TriConsumer<List<Object>, Type, Field> consumer) {
 
@@ -175,7 +181,7 @@ public class WeldHook implements AroundContainerHook, AroundPropertyHook {
 					final List<Object> instances = new ArrayList();
 					f.set(context.testInstance(), instances);
 
-					for (int i = 0; i < f.getAnnotation(Instances.class).value(); i++) {
+					for (int i = 0; i < instancesOf(f, context.containerClass()); i++) {
 						consumer.accept(instances, getGenericType(f), f);
 					}
 				}

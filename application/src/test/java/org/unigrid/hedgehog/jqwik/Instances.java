@@ -19,11 +19,17 @@
 package org.unigrid.hedgehog.jqwik;
 
 import java.lang.annotation.ElementType;
+import java.lang.annotation.Inherited;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-@Target(ElementType.FIELD)
+/* How many instances a list is given. On a class it overrides what the field says, as a container takes a second or
+   more to start and few classes use as many as the base of the network tests hands out. A thread that belongs to no
+   container is in the one started last, as are the clients of a test, so a class that tells its nodes apart asks for
+   one more than it uses. */
+@Inherited
+@Target({ ElementType.FIELD, ElementType.TYPE })
 @Retention(RetentionPolicy.RUNTIME)
 public @interface Instances {
 	int value();

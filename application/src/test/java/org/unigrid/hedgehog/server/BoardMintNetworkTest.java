@@ -57,6 +57,7 @@ import org.unigrid.hedgehog.client.p2p.P2PClient;
 import org.unigrid.hedgehog.command.HedgehogCli;
 import org.unigrid.hedgehog.command.RestCli;
 import org.unigrid.hedgehog.common.model.ApplicationDirectory;
+import org.unigrid.hedgehog.jqwik.Instances;
 import org.unigrid.hedgehog.jqwik.NamedCDIProvider;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
 import org.unigrid.hedgehog.model.Address;
@@ -85,8 +86,9 @@ import picocli.CommandLine;
    the wallet whichever node the wallet runs beside. The wallet reads a legacy address at /bootstrap/address, which
    adds what the mint spork schedules above the tip of the snapshot, and a new (EVM) address from the mint spork. */
 @AddLifecycleHook(value = RestoreOptionsHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
+@Instances(BoardMintNetworkTest.NODES + 1)
 public class BoardMintNetworkTest extends BaseServerTest {
-	private static final int NODES = 4;
+	static final int NODES = 4;
 	private static final int PROPOSING = 0;
 	private static final int COSIGNING = 2;
 	private static final int TIP_HEIGHT = 500;

@@ -35,6 +35,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import org.unigrid.hedgehog.client.p2p.P2PClient;
+import org.unigrid.hedgehog.jqwik.Instances;
 import org.unigrid.hedgehog.model.network.Node;
 import org.unigrid.hedgehog.model.network.Topology;
 import org.unigrid.hedgehog.transport.handler.ConnectionHandler;
@@ -43,6 +44,7 @@ import org.unigrid.hedgehog.server.BaseServerTest;
 /* A peer drops a connection only once its channel is inactive, and a QUIC connection that no one closes stays active
    until it idles out, which takes minutes: a node that stops has to close its connections, each way, for its peers
    to dial it again when it is back. Each example stops a server of its own. */
+@Instances(4)
 public class P2PServerStopTest extends BaseServerTest {
 	private static final Duration AT_ONCE = Duration.ofSeconds(5);
 

@@ -27,13 +27,15 @@ import mockit.Expectations;
 import net.jqwik.api.lifecycle.AfterContainer;
 import net.jqwik.api.lifecycle.BeforeTry;
 import org.jboss.weld.environment.se.WeldContainer;
+import org.unigrid.hedgehog.jqwik.Instances;
 import org.unigrid.hedgehog.model.option.NetOptions;
 import org.unigrid.hedgehog.server.BaseServerTest;
 
 /* The base of a test on a fleet of ledger nodes. The fleet is started by the first example that asks for it and is
    shared by the examples of the class, as the start of the servers takes most of the time of a class; it is closed
-   when the class is done. Each of the 20 servers of BaseServerTest has its own container, and the fleet uses the
-   first of them for its nodes. */
+   when the class is done. Each server has its own container, and the fleet uses the first of them for its nodes: four
+   validators, an observer and those that join, with a server left over that runs no ledger. */
+@Instances(8)
 public abstract class BaseLedgerFleetTest extends BaseServerTest {
 	private static LedgerFleet fleet;
 	private static Throwable failure;

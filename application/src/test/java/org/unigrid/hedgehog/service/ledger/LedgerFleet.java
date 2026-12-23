@@ -79,7 +79,7 @@ import org.unigrid.hedgehog.service.ledger.LedgerService.Setup;
    What is faked is the surroundings of the service and nothing in it: LedgerService.setup() answers with the
    directory, the key file, the genesis, the clock and the speed of the node, and the network keys are the two of the
    fleet, which is how a test signs a spork. Nodes are numbered from 0: the validators first, then the observers in the
-   order they were made. Every node is one of the 20 servers of BaseServerTest, so a fleet is at most 20 nodes. The
+   order they were made. Every node is one of the servers of the test, so a fleet is at most as many nodes. The
    fakes end with a test, and mockEnvironment() makes them again before every try. */
 @Slf4j
 public final class LedgerFleet implements AutoCloseable {
