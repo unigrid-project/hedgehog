@@ -65,7 +65,11 @@ import org.unigrid.hedgehog.jqwik.BaseMockedWeldTest;
 import org.unigrid.hedgehog.jqwik.WeldSetup;
 import org.unigrid.hedgehog.model.cdi.CDIUtil;
 import org.unigrid.hedgehog.model.cdi.ProtectedInterceptor;
+import org.unigrid.hedgehog.model.crypto.Signature;
+import org.unigrid.hedgehog.model.gridnode.Gridnode;
+import org.unigrid.hedgehog.model.gridnode.GridnodeFixtures;
 import org.unigrid.hedgehog.model.network.ChannelMap;
+import org.unigrid.hedgehog.model.network.GridnodeAnnouncer;
 import org.unigrid.hedgehog.model.network.Node;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.Topology;
@@ -155,6 +159,12 @@ public class UnreadStreamTest extends BaseMockedWeldTest {
 
 		held.put(Topology.class, topology);
 		held.put(PendingSporks.class, new PendingSporks());
+		held.put(GridnodeAnnouncer.class, new GridnodeAnnouncer() {
+			@Override
+			public void refresh() {
+				/* The node is no gridnode itself */
+			}
+		});
 
 		new MockUp<CDIUtil>() {
 			@Mock @SuppressWarnings({ "unchecked", "rawtypes" })
@@ -203,6 +213,7 @@ public class UnreadStreamTest extends BaseMockedWeldTest {
 		schedules.put("ping", new PingSchedule().getConsumer());
 		schedules.put("peers", new PublishPeersSchedule().getConsumer());
 		schedules.put("sporks", new PublishSporkSchedule().getConsumer());
+		schedules.put("gridnodes", new PublishGridnodeSchedule().getConsumer());
 		return schedules;
 	}
 
@@ -252,8 +263,11 @@ public class UnreadStreamTest extends BaseMockedWeldTest {
 
 	/* Each schedule sends what holds when it runs, so what it leaves out is made up for by its next run */
 	@Example
+	@SneakyThrows
 	public void writesNothingOfAScheduleToAStreamThatTakesNoMore() {
 		withTheStateOfANode();
+		topology.offerGridnode(GridnodeFixtures.signed(new Signature(), Gridnode.Status.ACTIVE, "10.2.0.1:4000",
+			System.currentTimeMillis()));
 
 		final Unread stream = streamOn(new EmbeddedChannel());
 

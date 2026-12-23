@@ -39,21 +39,26 @@ public class PublishGridnodeSchedule extends AbstractSchedule implements Schedul
 		log.atDebug().log("Init");
 	}
 
-	/* Sending on creation hands a new link the whole list at once; the period repairs floods that were missed */
+	/* Sending on creation hands a new link the whole list at once; the period repairs floods that were missed. A stream
+	   that takes no more is left out until a later run, but the own entry is kept fresh for the others all the same. */
 	@Override
 	public Consumer<Channel> getConsumer() {
 		return channel -> {
 			CDIUtil.resolveAndRun(GridnodeAnnouncer.class, GridnodeAnnouncer::refresh);
 
-			CDIUtil.resolveAndRun(Topology.class, topology -> {
-				final long now = System.currentTimeMillis();
-
-				topology.cloneGridnode().stream()
-					.filter(gridnode -> GridnodeSignature.isFresh(gridnode, now)).forEach(gridnode -> {
-						log.atTrace().log("Sending gridnode");
-						channel.writeAndFlush(PublishGridnode.builder().gridnode(gridnode).build());
-					});
-			});
+			if (channel.isWritable()) {
+				CDIUtil.resolveAndRun(Topology.class, topology -> publish(topology, channel));
+			}
 		};
+	}
+
+	private static void publish(Topology topology, Channel channel) {
+		final long now = System.currentTimeMillis();
+
+		topology.cloneGridnode().stream().filter(gridnode -> GridnodeSignature.isFresh(gridnode, now))
+			.forEach(gridnode -> {
+				log.atTrace().log("Sending gridnode");
+				channel.writeAndFlush(PublishGridnode.builder().gridnode(gridnode).build());
+			});
 	}
 }

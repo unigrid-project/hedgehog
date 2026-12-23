@@ -20,6 +20,7 @@ package org.unigrid.hedgehog.transport.schedule;
 
 import io.netty.channel.Channel;
 import jakarta.inject.Inject;
+import mockit.Expectations;
 import mockit.Mocked;
 import mockit.Verifications;
 import net.jqwik.api.Example;
@@ -73,6 +74,10 @@ public class PublishGridnodeConsumerTest extends BaseMockedWeldTest {
 		final long longAgo = now - GridnodeSignature.MAX_AGE.toMillis() - 60_000;
 
 		topology.offerGridnode(signed(new Signature(), Gridnode.Status.ACTIVE, "10.0.0.3:1", longAgo), longAgo);
+
+		new Expectations() {{
+			channel.isWritable(); result = true;
+		}};
 
 		new PublishGridnodeSchedule().getConsumer().accept(channel);
 
