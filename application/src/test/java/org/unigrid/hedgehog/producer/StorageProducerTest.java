@@ -45,6 +45,7 @@ import org.slf4j.LoggerFactory;
 import org.unigrid.hedgehog.model.option.PreviewMockUp;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 import org.unigrid.hedgehog.jqwik.MockitHook;
+import org.unigrid.hedgehog.model.spork.CountingMockUp;
 import org.unigrid.hedgehog.model.spork.SporkDatabase;
 import org.unigrid.hedgehog.model.spork.StorageSpork;
 import org.unigrid.hedgehog.model.spork.StorageSpork.SporkData;
@@ -61,8 +62,9 @@ import org.unigrid.hedgehog.service.storage.StorageTestData;
 public class StorageProducerTest {
 	/* Only a node run with --preview reads the storage spork */
 	@BeforeContainer
-	private static void turnThePreviewOn() {
+	private static void turnThePreviewOnAndLetEverySporkCount() {
 		new PreviewMockUp();
+		new CountingMockUp();
 	}
 
 	@SneakyThrows

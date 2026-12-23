@@ -27,9 +27,11 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.Objects;
+import java.util.Optional;
 import org.unigrid.hedgehog.model.Address;
 import org.unigrid.hedgehog.model.cdi.CDIBridgeInject;
 import org.unigrid.hedgehog.model.cdi.CDIBridgeResource;
+import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.SporkDatabase;
 import org.unigrid.hedgehog.model.spork.VestingStorage;
 import org.unigrid.hedgehog.model.spork.VestingStorage.SporkData.Vesting;
@@ -43,22 +45,24 @@ public class VestingStorageResource extends CDIBridgeResource {
 
 	@Path("/vesting-storage") @GET
 	public Response list() {
-		final VestingStorage vs = sporkDatabase.getVestingStorage();
+		return counted().map(spork -> Response.ok().entity(spork).build())
+			.orElseGet(() -> Response.noContent().build());
+	}
 
-		if (Objects.isNull(vs)) {
-			return Response.noContent().build();
-		}
-
-		return Response.ok().entity(sporkDatabase.getVestingStorage()).build();
+	/* The spork that counts: one that a key signed which the board switched off since promises nothing */
+	private Optional<VestingStorage> counted() {
+		return Optional.ofNullable((VestingStorage) sporkDatabase.counting(GridSpork.Type.VESTING_STORAGE));
 	}
 
 	@Path("/vesting-storage/{address}") @GET
 	public Response get(@NotNull @PathParam("address") String address) {
-		if (Objects.isNull(sporkDatabase.getVestingStorage())) {
+		final Optional<VestingStorage> spork = counted();
+
+		if (spork.isEmpty()) {
 			return Response.noContent().build();
 		}
 
-		final VestingStorage.SporkData data = sporkDatabase.getVestingStorage().getData();
+		final VestingStorage.SporkData data = spork.get().getData();
 		final Vesting vesting = data.getVestingAddresses().get(Address.builder().wif(address).build());
 
 		if (Objects.isNull(vesting)) {

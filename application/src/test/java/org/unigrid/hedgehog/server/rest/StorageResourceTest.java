@@ -102,6 +102,7 @@ import org.unigrid.hedgehog.model.gridnode.Gridnode;
 import org.unigrid.hedgehog.model.network.packet.FragmentReply;
 import org.unigrid.hedgehog.model.network.packet.FragmentStatus;
 import org.unigrid.hedgehog.model.network.packet.StorageAck;
+import org.unigrid.hedgehog.model.spork.CountingMockUp;
 import org.unigrid.hedgehog.model.spork.SporkDatabase;
 import org.unigrid.hedgehog.model.spork.StorageSpork;
 import org.unigrid.hedgehog.model.storage.GroupId;
@@ -128,10 +129,12 @@ public class StorageResourceTest extends BaseRestClientTest {
 	private static final Duration READ_LIMIT = Duration.ofMillis(250);
 	private static final Duration SLOW_REPLY = READ_LIMIT.multipliedBy(2);
 
-	/* Only a node run with --preview reads the storage spork that turns storage on */
+	/* Only a node run with --preview reads the storage spork that turns storage on, and those of these tests are
+	   signed by no one */
 	@BeforeContainer
-	private static void turnThePreviewOn() {
+	private static void turnThePreviewOnAndLetEverySporkCount() {
 		new PreviewMockUp();
+		new CountingMockUp();
 	}
 
 	/* Far more than any buffer between the client and the daemon holds back, so the daemon receives whole stripes */

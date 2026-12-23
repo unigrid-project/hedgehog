@@ -32,15 +32,19 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import org.unigrid.hedgehog.transport.schedule.PublishSporkSchedule;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.SporkDatabase;
+import org.unigrid.hedgehog.model.spork.SporkDatabaseInfo;
+import org.unigrid.hedgehog.model.spork.SporkRelease;
 import org.unigrid.hedgehog.server.rest.BootstrapResource;
 import org.unigrid.hedgehog.server.rest.LedgerResource;
+import org.unigrid.hedgehog.server.rest.MintStorageResource;
+import org.unigrid.hedgehog.server.rest.VestingStorageResource;
 import org.unigrid.hedgehog.service.ledger.SporkLedgerAuthority;
 
 /* What acts on a spork or sends it on goes by the sporks that count, so that a spork whose signer the board switched off
    decides nothing and is not spread */
 public class SporkPolicyReadersTest {
 	private static final Class<?>[] READERS = { SporkLedgerAuthority.class, LedgerResource.class,
-		BootstrapResource.class, PublishSporkSchedule.class };
+		BootstrapResource.class, MintStorageResource.class, VestingStorageResource.class, PublishSporkSchedule.class };
 
 	private static final String NAMES = Arrays.stream(READERS).map(Class::getName).map(Pattern::quote)
 		.collect(Collectors.joining("|"));
@@ -62,5 +66,12 @@ public class SporkPolicyReadersTest {
 		noClasses().that().belongToAnyOf(READERS).should().callMethodWhere(READS_A_SLOT).check(production);
 		classes().that().haveNameMatching(NAMES).should().callMethod(SporkDatabase.class, "counting",
 			GridSpork.Type.class).check(production);
+	}
+
+	/* The overview of the database says of each spork whether it counts, so it shows those that do not as well */
+	@Example
+	public void shouldReadSporksOfAReleaseOnlyAsTheyCount() throws Exception {
+		noClasses().that().doNotBelongToAnyOf(SporkRelease.class, SporkDatabaseInfo.class).should()
+			.callMethod(SporkRelease.class, "stored", SporkDatabase.class, GridSpork.Type.class).check(production());
 	}
 }

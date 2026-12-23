@@ -56,6 +56,7 @@ import org.unigrid.hedgehog.model.spork.CommunicationSpork.SporkData;
 import org.unigrid.hedgehog.model.spork.CommunicationSporkTest;
 import static org.unigrid.hedgehog.model.spork.CommunicationSporkTest.MAX_UNSIGNED_INT;
 import static org.unigrid.hedgehog.model.spork.CommunicationSporkTest.MAX_UNSIGNED_SHORT;
+import org.unigrid.hedgehog.model.spork.CountingMockUp;
 import org.unigrid.hedgehog.model.spork.SporkDatabase;
 import org.unigrid.hedgehog.proxy.group.ProxySettings;
 import org.unigrid.hedgehog.service.chain.ChainTransport;
@@ -73,8 +74,9 @@ public class ChainProducerTest {
 
 	/* Only a node run with --preview reads the communication spork */
 	@BeforeContainer
-	private static void turnThePreviewOn() {
+	private static void turnThePreviewOnAndLetEverySporkCount() {
 		new PreviewMockUp();
+		new CountingMockUp();
 	}
 
 	@SneakyThrows

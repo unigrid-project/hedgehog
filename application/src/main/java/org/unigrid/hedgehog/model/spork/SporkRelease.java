@@ -49,4 +49,9 @@ public final class SporkRelease {
 	public static Optional<GridSpork> stored(final SporkDatabase database, final Type type) {
 		return isTaken(type) ? Optional.ofNullable(database.get(type)) : Optional.empty();
 	}
+
+	/* What acts on a spork reads this one, as a stored spork whose signer the board switched off decides nothing */
+	public static Optional<GridSpork> counting(final SporkDatabase database, final Type type) {
+		return stored(database, type).filter(GridSpork::isCounting);
+	}
 }

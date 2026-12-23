@@ -22,6 +22,8 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
@@ -36,13 +38,15 @@ import org.unigrid.hedgehog.model.spork.MintStorage;
 import org.unigrid.hedgehog.model.spork.MintStorage.SporkData.Location;
 import org.unigrid.hedgehog.model.spork.PendingSporks;
 import org.unigrid.hedgehog.model.spork.SporkDatabase;
+import org.unigrid.hedgehog.model.spork.VestingStorage;
+import org.unigrid.hedgehog.model.spork.VestingStorage.SporkData.Vesting;
 
-/* The mint spork that a node answers with is the one that counts, so a stored spork that a key signed which the board
+/* The mint and vesting sporks that a node answers with are those that count, so a stored spork that a key signed which the board
    switched off since promises nothing. A class of its own, as the keys faked for a drawn signature would hide the
    switch. */
-public class MintStorageCountingTest extends BaseRestClientTest {
+public class CountingSporkResourceTest extends BaseRestClientTest {
 	private static final String EVM = "0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed";
-	private static final String LIST = "/gridspork/mint-storage";
+	private static final String ACCOUNT = "ab".repeat(32);
 	private static final int TIME = 1_900_000_000;
 
 	@Inject private PendingSporks pendingSporks;
@@ -52,7 +56,9 @@ public class MintStorageCountingTest extends BaseRestClientTest {
 	public void forget() {
 		NetworkKey.reset();
 		sporkDatabase.setMintStorage(null);
+		sporkDatabase.setVestingStorage(null);
 		pendingSporks.remove(Type.MINT_STORAGE);
+		pendingSporks.remove(Type.VESTING_STORAGE);
 	}
 
 	@SneakyThrows
@@ -60,23 +66,39 @@ public class MintStorageCountingTest extends BaseRestClientTest {
 		return Status.fromStatusCode(client.get(path).getStatus());
 	}
 
-	@Example
-	public void servesNothingOnceAKeyThatSignedTheSporkIsSwitchedOff() {
-		buildIn(List.of(PROPOSER, COSIGNER));
-		sporkDatabase.setMintStorage(null);
-
-		final Response proposal = propose(Type.MINT_STORAGE, (MintStorage.SporkData data) -> data.getMints()
-			.put(new Location(new Address(EVM), TIME), BigDecimal.ONE));
-		final String located = LIST + "/" + EVM + "/" + TIME;
-
+	/* Once the board signed the proposal, and again once it switched off a key that did */
+	private void assertServedOnlyWhileItCounts(final Response proposal, final String list, final String located) {
 		assertThat(Status.fromStatusCode(cosign(proposal).getStatus()), equalTo(Status.OK));
-		assertThat(answerTo(LIST), equalTo(Status.OK));
+		assertThat(answerTo(list), equalTo(Status.OK));
 		assertThat(answerTo(located), equalTo(Status.OK));
 
 		NetworkKey.install(NetworkKey.getActiveKeys()
 			.after(List.of(COSIGNER.getPublicKey(), STRANGER.getPublicKey())));
 
-		assertThat(answerTo(LIST), equalTo(Status.NO_CONTENT));
+		assertThat(answerTo(list), equalTo(Status.NO_CONTENT));
 		assertThat(answerTo(located), equalTo(Status.NO_CONTENT));
+	}
+
+	@Example
+	public void servesNoMintOnceAKeyThatSignedTheSporkIsSwitchedOff() {
+		buildIn(List.of(PROPOSER, COSIGNER));
+		sporkDatabase.setMintStorage(null);
+
+		assertServedOnlyWhileItCounts(propose(Type.MINT_STORAGE, (MintStorage.SporkData data) -> data.getMints()
+			.put(new Location(new Address(EVM), TIME), BigDecimal.ONE)), "/gridspork/mint-storage",
+			"/gridspork/mint-storage/" + EVM + "/" + TIME);
+	}
+
+	@Example
+	public void servesNoVestingOnceAKeyThatSignedTheSporkIsSwitchedOff() {
+		final Vesting vesting = Vesting.builder().amount(BigDecimal.ONE).duration(Duration.ofDays(1)).parts(1)
+			.start(Instant.EPOCH).build();
+
+		buildIn(List.of(PROPOSER, COSIGNER));
+		sporkDatabase.setVestingStorage(null);
+
+		assertServedOnlyWhileItCounts(propose(Type.VESTING_STORAGE, (VestingStorage.SporkData data) -> data
+			.getVestingAddresses().put(new Address(ACCOUNT), vesting)), "/gridspork/vesting-storage",
+			"/gridspork/vesting-storage/" + ACCOUNT);
 	}
 }

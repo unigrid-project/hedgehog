@@ -26,6 +26,7 @@ import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
+import net.jqwik.api.lifecycle.BeforeContainer;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -33,8 +34,10 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 import org.unigrid.hedgehog.model.option.OptionsCli;
+import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
 import org.unigrid.hedgehog.model.spork.CommunicationSpork;
+import org.unigrid.hedgehog.model.spork.CountingMockUp;
 import org.unigrid.hedgehog.model.spork.SporkDatabase;
 import org.unigrid.hedgehog.model.spork.StorageSpork;
 import org.unigrid.hedgehog.model.storage.placement.TopologyGridnodeDirectory;
@@ -45,8 +48,14 @@ import org.unigrid.hedgehog.service.storage.StorageDisabledException;
 /* A database that a run with --preview filled holds a communication spork and a storage spork that the proxy and
    storage accept. A run without it acts on neither, so the proxy and storage stay off. */
 @AddLifecycleHook(value = RestoreOptionsHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
+@AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
 public class PreviewSporkProducerTest {
 	private static final List<String> DAEMON = List.of("daemon");
+
+	@BeforeContainer
+	private static void letEverySporkCount() {
+		new CountingMockUp();
+	}
 
 	private static SporkDatabase databaseOfAPreview() {
 		return SporkDatabase.builder().communicationSpork(new CommunicationSpork()).storageSpork(new StorageSpork())

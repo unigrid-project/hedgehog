@@ -106,7 +106,7 @@ public class StorageProducer {
 	/* Nothing validates a spork on receipt, so parameters that break the layout disable storage instead. A node run
 	   without --preview reads no storage spork, so one that a run with it stored leaves storage disabled as well. */
 	Optional<StorageSpork.SporkData> storageSpork() {
-		return SporkRelease.stored(sporkDatabase, GridSpork.Type.STORAGE)
+		return SporkRelease.counting(sporkDatabase, GridSpork.Type.STORAGE)
 			.<StorageSpork.SporkData>map(GridSpork::getData)
 			.filter(this::isValid);
 	}

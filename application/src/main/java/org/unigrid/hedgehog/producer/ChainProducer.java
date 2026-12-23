@@ -64,7 +64,7 @@ public class ChainProducer {
 	   off instead of failing. A node run without --preview reads no communication spork, so one that a run with it
 	   stored leaves the proxy off as well. */
 	Optional<ProxySettings> proxySettings() {
-		return SporkRelease.stored(sporkDatabase, GridSpork.Type.COMMUNICATION)
+		return SporkRelease.counting(sporkDatabase, GridSpork.Type.COMMUNICATION)
 			.<CommunicationSpork.SporkData>map(GridSpork::getData)
 			.flatMap(this::settingsOf);
 	}
