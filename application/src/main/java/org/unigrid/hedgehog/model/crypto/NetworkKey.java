@@ -29,9 +29,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.RandomUtils;
@@ -40,6 +37,8 @@ import org.unigrid.hedgehog.model.option.NetOptions;
 
 @Slf4j
 public class NetworkKey {
+	private static final int CHALLENGE_SIZE = 32;
+
 	/* What the chain of the board keys spork that this node holds makes of the board keys. The options are read for as
 	   long as nothing is installed, so a network started with keys of its own goes by them until its board changes
 	   them. */
@@ -136,74 +135,23 @@ public class NetworkKey {
 	}
 
 	public static boolean isTrusted(String privateKey) {
-		try {
-			if (RandomSignableData.create(privateKey).isValidSignature()) {
-				return true;
-			}
-		} catch (SigningException  ex) {
-			log.atTrace().log(ex.getMessage());
-		}
-
-		return false;
+		return isOneOf(privateKey, Arrays.asList(getPublicKeys()));
 	}
 
-	/* Whether the private key is that of one of the public keys given */
+	/* Whether the private key is that of one of the public keys given, which is told by a signature over random data */
 	public static boolean isOneOf(String privateKey, Collection<String> publicKeys) {
+		final byte[] data = RandomUtils.nextBytes(CHALLENGE_SIZE);
+
 		try {
-			final RandomSignableData signed = RandomSignableData.create(privateKey);
-			final byte[] digest = DigestUtils.sha512(signed.getSignable());
+			final byte[] signature = new Signature(Optional.of(privateKey), Optional.empty()).sign(data);
 
-			return signerOf(digest, signed.getSignature(), publicKeys).isPresent();
-		} catch (SigningException ex) {
-			log.atTrace().log(ex.getMessage());
+			return signerOf(DigestUtils.sha512(data), signature, publicKeys).isPresent();
+		} catch (InvalidAlgorithmParameterException | IllegalArgumentException | InvalidKeySpecException
+			| NoSuchAlgorithmException | SigningException ex) {
+
+			/* What failed can quote the private key, so only the kind of the failure is logged */
+			log.atTrace().log("Failed to sign with the private key: {}", ex.getClass().getSimpleName());
 			return false;
-		}
-	}
-
-	@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-	private static final class RandomSignableData implements Signable {
-		private static final int SIZE = 32;
-		@Getter private byte[] signable;
-		@Getter private byte[] signature;
-
-		public static RandomSignableData create(String privateKeyHex) throws SigningException {
-			final RandomSignableData randomSignableData = new RandomSignableData();
-
-			randomSignableData.sign(privateKeyHex);
-			return randomSignableData;
-		}
-
-		@Override
-		public boolean isValidSignature() {
-			try {
-				for (String key : getPublicKeys()) {
-					if (Signature.verify(this, key)) {
-						return true;
-					}
-				}
-			} catch (VerifySignatureException ex) {
-				traced(ex);
-			}
-
-			return false;
-		}
-
-		@Override
-		public void sign(String privateKeyHex) throws SigningException {
-			signable = RandomUtils.nextBytes(SIZE);
-
-			try {
-				final Signature signature = new Signature(Optional.of(privateKeyHex),
-					Optional.empty()
-				);
-
-				this.signature = signature.sign(signable);
-
-			} catch (InvalidAlgorithmParameterException | IllegalArgumentException | InvalidKeySpecException
-				| NoSuchAlgorithmException  ex) {
-
-				throw new SigningException("Failed to prepare random signable data", ex);
-			}
 		}
 	}
 }

@@ -106,6 +106,26 @@ public class NetworkKeyTest extends BaseMockedWeldTest {
 		assertThat(NetworkKey.isTrusted(Hex.encodeHexString(privateKey)), is(false));
 	}
 
+	@Example
+	public void shouldFindAPrivateKeyAmongThePublicKeysGivenOnly() {
+		final List<String> earlier = List.of(publicKeys(EARLIER_SIGNATURES));
+
+		for (Signature signature : EARLIER_SIGNATURES) {
+			assertThat(NetworkKey.isOneOf(signature.getPrivateKey(), earlier), is(true));
+			assertThat(NetworkKey.isTrusted(signature.getPrivateKey()), is(false));
+		}
+
+		assertThat(NetworkKey.isOneOf(SIGNATURES.get(0).getPrivateKey(), earlier), is(false));
+		assertThat(NetworkKey.isOneOf(EARLIER_SIGNATURES.get(0).getPrivateKey(), List.of()), is(false));
+	}
+
+	@Example
+	public void shouldFindNoKeyInATextThatIsNone() {
+		for (String text : List.of("", "00", "not a key")) {
+			assertThat(NetworkKey.isOneOf(text, List.of(publicKeys(SIGNATURES))), is(false));
+		}
+	}
+
 	@Property(tries = 10)
 	public void shouldNameTheTrustedSigner(@ForAll byte[] data) {
 		final Signature signer = SIGNATURES.get(NUM_SIGNATURES - 1);
