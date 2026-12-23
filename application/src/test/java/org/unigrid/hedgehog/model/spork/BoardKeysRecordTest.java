@@ -47,6 +47,7 @@ import static org.hamcrest.Matchers.not;
 import org.apache.commons.lang3.StringUtils;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 import org.unigrid.hedgehog.jqwik.MockitHook;
+import org.unigrid.hedgehog.jqwik.ShortWritesMockUp;
 import org.unigrid.hedgehog.model.crypto.Signature;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.approve;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
@@ -96,6 +97,16 @@ public class BoardKeysRecordTest {
 			containsString(BoardKeysRecord.ofThisMachine().getFile().toString())));
 		assertThat(BoardKeysRecord.ofThisMachine().getFile().getParent(), equalTo(directory));
 		assertThat(recorded().size(), is(1));
+	}
+
+	/* A record that is cut off reads as none, and the machine then has nothing to hold a node to */
+	@Example
+	public void shouldRecordTheWholeChainWhenTheDiskTakesItInParts() {
+		try (ShortWritesMockUp parts = new ShortWritesMockUp().taking(7)) {
+			keep(chain(ADDING, SWITCHING_OFF));
+		}
+
+		assertThat(recorded(), equalTo(List.of(ADDING, SWITCHING_OFF)));
 	}
 
 	@Example

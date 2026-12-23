@@ -20,9 +20,9 @@ package org.unigrid.hedgehog.server.s3;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
@@ -34,6 +34,8 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.unigrid.hedgehog.common.model.ApplicationDirectory;
+import org.unigrid.hedgehog.model.util.AtomicFile;
+import org.unigrid.hedgehog.model.util.OwnerOnlyFile;
 import org.unigrid.hedgehog.s3.spi.CredentialStore;
 
 /*
@@ -118,23 +120,20 @@ public class S3Credentials implements CredentialStore {
 		}
 	}
 
-	/* Written whole beside the old file and moved over it, so a reader never sees half of it */
 	private void write(final Map<String, String> keys) throws IOException {
 		final Path directory = file.toAbsolutePath().getParent();
+		final String lines = keys.entrySet().stream().map(key -> key.getKey() + " " + key.getValue() + "\n")
+			.collect(Collectors.joining());
 
-		Files.createDirectories(directory, ownerOnly("rwx------"));
-
-		final Path partial = Files.createTempFile(directory, FILE, null, ownerOnly("rw-------"));
-
-		Files.write(partial, keys.entrySet().stream().map(key -> key.getKey() + " " + key.getValue()).toList());
-		Files.move(partial, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+		Files.createDirectories(directory, ownerOnlyDirectory());
+		AtomicFile.replace(file, lines.getBytes(StandardCharsets.UTF_8), OwnerOnlyFile.attributesIn(directory));
 	}
 
 	/* Created restricted rather than restricted afterwards, so no secret is ever readable by others */
-	private FileAttribute<?>[] ownerOnly(final String permissions) {
+	private FileAttribute<?>[] ownerOnlyDirectory() {
 		if (file.getFileSystem().supportedFileAttributeViews().contains("posix")) {
 			return new FileAttribute<?>[] {
-				PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(permissions))
+				PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))
 			};
 		}
 

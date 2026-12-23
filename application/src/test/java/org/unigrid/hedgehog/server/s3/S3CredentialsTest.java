@@ -37,6 +37,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 
 public class S3CredentialsTest {
 	/* On an in-memory file system nothing written here can reach the disk, since Path.toFile() refuses its paths */
@@ -105,6 +106,21 @@ public class S3CredentialsTest {
 		assertThat(credentials.secretKey("HKANYTHING0000000000"), equalTo(Optional.empty()));
 		assertThat(credentials.list(), empty());
 		assertThat(credentials.delete("HKANYTHING0000000000"), equalTo(false));
+	}
+
+	/* The keys are written to a file of their own beside the old one and moved over it, so a write that fails would
+	   leave every secret in a file that no one looks for */
+	@Example
+	public void leavesNoOtherFileAndKeepsTheOldKeysWhenTheDiskIsFull() throws IOException {
+		final int block = 64;
+		final Path file = Jimfs.newFileSystem(Configuration.unix().toBuilder().setBlockSize(block).setMaxSize(block)
+			.build()).getPath("/home/node/s3/credentials");
+		final S3Credentials credentials = new S3Credentials(file);
+		final S3Credentials.Key kept = credentials.create();
+
+		assertThrows(IOException.class, credentials::create);
+		assertThat(Files.list(file.getParent()).toList(), equalTo(List.of(file)));
+		assertThat(credentials.list(), equalTo(List.of(kept.accessKeyId())));
 	}
 
 	@Example

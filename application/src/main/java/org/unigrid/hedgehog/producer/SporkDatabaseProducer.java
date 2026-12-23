@@ -43,6 +43,7 @@ import org.unigrid.hedgehog.model.spork.BoardKeysAuthority;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.PendingSporks;
 import org.unigrid.hedgehog.model.spork.SporkDatabase;
+import org.unigrid.hedgehog.model.util.AtomicFile;
 
 @Slf4j
 @ApplicationScoped
@@ -91,7 +92,7 @@ public class SporkDatabaseProducer {
 
 		try {
 			Files.createDirectories(applicationDirectory.getUserDataDir());
-			SporkDatabase.removeAbandonedFiles(path);
+			AtomicFile.removeAbandoned(path);
 			return Files.exists(path) ? signedByTheBoard(SporkDatabase.load(path), path)
 				: SporkDatabase.builder().build();
 

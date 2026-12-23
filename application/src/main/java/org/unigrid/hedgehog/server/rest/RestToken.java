@@ -19,11 +19,9 @@
 package org.unigrid.hedgehog.server.rest;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.FileAttribute;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Optional;
@@ -32,6 +30,8 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.unigrid.hedgehog.model.option.RestOptions;
 import org.unigrid.hedgehog.common.model.ApplicationDirectory;
+import org.unigrid.hedgehog.model.util.AtomicFile;
+import org.unigrid.hedgehog.model.util.OwnerOnlyFile;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class RestToken {
@@ -61,26 +61,8 @@ public final class RestToken {
 
 		Files.createDirectories(directory);
 
-		final Path partial = Files.createTempFile(directory, FILE, null, ownerOnly(directory));
-
-		/* Gone after a move, and a write or a move that failed would leave the token in it unless it is removed */
-		try {
-			Files.writeString(partial, token);
-			Files.move(partial, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-		} finally {
-			Files.deleteIfExists(partial);
-		}
-	}
-
-	/* Created restricted rather than restricted afterwards, so the token is never readable by others */
-	private static FileAttribute<?>[] ownerOnly(Path directory) throws IOException {
-		if (Files.getFileStore(directory).supportsFileAttributeView("posix")) {
-			return new FileAttribute<?>[] { PosixFilePermissions.asFileAttribute(
-				PosixFilePermissions.fromString("rw-------"))
-			};
-		}
-
-		return new FileAttribute<?>[0];
+		AtomicFile.replaceUnforced(file, token.getBytes(StandardCharsets.UTF_8),
+			OwnerOnlyFile.attributesIn(directory));
 	}
 
 	public static String read(Path file) throws IOException {

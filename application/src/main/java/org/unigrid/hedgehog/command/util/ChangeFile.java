@@ -27,7 +27,6 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -49,6 +48,7 @@ import org.unigrid.hedgehog.model.spork.BoardKeys;
 import org.unigrid.hedgehog.model.spork.KeyChange;
 import org.unigrid.hedgehog.model.spork.ProposedKeyChange;
 import org.unigrid.hedgehog.model.spork.SporkDatabase;
+import org.unigrid.hedgehog.model.util.AtomicFile;
 import org.unigrid.hedgehog.model.util.TerminalText;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.ParameterException;
@@ -196,26 +196,10 @@ public final class ChangeFile {
 
 	/* Written beside the file and moved over it in one step, so a board member who passes it on never passes half */
 	static void replace(CommandSpec spec, Path file, ProposedKeyChange proposed) {
-		final Path absolute = file.toAbsolutePath();
-
 		try {
-			final byte[] bytes = PRETTY.writeValueAsBytes(proposed);
-
-			moveOver(Files.createTempFile(absolute.getParent(), absolute.getFileName() + ".", ".tmp"), absolute,
-				bytes);
+			AtomicFile.replace(file, PRETTY.writeValueAsBytes(proposed));
 		} catch (IOException ex) {
 			throw cannotWrite(spec, file, ex);
-		}
-	}
-
-	/* The file beside is removed again when it cannot be moved into place */
-	private static void moveOver(Path temporary, Path file, byte[] bytes) throws IOException {
-		try {
-			Files.write(temporary, bytes);
-			Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-		} catch (IOException | RuntimeException ex) {
-			SporkDatabaseFile.removeUnfinished(temporary);
-			throw ex;
 		}
 	}
 

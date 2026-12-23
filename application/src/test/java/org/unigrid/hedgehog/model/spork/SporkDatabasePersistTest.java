@@ -23,11 +23,9 @@ import com.google.common.jimfs.Jimfs;
 import java.io.IOException;
 import java.io.ObjectOutputStream;
 import java.math.BigDecimal;
-import java.nio.channels.FileChannel;
 import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import net.jqwik.api.Example;
 import static com.shazam.shazamcrest.matcher.Matchers.sameBeanAs;
@@ -35,6 +33,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
+import org.unigrid.hedgehog.model.util.AtomicFile;
 
 public class SporkDatabasePersistTest {
 	private static final class RefusingSporkDatabase extends SporkDatabase {
@@ -134,25 +133,6 @@ public class SporkDatabasePersistTest {
 		}
 	}
 
-	/* A save that fails leaves no file of it open, which a file system that keeps open files from being replaced or
-	   removed would hold against the next save */
-	@Example
-	public void shouldCloseTheFileOfASaveThatFails() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final Path path = databaseIn(fileSystem);
-			final AtomicReference<FileChannel> written = new AtomicReference<>();
-
-			SporkDatabase.persist(path, databaseWith(BigDecimal.TEN));
-			assertThrows(IOException.class, () -> SporkDatabase.replace(path, channel -> {
-				written.set(channel);
-				SporkDatabase.write(channel, new RefusingSporkDatabase());
-			}));
-
-			assertThat(written.get().isOpen(), is(false));
-			assertOnlyDatabaseIn(path);
-		}
-	}
-
 	/* A command given a bare file name writes the file in the working directory, as it does for ./name */
 	@Example
 	public void shouldWriteADatabaseNamedByABareFileNameInTheWorkingDirectory() throws IOException {
@@ -180,7 +160,7 @@ public class SporkDatabasePersistTest {
 
 			SporkDatabase.persist(bare, databaseWith(BigDecimal.TEN));
 			Files.writeString(abandoned, "half a database");
-			SporkDatabase.removeAbandonedFiles(bare);
+			AtomicFile.removeAbandoned(bare);
 
 			assertThat(Files.exists(abandoned), is(false));
 			assertOnlyDatabaseIn(bare.toAbsolutePath());

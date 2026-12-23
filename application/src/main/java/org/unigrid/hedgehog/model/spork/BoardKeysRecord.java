@@ -20,7 +20,6 @@ package org.unigrid.hedgehog.model.spork;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.file.Files;
@@ -40,6 +39,7 @@ import org.apache.commons.codec.binary.Hex;
 import org.apache.commons.lang3.StringUtils;
 import org.unigrid.hedgehog.common.model.ApplicationDirectory;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
+import org.unigrid.hedgehog.model.util.AtomicFile;
 
 /**
 * The longest chain of board keys that this machine verified, kept in the user data directory in the form it travels
@@ -235,9 +235,6 @@ public final class BoardKeysRecord {
 	}
 
 	private void write(List<KeyChange> chain) throws IOException {
-		SporkDatabase.replace(file, channel -> {
-			channel.write(ByteBuffer.wrap(BoardKeyChain.encoded(chain)));
-			channel.force(true);
-		});
+		AtomicFile.replace(file, BoardKeyChain.encoded(chain));
 	}
 }
