@@ -102,13 +102,17 @@ final class AwsChunkedInputStream extends InputStream {
 		}
 
 		remaining -= read;
+		signer.ifPresent(chunks -> verify(chunks, buffer, offset, read));
+		return read;
+	}
+
+	/* The digest is for the signature of a chunk alone, so an upload that signs none is spared it */
+	private void verify(final ChunkSigner chunks, final byte[] buffer, final int offset, final int read) {
 		digest.update(buffer, offset, read);
 
 		if (remaining == 0) {
-			signer.ifPresent(chunks -> chunks.verifyChunk(digest.digest(), signature));
+			chunks.verifyChunk(digest.digest(), signature);
 		}
-
-		return read;
 	}
 
 	private void nextChunk() throws IOException {
