@@ -21,9 +21,7 @@ package org.unigrid.hedgehog.model.util;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import java.util.Map;
-import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
-import org.apache.commons.lang3.ObjectUtils;
 import org.slf4j.LoggerFactory;
 
 public class ApplicationLogLevel {
@@ -34,16 +32,6 @@ public class ApplicationLogLevel {
 
 	public static Level getLevelFromVerbosity(int verbosity) {
 		return verbosity < 6 ? (Level) LEVELS.get(verbosity) : Level.ALL;
-	}
-
-	public static int getVerbosityFromLevel(Level level) throws UnsupportedLogLevelException {
-		final Integer verbosity = (Integer) MapUtils.invertMap(LEVELS).get(level);
-
-		if (ObjectUtils.anyNull(verbosity, level)) {
-			throw new UnsupportedLogLevelException(String.format("Can't find verbosity for %s.", level));
-		}
-
-		return verbosity;
 	}
 
 	public static void configure(int verbosity) {

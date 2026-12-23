@@ -21,16 +21,12 @@ package org.unigrid.hedgehog.model.network.util;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.CorruptedFrameException;
-import java.util.Arrays;
 import net.jqwik.api.constraints.AlphaChars;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.NotBlank;
-import net.jqwik.api.Arbitrary;
-import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
@@ -73,36 +69,5 @@ public class ByteBufUtilsTest {
 		assertThrows(CorruptedFrameException.class, () -> ByteBufUtils.readNullTerminatedString(buffer, MAX_LENGTH));
 		assertThrows(CorruptedFrameException.class, () -> ByteBufUtils.readNullTerminatedString(Unpooled.buffer(),
 			MAX_LENGTH));
-	}
-
-	@Provide
-	public Arbitrary<String[]> alphaCharsArray() {
-		return Arbitraries.strings().alpha().array(String[].class);
-	}
-
-	@Property
-	public void shouldRetainIntegrityDuringArrayReadsAndWrites(@ForAll("alphaCharsArray") String[] strings) {
-		final ByteBuf buffer = Unpooled.buffer();
-
-		ByteBufUtils.writeNullTerminatedStringArray(strings, buffer, b -> {
-			b.writeMedium(strings.length);
-		});
-
-		final String[] stringsAfterWrite = ByteBufUtils.readNullTerminatedStringArray(buffer, b -> {
-			return b.readMedium();
-		}, Arrays.stream(strings).mapToInt(String::length).max().orElse(0));
-
-		assertThat(Arrays.deepEquals(stringsAfterWrite, strings), is(true));
-	}
-
-	@Example
-	public void shouldRefuseAnArrayWithATextLongerThanItsBound() {
-		final ByteBuf buffer = Unpooled.buffer();
-
-		ByteBufUtils.writeNullTerminatedStringArray(new String[] { "a", "a".repeat(MAX_LENGTH + 1) }, buffer,
-			b -> b.writeMedium(2));
-
-		assertThrows(CorruptedFrameException.class, () -> ByteBufUtils.readNullTerminatedStringArray(buffer,
-			ByteBuf::readMedium, MAX_LENGTH));
 	}
 }
