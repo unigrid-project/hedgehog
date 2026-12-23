@@ -150,26 +150,10 @@ final class Keys {
 		return id.equals(id(sequence)) ? OptionalLong.of(sequence) : OptionalLong.empty();
 	}
 
-	/* Code point order, which is the UTF-8 byte order S3 lists keys in */
+	/* The UTF-8 byte order that S3 lists keys in */
 	static int compare(final String first, final String second) {
-		final int length = Math.min(first.length(), second.length());
-
-		for (int i = 0; i < length; i++) {
-			if (first.charAt(i) != second.charAt(i)) {
-				return Integer.compare(order(first.charAt(i)), order(second.charAt(i)));
-			}
-		}
-
-		return Integer.compare(first.length(), second.length());
-	}
-
-	/* UTF-16 sorts U+E000 to U+FFFF above the surrogates while code point order puts them below */
-	private static int order(final char unit) {
-		if (Character.isSurrogate(unit)) {
-			return unit + 0x2000;
-		}
-
-		return unit >= 0xE000 ? unit - 0x800 : unit;
+		return Arrays.compareUnsigned(first.getBytes(StandardCharsets.UTF_8),
+			second.getBytes(StandardCharsets.UTF_8));
 	}
 
 	private static final class Builder {
