@@ -21,13 +21,14 @@ package org.unigrid.hedgehog.model.network;
 import io.netty.channel.Channel;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.unigrid.hedgehog.model.gridnode.Gridnode;
 
 /* The streams this node holds to a gridnode: those of the link of the topology node at the gridnode's address, the
    main stream and the one chain traffic has to itself. A gridnode that announces a name has none until the name is
-   looked up, which no caller waits for. */
+   looked up, which holds up no caller. */
 @RequiredArgsConstructor
 public class GridnodeChannels {
 	private final Supplier<Set<Node>> nodes;
@@ -39,17 +40,36 @@ public class GridnodeChannels {
 
 	/* A closed chain stream is not handed out again: the peer has none for chain traffic until it connects anew */
 	public Optional<Channel> chainOf(final Gridnode target) {
-		return connectionOf(target).flatMap(Connection::getChainChannel).filter(Channel::isActive);
+		return activeChain(connectionOf(target));
+	}
+
+	private static Optional<Channel> activeChain(final Optional<Connection> connection) {
+		return connection.flatMap(Connection::getChainChannel).filter(Channel::isActive);
+	}
+
+	/* As of(), but a name that was never looked up before has its answer by the time this completes, or none within the
+	   time that a request is given */
+	public CompletableFuture<Optional<Channel>> find(final Gridnode target) {
+		return findConnection(target).thenApply(connection -> connection.map(Connection::getChannel));
+	}
+
+	/* What find() is to of(), for chainOf() */
+	public CompletableFuture<Optional<Channel>> findChain(final Gridnode target) {
+		return findConnection(target).thenApply(GridnodeChannels::activeChain);
 	}
 
 	private Optional<Connection> connectionOf(final Gridnode target) {
-		if (target.getHostName() == null) {
-			return Optional.empty();
-		}
+		return Optional.ofNullable(target.getHostName()).flatMap(announced::at).flatMap(this::connectionTo);
+	}
 
-		return announced.at(target.getHostName())
-			.flatMap(wanted -> nodes.get().stream().filter(GridnodeChannels::isResolved).filter(wanted::equals)
-				.findFirst())
+	private CompletableFuture<Optional<Connection>> findConnection(final Gridnode target) {
+		return Optional.ofNullable(target.getHostName()).map(announced::find)
+			.orElseGet(() -> CompletableFuture.completedFuture(Optional.empty()))
+			.thenApply(wanted -> wanted.flatMap(this::connectionTo));
+	}
+
+	private Optional<Connection> connectionTo(final Node wanted) {
+		return nodes.get().stream().filter(GridnodeChannels::isResolved).filter(wanted::equals).findFirst()
 			.flatMap(GridnodeChannels::linkOf);
 	}
 

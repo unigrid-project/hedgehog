@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -58,6 +59,7 @@ final class AnnouncedNodes {
 
 	private static final class Answer {
 		private Optional<Node> node = Optional.empty();
+		private final CompletableFuture<Optional<Node>> first = new CompletableFuture<>();
 		private boolean awaited;
 		private boolean known;
 		private long staleAt;
@@ -89,14 +91,33 @@ final class AnnouncedNodes {
 		return HostLiteral.of(address).isPresent() ? resolver.apply(address) : lookedUp(address);
 	}
 
+	/* As at(), but a name without an answer completes this once it has its first one, or as no node when that takes
+	   longer than a request may */
+	CompletableFuture<Optional<Node>> find(final String address) {
+		return HostLiteral.of(address).isPresent() ? CompletableFuture.completedFuture(resolver.apply(address))
+			: firstAnswer(address);
+	}
+
+	private synchronized CompletableFuture<Optional<Node>> firstAnswer(final String address) {
+		final Answer answer = answerFor(address);
+
+		return answer.known || !answer.awaited ? CompletableFuture.completedFuture(answer.node)
+			: answer.first.copy().completeOnTimeout(Optional.empty(), PendingRequests.TIMEOUT.toSeconds(),
+				TimeUnit.SECONDS);
+	}
+
 	private synchronized Optional<Node> lookedUp(final String address) {
+		return answerFor(address).node;
+	}
+
+	private Answer answerFor(final String address) {
 		final Answer answer = answers.computeIfAbsent(address, name -> new Answer());
 
 		if (!answer.awaited && !isRecent(answer)) {
 			answer.awaited = lookUp(address, answer);
 		}
 
-		return answer.node;
+		return answer;
 	}
 
 	private boolean isRecent(final Answer answer) {
@@ -109,7 +130,10 @@ final class AnnouncedNodes {
 			lookups.execute(() -> {
 				final long start = nanoClock.getAsLong();
 
-				settle(answer, resolver.apply(address), start);
+				final Optional<Node> node = resolver.apply(address);
+
+				settle(answer, node, start);
+				answer.first.complete(node);
 			});
 			return true;
 		} catch (RejectedExecutionException ex) {

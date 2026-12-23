@@ -22,6 +22,9 @@ import com.google.common.jimfs.Configuration;
 import com.google.common.jimfs.Jimfs;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelOutboundHandlerAdapter;
+import io.netty.channel.ChannelPromise;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.nio.channels.ClosedChannelException;
 import java.util.List;
@@ -30,7 +33,8 @@ import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.function.Function;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import lombok.SneakyThrows;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
@@ -49,6 +53,7 @@ import static org.hamcrest.Matchers.sameInstance;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 import org.unigrid.hedgehog.model.gridnode.Gridnode;
 import org.unigrid.hedgehog.model.network.Connection;
+import org.unigrid.hedgehog.model.network.Correlated;
 import org.unigrid.hedgehog.model.network.Node;
 import org.unigrid.hedgehog.model.network.PendingRequests;
 import org.unigrid.hedgehog.model.network.packet.DeleteGroup;
@@ -74,12 +79,14 @@ public class NettyFragmentTransportTest {
 	private static final Gridnode SELF = Gridnode.builder().id("self").hostName("10.0.0.2:52883")
 		.status(Gridnode.Status.ACTIVE).build();
 
-	private static final List<Function<FragmentTransport, CompletableFuture<?>>> OPERATIONS = List.of(
-		transport -> transport.store(TARGET, new byte[1]),
-		transport -> transport.fetch(TARGET, GroupId.of(new byte[GroupId.SIZE])),
-		transport -> transport.has(TARGET, List.of()),
-		transport -> transport.delete(TARGET, GroupId.of(new byte[GroupId.SIZE]), new byte[GroupKey.PUBLIC_KEY_SIZE],
-			0, new byte[GroupKey.SIGNATURE_SIZE]));
+	private static final int PATIENCE_SECONDS = 30;
+
+	private static final List<BiFunction<FragmentTransport, Gridnode, CompletableFuture<?>>> OPERATIONS = List.of(
+		(transport, target) -> transport.store(target, new byte[1]),
+		(transport, target) -> transport.fetch(target, GroupId.of(new byte[GroupId.SIZE])),
+		(transport, target) -> transport.has(target, List.of()),
+		(transport, target) -> transport.delete(target, GroupId.of(new byte[GroupId.SIZE]),
+			new byte[GroupKey.PUBLIC_KEY_SIZE], 0, new byte[GroupKey.SIGNATURE_SIZE]));
 
 	@SneakyThrows
 	private static Node nodeWith(EmbeddedChannel channel, Gridnode gridnode) {
@@ -202,6 +209,27 @@ public class NettyFragmentTransportTest {
 		assertThat(channel.<StoreFragment>readOutbound().getFragment(), equalTo(fragment));
 	}
 
+	/* Nothing asked for the name before, so its lookup has only begun when the request is made */
+	@SneakyThrows
+	@Property(tries = 4)
+	public void sendsTheFirstRequestToAGridnodeThatAnnouncesAName(@ForAll @IntRange(min = 0, max = 3) int operation) {
+		final CompletableFuture<Object> sent = new CompletableFuture<>();
+		final EmbeddedChannel channel = new EmbeddedChannel(new ChannelOutboundHandlerAdapter() {
+			@Override
+			public void write(ChannelHandlerContext context, Object packet, ChannelPromise promise) {
+				sent.complete(packet);
+				promise.setSuccess();
+			}
+		});
+		final Gridnode named = Gridnode.builder().id("named").hostName("localhost:52883").build();
+		final Node node = nodeWith(channel, Gridnode.builder().hostName("127.0.0.1:52883").build());
+		final CompletableFuture<?> reply = OPERATIONS.get(operation)
+			.apply(remote(Set.of(node), new PendingRequests()), named);
+
+		assertThat(sent.get(PATIENCE_SECONDS, TimeUnit.SECONDS), instanceOf(Correlated.class));
+		assertThat(reply.isDone(), is(false));
+	}
+
 	@SneakyThrows
 	@Property(tries = 10)
 	public void failsForGridnodesWithoutAConnection(@ForAll boolean known) {
@@ -217,7 +245,7 @@ public class NettyFragmentTransportTest {
 		channel.close();
 
 		final CompletableFuture<?> reply = OPERATIONS.get(operation)
-			.apply(remote(Set.of(nodeWith(channel, TARGET)), new PendingRequests()));
+			.apply(remote(Set.of(nodeWith(channel, TARGET)), new PendingRequests()), TARGET);
 		final CompletionException failure = assertThrows(CompletionException.class, () -> reply.getNow(null));
 
 		assertThat(failure.getCause(), instanceOf(ClosedChannelException.class));
@@ -227,7 +255,7 @@ public class NettyFragmentTransportTest {
 	public void failsAtOnceWhenTheStreamClosesBeforeTheReply(@ForAll @IntRange(min = 0, max = 3) int operation) {
 		final EmbeddedChannel channel = new EmbeddedChannel();
 		final CompletableFuture<?> reply = OPERATIONS.get(operation)
-			.apply(remote(Set.of(nodeWith(channel, TARGET)), new PendingRequests()));
+			.apply(remote(Set.of(nodeWith(channel, TARGET)), new PendingRequests()), TARGET);
 
 		assertThat(reply.isDone(), is(false));
 		channel.close();

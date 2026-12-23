@@ -26,4 +26,10 @@ public interface ChainTransport {
 	/* The stream this node holds to a gridnode for chain traffic, which is not its main stream: the gridnode's chain
 	   packets arrive on it, so a member is recognized by it. Empty while there is none or it has closed. */
 	Optional<Channel> streamTo(String gridnodeId);
+
+	/* As streamTo(), for a caller that may be held up while the name that the gridnode announces is looked up for the
+	   first time, and that would have to go without the gridnode otherwise */
+	default Optional<Channel> awaitStreamTo(String gridnodeId) {
+		return streamTo(gridnodeId);
+	}
 }

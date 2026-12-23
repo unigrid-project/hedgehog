@@ -18,7 +18,6 @@
 
 package org.unigrid.hedgehog.service.storage;
 
-import io.netty.channel.Channel;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -116,12 +115,9 @@ public class NettyFragmentTransport implements FragmentTransport {
 	private <T extends Correlated> CompletableFuture<T> send(final Gridnode target, final Correlated request,
 		final Class<T> type) {
 
-		final Optional<Channel> channel = channels.of(target);
-
-		if (channel.isEmpty()) {
-			return CompletableFuture.failedFuture(new IllegalStateException("No connection to the gridnode"));
-		}
-
-		return pending.ask(channel.get(), request, type, Function.identity());
+		return channels.find(target).thenCompose(found -> found
+			.map(channel -> pending.ask(channel, request, type, Function.identity()))
+			.orElseGet(() -> CompletableFuture.failedFuture(
+				new IllegalStateException("No connection to the gridnode"))));
 	}
 }

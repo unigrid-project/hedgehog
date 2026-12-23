@@ -38,7 +38,15 @@ public class NettyChainTransport implements ChainTransport {
 
 	@Override
 	public Optional<Channel> streamTo(final String gridnodeId) {
-		return gridnodes.get().stream().filter(gridnode -> gridnodeId.equals(gridnode.getId())).findFirst()
-			.flatMap(channels::chainOf);
+		return gridnode(gridnodeId).flatMap(channels::chainOf);
+	}
+
+	@Override
+	public Optional<Channel> awaitStreamTo(final String gridnodeId) {
+		return gridnode(gridnodeId).flatMap(gridnode -> channels.findChain(gridnode).join());
+	}
+
+	private Optional<Gridnode> gridnode(final String id) {
+		return gridnodes.get().stream().filter(gridnode -> id.equals(gridnode.getId())).findFirst();
 	}
 }

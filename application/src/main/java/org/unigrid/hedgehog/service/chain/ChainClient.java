@@ -378,7 +378,7 @@ public final class ChainClient {
 	   not the group, and only the class of the failure is logged, as its message may name an address. */
 	private Optional<Channel> streamTo(final String member) {
 		try {
-			return Objects.requireNonNullElse(transport.streamTo(member), Optional.<Channel>empty())
+			return Objects.requireNonNullElse(transport.awaitStreamTo(member), Optional.<Channel>empty())
 				.filter(Channel::isActive);
 		} catch (RuntimeException ex) {
 			log.warn("The lookup of a member stream failed with {}", ex.getClass().getName());

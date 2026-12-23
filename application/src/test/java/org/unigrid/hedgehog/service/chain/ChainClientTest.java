@@ -1822,6 +1822,27 @@ public class ChainClientTest {
 		}
 	}
 
+	@Example
+	public void waitsForTheStreamToAMemberWhoseNameIsBeingLookedUp() {
+		final Scripted scripted = new Scripted(1, 1, new PendingRequests());
+		final ChainTransport lookingUp = new ChainTransport() {
+			@Override
+			public Optional<Channel> streamTo(final String member) {
+				return Optional.empty();
+			}
+
+			@Override
+			public Optional<Channel> awaitStreamTo(final String member) {
+				return Optional.of(scripted.streams.get(member));
+			}
+		};
+		final ChainClient client = new ChainClient(() -> scripted.source.current(), scripted.directory(),
+			CountryLookup.NONE, lookingUp, scripted.host, scripted.pending, scripted.clock::get, new Random(1),
+			Runnable::run);
+
+		assertThat(done(client.attachment(Optional.empty())).streams(), contains(scripted.streams.get("gn-0")));
+	}
+
 	/* The joins of a client built without an executor run on daemon threads of their own, which a lookup may block */
 	@Example
 	public void joinsOnDaemonThreadsOfItsOwnWhenNoExecutorIsGiven() throws Exception {

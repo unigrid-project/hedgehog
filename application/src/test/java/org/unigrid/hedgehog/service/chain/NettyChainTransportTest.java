@@ -53,6 +53,18 @@ public class NettyChainTransportTest {
 	}
 
 	@Example
+	public void waitsForTheFirstLookupOfANameOnlyWhenAskedTo() {
+		final EmbeddedChannel chain = new EmbeddedChannel();
+		final ChainTransport transport = new NettyChainTransport(() -> Set.of(
+			NodeConnections.connected("127.0.0.1:52883", new EmbeddedChannel(), chain)),
+			() -> List.of(Gridnode.builder().id("named").hostName("localhost:52883").build()));
+
+		assertThat(transport.awaitStreamTo("named"), equalTo(Optional.of(chain)));
+		assertThat(transport.streamTo("named"), equalTo(Optional.of(chain)));
+		assertThat(transport.awaitStreamTo("delta"), equalTo(Optional.empty()));
+	}
+
+	@Example
 	public void hasNoStreamToAGridnodeWhoseConnectionHasNoChainStreamYet() {
 		final ChainTransport transport = transportOver(NodeConnections.connected("10.0.0.1:52883",
 			new EmbeddedChannel()));
