@@ -148,7 +148,11 @@ public final class S3Server implements AutoCloseable {
 	private static SslContext ssl() throws GeneralSecurityException, IOException {
 		final SelfSignedCertificate certificate = new SelfSignedCertificate();
 
-		return SslContextBuilder.forServer(certificate.certificate(), certificate.privateKey()).build();
+		try {
+			return SslContextBuilder.forServer(certificate.certificate(), certificate.privateKey()).build();
+		} finally {
+			certificate.delete();
+		}
 	}
 
 	private static void shutdown(final Container container, final EventLoopGroup group) {
