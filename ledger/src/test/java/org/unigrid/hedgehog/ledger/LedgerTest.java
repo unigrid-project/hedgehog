@@ -21,7 +21,9 @@ package org.unigrid.hedgehog.ledger;
 import com.google.common.jimfs.Configuration;
 import com.google.common.jimfs.Jimfs;
 import java.io.IOException;
+import java.nio.channels.FileChannel;
 import java.nio.file.FileSystem;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -185,6 +187,30 @@ public class LedgerTest {
 			assertThrows(InvalidBlockException.class, () -> ledger.commit(proposed));
 			assertThat(ledger.height(), equalTo(0L));
 			assertThat(open(fileSystem).height(), equalTo(0L));
+		}
+	}
+
+	/* The block that could not be logged can be committed once it can */
+	@Example
+	public void shouldStayWhereItWasWhenABlockCannotBeLogged() throws IOException {
+		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
+			final FlakyChannel channel = new FlakyChannel(FileChannel.open(fileSystem.getPath("blocks.log"),
+				StandardOpenOption.READ, StandardOpenOption.WRITE, StandardOpenOption.CREATE));
+			final Ledger ledger = new Ledger(state(HOUR, ANY_MINT, FOUNDATION), BlockLog.over(channel), () -> 2000);
+
+			ledger.submit(mint(1, 500));
+
+			final Block block = nextBlock(ledger, FOUNDATION, FOUNDATION.size(), 2000);
+
+			channel.failNextWriteAfter(20);
+			assertThrows(IOException.class, () -> ledger.commit(block));
+			assertThat(ledger.height(), equalTo(0L));
+			assertThat(ledger.balanceOf(account(1)), equalTo(0L));
+			assertThat(ledger.pending(), equalTo(1));
+
+			ledger.commit(block);
+			assertThat(ledger.height(), equalTo(1L));
+			assertThat(ledger.balanceOf(account(1)), equalTo(500L));
 		}
 	}
 

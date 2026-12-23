@@ -237,14 +237,15 @@ public final class Ledger implements ConsensusApp {
 	   the node commits, as a ledger that moved without the engine would leave the engine at a height that is decided:
 	   a node that is behind is given the Decisions, in order. */
 	synchronized void commit(Block block) throws IOException {
-		final Optional<String> rejection = validateCertified(block);
+		final LedgerState next = state.copy();
+		final Optional<String> rejection = checked(() -> state.rejectionOf(block, () -> next));
 
 		if (rejection.isPresent()) {
 			throw new InvalidBlockException(rejection.get());
 		}
 
 		log.append(block);
-		state.apply(block);
+		state.adopt(next);
 		mempool.removeCommitted(block, judgedAt(clock.getAsLong(), mempool.holdsVotes()));
 	}
 

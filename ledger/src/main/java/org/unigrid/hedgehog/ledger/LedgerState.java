@@ -134,7 +134,7 @@ public final class LedgerState {
 	   against, so the state that takes over keeps asking its own authority; and authorityTime, the time the owner
 	   of the state sets before asking the authority. Applying a block never sets it, so the scratch copy still holds
 	   the time of the state it was made from. */
-	private void adopt(LedgerState next) {
+	void adopt(LedgerState next) {
 		accounts = next.accounts;
 		redirects = next.redirects;
 		nonces = next.nonces;
@@ -600,7 +600,7 @@ public final class LedgerState {
 	   is never touched. What needs only the shape of the block and this state comes first, the signature checks
 	   after it, and the state is copied only when the block has passed them: a block that is plainly wrong, as
 	   a peer can send one for the price of the bytes, costs no copy. */
-	private Optional<String> rejectionOf(Block block, Supplier<LedgerState> scratch) {
+	Optional<String> rejectionOf(Block block, Supplier<LedgerState> scratch) {
 		final Optional<String> plain = headerRejection(block).or(() -> certificateRejection(block))
 			.or(() -> lastCommitRejection(block)).or(() -> signaturesRejection(block))
 			.or(() -> lastCommitSignaturesRejection(block));
