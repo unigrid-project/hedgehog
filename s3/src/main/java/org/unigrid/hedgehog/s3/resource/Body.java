@@ -68,13 +68,14 @@ record Body(List<BlobRef> slices, String etag, Map<String, String> checksums) {
 		);
 	}
 
-	/* Lets the index refer to the body, or deletes the body when the index refuses the write */
+	/* Lets the index refer to the body, or deletes the body when the index refuses the write or cannot read what it
+	   needs for it. A body whose write fails in the journal stays, as the journal may hold the write all the same. */
 	<T> T commit(final BlobStore blobs, final Commit<T> commit) throws IOException, BlobStoreException,
 		NamespaceException {
 
 		try {
 			return commit.run();
-		} catch (S3Exception | NamespaceException ex) {
+		} catch (S3Exception | NamespaceException | BlobStoreException ex) {
 			discard(blobs);
 			throw ex;
 		}
