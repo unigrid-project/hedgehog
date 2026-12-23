@@ -21,14 +21,10 @@ package org.unigrid.hedgehog.model.network.codec;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import org.unigrid.hedgehog.ledger.BlockBatch;
-import org.unigrid.hedgehog.ledger.Claim;
-import org.unigrid.hedgehog.ledger.Mint;
-import org.unigrid.hedgehog.ledger.Transfer;
-import org.unigrid.hedgehog.ledger.Vote;
+import org.unigrid.hedgehog.ledger.BlockCodec;
 
 public final class LedgerCodecs {
-	public static final int MAX_TRANSACTION_SIZE = Math.max(Math.max(Mint.MAX_ENCODED_SIZE, Vote.ENCODED_SIZE),
-		Math.max(Claim.MAX_ENCODED_SIZE, Transfer.MAX_ENCODED_SIZE));
+	public static final int MAX_TRANSACTION_SIZE = BlockCodec.LARGEST_TRANSACTION;
 
 	/* The byte bound of a batch counts the blocks only, not its block count and the length of each block */
 	public static final int MAX_BATCH_SIZE = BlockBatch.MAX_BYTES + 64 * 1024;
