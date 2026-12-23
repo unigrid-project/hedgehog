@@ -33,7 +33,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
 import java.util.HexFormat;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -105,15 +104,16 @@ public class LedgerResource extends CDIBridgeResource {
 	@Path("/account/{address}") @GET
 	public Response account(@PathParam("address") final String text) {
 		return LedgerText.address(text).map(address -> answer(held -> ok(LedgerAccount.of(held, address))))
-			.orElseGet(() -> error(Status.BAD_REQUEST,
+			.orElseGet(() -> RestError.of(Status.BAD_REQUEST,
 				"An address is 64 lower-case hex characters for an account, or a legacy address"));
 	}
 
 	@Path("/block/{height}") @GET
 	public Response block(@PathParam("height") final String text) {
 		return heightOf(text).map(height -> answer(held -> held.block(height).map(block -> ok(LedgerBlock.of(block)))
-			.orElseGet(() -> error(Status.NOT_FOUND, "No block at height " + height))))
-			.orElseGet(() -> error(Status.BAD_REQUEST, "A height is a whole number in digits that fits a long"));
+			.orElseGet(() -> RestError.of(Status.NOT_FOUND, "No block at height " + height))))
+			.orElseGet(() -> RestError.of(Status.BAD_REQUEST,
+				"A height is a whole number in digits that fits a long"));
 	}
 
 	/* The body is read by hand and at most one byte beyond the bound, since a reader that is left to the JSON
@@ -128,7 +128,7 @@ public class LedgerResource extends CDIBridgeResource {
 		}
 
 		if (sent.length > MAX_BODY) {
-			return error(Status.REQUEST_ENTITY_TOO_LARGE, "A request is at most " + MAX_BODY + " bytes");
+			return RestError.of(Status.REQUEST_ENTITY_TOO_LARGE, "A request is at most " + MAX_BODY + " bytes");
 		}
 
 		final Transaction transaction;
@@ -136,9 +136,9 @@ public class LedgerResource extends CDIBridgeResource {
 		try {
 			transaction = decode(JSON.readValue(sent, LedgerSubmission.class));
 		} catch (JsonProcessingException ex) {
-			return error(Status.BAD_REQUEST, "A request is JSON with the hex of a transaction");
+			return RestError.of(Status.BAD_REQUEST, "A request is JSON with the hex of a transaction");
 		} catch (IllegalArgumentException ex) {
-			return error(Status.BAD_REQUEST, ex.getMessage());
+			return RestError.of(Status.BAD_REQUEST, ex.getMessage());
 		}
 
 		return await(transaction);
@@ -167,7 +167,7 @@ public class LedgerResource extends CDIBridgeResource {
 	/* A timeout leaves the future to run, as the ledger may still take the transaction in */
 	private Response await(final Transaction transaction) {
 		if (!WAITING.tryAcquire()) {
-			return error(Status.TOO_MANY_REQUESTS, "Too many transactions wait for the ledger");
+			return RestError.of(Status.TOO_MANY_REQUESTS, "Too many transactions wait for the ledger");
 		}
 
 		final CompletableFuture<Optional<String>> future = submitHoldingTheWait(transaction);
@@ -175,14 +175,14 @@ public class LedgerResource extends CDIBridgeResource {
 		try {
 			return verdict(transaction, future.get(SUBMIT_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
 		} catch (TimeoutException ex) {
-			return error(Status.GATEWAY_TIMEOUT,
+			return RestError.of(Status.GATEWAY_TIMEOUT,
 				"No answer from the ledger in time, it may still take the transaction");
 		} catch (ExecutionException ex) {
 			log.atWarn().setCause(ex).log("The ledger failed to answer a transaction");
-			return error(Status.SERVICE_UNAVAILABLE, NO_ANSWER);
+			return RestError.of(Status.SERVICE_UNAVAILABLE, NO_ANSWER);
 		} catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();
-			return error(Status.SERVICE_UNAVAILABLE, NO_ANSWER);
+			return RestError.of(Status.SERVICE_UNAVAILABLE, NO_ANSWER);
 		}
 	}
 
@@ -208,7 +208,7 @@ public class LedgerResource extends CDIBridgeResource {
 		final String id = HEX.formatHex(transaction.id());
 
 		return refusal.map(reason -> LedgerDriver.NOT_RUNNING.equals(reason)
-			? error(Status.SERVICE_UNAVAILABLE, reason)
+			? RestError.of(Status.SERVICE_UNAVAILABLE, reason)
 			: Response.status(Status.CONFLICT).entity(new LedgerSubmitted(false, id, reason)).build())
 			.orElseGet(() -> Response.accepted(new LedgerSubmitted(true, id, null)).build());
 	}
@@ -223,7 +223,8 @@ public class LedgerResource extends CDIBridgeResource {
 	}
 
 	private Response answer(final Function<Ledger, Response> reading) {
-		return ledger.read(reading).orElseGet(() -> error(Status.SERVICE_UNAVAILABLE, LedgerDriver.NOT_RUNNING));
+		return ledger.read(reading).orElseGet(
+			() -> RestError.of(Status.SERVICE_UNAVAILABLE, LedgerDriver.NOT_RUNNING));
 	}
 
 	/* Unset is not zero: a node with no fee spork that counts refuses every transfer, whatever the fee. A fee the
@@ -241,9 +242,5 @@ public class LedgerResource extends CDIBridgeResource {
 
 	private static Response ok(final Object entity) {
 		return Response.ok().entity(entity).build();
-	}
-
-	private static Response error(final Status status, final String message) {
-		return Response.status(status).entity(Map.of("error", message)).build();
 	}
 }

@@ -32,7 +32,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
@@ -42,6 +41,7 @@ import lombok.AccessLevel;
 import lombok.Cleanup;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.unigrid.hedgehog.common.crypto.Digests;
 import org.unigrid.hedgehog.model.crypto.ReleaseKey;
 
 /*
@@ -64,7 +64,6 @@ public final class SnapshotDownload {
 	public static final String HASH_SUFFIX = ".sha256";
 	public static final String HASH_SIGNATURE_SUFFIX = HASH_SUFFIX + ".asc";
 
-	private static final String HASH_ALGORITHM = "SHA-256";
 	private static final Pattern HASH_LINE = Pattern.compile("([0-9a-f]{64}) [ *](.+)");
 	private static final int SMALL_LIMIT = 4096;
 
@@ -175,7 +174,7 @@ public final class SnapshotDownload {
 	   transfer is read to its end, including anything the decompressor leaves behind.
 	*/
 	private static byte[] copy(URL source, Path partial, long maximumSize, IntConsumer progress) throws IOException {
-		final DigestInputStream transfer = new DigestInputStream(open(source, progress), sha256());
+		final DigestInputStream transfer = new DigestInputStream(open(source, progress), Digests.newSha256());
 		@Cleanup final InputStream stream = decompressing(transfer, source);
 		@Cleanup final OutputStream out = Files.newOutputStream(partial);
 		final byte[] buffer = new byte[1 << 16];
@@ -241,14 +240,6 @@ public final class SnapshotDownload {
 	private static IOException abandoned(URL source, long maximumSize) {
 		return new IOException("The download from " + source + " passed " + maximumSize
 			+ " bytes and was abandoned");
-	}
-
-	private static MessageDigest sha256() {
-		try {
-			return MessageDigest.getInstance(HASH_ALGORITHM);
-		} catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException(ex);
-		}
 	}
 
 	/* Progress is counted before decompression, since only the transferred size is known up front. */
