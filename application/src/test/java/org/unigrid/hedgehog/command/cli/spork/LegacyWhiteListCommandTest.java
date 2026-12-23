@@ -335,6 +335,19 @@ public class LegacyWhiteListCommandTest {
 		}
 	}
 
+	/** A file that is not there is told in words, without a stack trace. */
+	@SneakyThrows
+	@Example
+	public void namesAFileItCannotRead() {
+		try (FileSystem fs = plainFileSystem()) {
+			final HedgehogCli.Result result = setThroughTheTree(fs);
+
+			assertThat(result.exitCode(), equalTo(2));
+			assertThat(result.err(), containsString("Cannot read the legacy addresses from " + FILE));
+			result.assertNoStackTrace();
+		}
+	}
+
 	/** A file of more addresses than the spork may hold is refused before the node is asked anything. */
 	@SneakyThrows
 	@Example

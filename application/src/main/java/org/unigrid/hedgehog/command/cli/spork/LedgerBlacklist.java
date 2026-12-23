@@ -18,28 +18,16 @@
 
 package org.unigrid.hedgehog.command.cli.spork;
 
-import java.io.IOException;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.HexFormat;
-import java.util.List;
-import java.util.Set;
-import java.util.TreeSet;
-import org.apache.commons.lang3.StringUtils;
-import org.unigrid.hedgehog.model.bootstrap.LegacyAddress;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.LedgerBlacklist.SporkData;
 import picocli.CommandLine.Command;
-import picocli.CommandLine.ParameterException;
 
 @Command(name = "ledger-blacklist", hidden = true,
 	description = "The legacy addresses held back from claims; to set them, the data is a file with one per line."
 )
 public class LedgerBlacklist extends SporkCommand<SporkData> {
-	private static final String COMMENT = "#";
-
 	private final FileSystem fileSystem;
 
 	public LedgerBlacklist() {
@@ -48,11 +36,6 @@ public class LedgerBlacklist extends SporkCommand<SporkData> {
 
 	LedgerBlacklist(final FileSystem fileSystem) {
 		this.fileSystem = fileSystem;
-	}
-
-	@Override
-	protected String location() {
-		return "/gridspork/ledger-blacklist";
 	}
 
 	@Override
@@ -66,52 +49,14 @@ public class LedgerBlacklist extends SporkCommand<SporkData> {
 		spork.setData(data);
 	}
 
-	/* The addresses are decoded here rather than by the daemon, which only ever sees and checks their hashes */
 	@Override
 	protected SporkData read(final String name) {
-		final Path file = fileSystem.getPath(name);
-		final List<String> lines = lines(file);
-		final Set<String> hashes = new TreeSet<>();
+		return new AddressFile(spec().commandLine(), fileSystem.getPath(name)).read(hashes -> {
+			final SporkData data = new SporkData();
 
-		for (int number = 1; number <= lines.size(); number++) {
-			final String address = StringUtils.substringBefore(lines.get(number - 1), COMMENT).strip();
-
-			if (!address.isEmpty()) {
-				hashes.add(hashOf(address, number, file));
-			}
-		}
-
-		final SporkData data = new SporkData();
-
-		data.setLegacyAddresses(hashes);
-		return validated(data, file);
-	}
-
-	private List<String> lines(final Path file) {
-		try {
-			return Files.readAllLines(file);
-		} catch (IOException ex) {
-			throw new ParameterException(spec().commandLine(),
-				"Cannot read the legacy addresses from " + file + ": " + ex, ex);
-		}
-	}
-
-	private String hashOf(final String address, final int number, final Path file) {
-		try {
-			return HexFormat.of().formatHex(LegacyAddress.decode(address));
-		} catch (IllegalArgumentException ex) {
-			throw new ParameterException(spec().commandLine(), "Line %d of %s is not a legacy address: %s"
-				.formatted(number, file, ex.getMessage()), ex);
-		}
-	}
-
-	private SporkData validated(final SporkData data, final Path file) {
-		try {
+			data.setLegacyAddresses(hashes);
 			data.validate();
 			return data;
-		} catch (IllegalArgumentException ex) {
-			throw new ParameterException(spec().commandLine(), "The addresses in " + file + " are not accepted: "
-				+ ex.getMessage(), ex);
-		}
+		});
 	}
 }
