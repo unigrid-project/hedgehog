@@ -85,12 +85,4 @@ public class PingScheduleTest extends BaseScheduleTest<PingSchedule, Ping, Void>
 			close(clients);
 		}
 	}
-
-	/* Together, as each client waits out the quiet period of its event loop, and without waiting on its stream, whose
-	   shutdown fails once it died with its connection and would hide why the property failed */
-	private void close(List<P2PClient> clients) {
-		clients.forEach(P2PClient::closeDirty);
-		clients.forEach(client -> client.getGroup().ifPresent(group -> group.terminationFuture().awaitUninterruptibly()));
-		setScheduleCallback(Optional.empty());
-	}
 }

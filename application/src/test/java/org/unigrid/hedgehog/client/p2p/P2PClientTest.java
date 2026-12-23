@@ -18,11 +18,13 @@
 
 package org.unigrid.hedgehog.client.p2p;
 
+import java.util.ArrayList;
 import java.util.List;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
+import net.jqwik.api.lifecycle.BeforeContainer;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
@@ -33,15 +35,33 @@ import org.unigrid.hedgehog.server.TestServer;
 public class P2PClientTest extends BaseServerTest {
 	private static final int FAILED_CONNECTS = 5;
 
+	@BeforeContainer
+	private static void closeQuickly() {
+		QuickShutdown.fake();
+	}
+
+	/* Each on a thread of its own, as every client waits for its event loop to end */
+	@SneakyThrows
+	private static void closeTogether(List<P2PClient> clients) {
+		final List<Thread> closing = clients.stream().map(client -> Thread.ofPlatform().start(client::close)).toList();
+
+		for (final Thread close : closing) {
+			close.join();
+		}
+	}
+
 	@SneakyThrows
 	@Property(tries = 5)
 	public void shouldRemoveThreadsAfterClose(@ForAll("provideTestServers") List<TestServer> servers) {
 		final double originalNumberOfThreads = Thread.activeCount();
 
+		final List<P2PClient> clients = new ArrayList<>();
+
 		for (TestServer server : servers) {
-			final P2PClient client = new P2PClient(server.getP2p().getHostName(), server.getP2p().getPort());
-			client.close();
+			clients.add(new P2PClient(server.getP2p().getHostName(), server.getP2p().getPort()));
 		}
+
+		closeTogether(clients);
 
 		await().until(() -> (double) Thread.activeCount(), is(closeTo(originalNumberOfThreads, 2.0)));
 	}
