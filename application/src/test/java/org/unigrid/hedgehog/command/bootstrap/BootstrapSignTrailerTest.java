@@ -67,33 +67,40 @@ public class BootstrapSignTrailerTest {
 
 	/* Where the disk fails is told to the one fake that there is of the step that writes a signature. A fake that
 	   goes on into the method it stands for goes on into itself once it is made a second time, so it is made once
-	   for all the examples, and what it goes by is theirs to set. */
-	private static final AtomicBoolean FAILING_DISK = new AtomicBoolean();
+	   for all the examples, and what it goes by is theirs to set. That of the board is made with it, as making one for
+	   every example takes longer than a signing. */
+	private static final AtomicBoolean FAKED = new AtomicBoolean();
 	private static int stop;
 	private static boolean cutFails;
 	private static byte[] block;
 	private static int written;
 
-	private Signature board;
+	/* The one key of the board, as making one takes longer than a signing */
+	private static final Signature BOARD = boardKey();
+
 	private Path snapshot;
+
+	@SneakyThrows
+	private static Signature boardKey() {
+		return new Signature();
+	}
 
 	@BeforeTry
 	@SneakyThrows
 	public void beforeTry() {
 		snapshot = BootstrapCli.snapshotInMemory();
-		board = new Signature();
 		stop = WRITES_ALL;
 		cutFails = false;
 		block = null;
 		BoardKeysRecordFixture.inMemory();
 
-		new MockUp<NetworkKey>() {
-			@Mock public String[] getPublicKeys() {
-				return new String[] { board.getPublicKey() };
-			}
-		};
+		if (FAKED.compareAndSet(false, true)) {
+			new MockUp<NetworkKey>() {
+				@Mock public String[] getPublicKeys() {
+					return new String[] { BOARD.getPublicKey() };
+				}
+			};
 
-		if (FAILING_DISK.compareAndSet(false, true)) {
 			new MockUp<SnapshotSignature>() {
 				@Mock public /* static */ void replaceTrailer(Invocation invocation, FileChannel channel,
 					long content, ByteBuffer trailer) {
@@ -138,7 +145,7 @@ public class BootstrapSignTrailerTest {
 		Files.write(snapshot, ByteBuffer.allocate(content.length + remains.capacity()).put(content)
 			.put(remains.array()).array());
 
-		final HedgehogCli.Result result = BootstrapCli.run("sign", "-k", board.getPrivateKey(), "--force");
+		final HedgehogCli.Result result = BootstrapCli.run("sign", "-k", BOARD.getPrivateKey(), "--force");
 
 		assertThat(result.err(), result.exitCode(), equalTo(0));
 		assertThat(SnapshotSignature.read(snapshot).getStatus(), equalTo(SignatureStatus.SIGNED));
@@ -155,7 +162,7 @@ public class BootstrapSignTrailerTest {
 
 		final byte[] content = existing(content());
 
-		SnapshotSignature.signAndReplace(snapshot, board.getPrivateKey());
+		SnapshotSignature.signAndReplace(snapshot, BOARD.getPrivateKey());
 		stop = at;
 
 		final HedgehogCli.Result stopped = sign("--force");
@@ -179,7 +186,7 @@ public class BootstrapSignTrailerTest {
 	public void shouldKeepTheOldSignatureWhenItCannotBeCutOff() {
 		final byte[] content = existing(content());
 
-		SnapshotSignature.signAndReplace(snapshot, board.getPrivateKey());
+		SnapshotSignature.signAndReplace(snapshot, BOARD.getPrivateKey());
 
 		final byte[] signed = Files.readAllBytes(snapshot);
 
@@ -240,7 +247,7 @@ public class BootstrapSignTrailerTest {
 	}
 
 	private HedgehogCli.Result sign(String... extra) {
-		final String[] args = { "sign", "-k", board.getPrivateKey() };
+		final String[] args = { "sign", "-k", BOARD.getPrivateKey() };
 		final String[] all = Arrays.copyOf(args, args.length + extra.length);
 
 		System.arraycopy(extra, 0, all, args.length, extra.length);
