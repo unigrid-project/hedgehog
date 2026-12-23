@@ -20,7 +20,6 @@ package org.unigrid.hedgehog.model.gridnode;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.util.List;
@@ -37,6 +36,8 @@ import org.unigrid.hedgehog.model.util.OwnerOnlyFile;
 public final class GridnodeIdentity {
 	private static final String PRIVATE_LABEL = "Private Key:";
 	private static final String PUBLIC_LABEL = "Public Key:";
+	/* Both keys take about 400 bytes, which leaves room for the notes of the operator */
+	private static final int MAX_FILE_BYTES = 4096;
 	private static final byte[] PROBE = "hh-gridnode-key-check".getBytes(StandardCharsets.UTF_8);
 
 	private final Optional<Signature> key;
@@ -51,8 +52,6 @@ public final class GridnodeIdentity {
 	}
 
 	public static GridnodeIdentity load(Path keyFile) {
-		requireOwnerOnly(keyFile);
-
 		final List<String> lines = readLines(keyFile);
 
 		return of(pairOf(valueOf(lines, PRIVATE_LABEL, keyFile), valueOf(lines, PUBLIC_LABEL, keyFile), keyFile));
@@ -88,17 +87,11 @@ public final class GridnodeIdentity {
 		return gridnode;
 	}
 
-	private static void requireOwnerOnly(Path keyFile) {
-		try {
-			OwnerOnlyFile.require(keyFile);
-		} catch (IOException ex) {
-			throw unreadable(keyFile, ex);
-		}
-	}
-
 	private static List<String> readLines(Path keyFile) {
 		try {
-			return Files.readAllLines(keyFile, StandardCharsets.UTF_8);
+			return OwnerOnlyFile.read(keyFile, MAX_FILE_BYTES, "gridnode key")
+				.map(content -> content.lines().toList()).orElseThrow(() ->
+					new IllegalArgumentException(keyFile + " holds more than a gridnode key"));
 		} catch (IOException ex) {
 			throw unreadable(keyFile, ex);
 		}

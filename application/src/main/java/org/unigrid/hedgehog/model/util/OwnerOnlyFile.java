@@ -19,12 +19,15 @@
 package org.unigrid.hedgehog.model.util;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -33,11 +36,30 @@ import lombok.NoArgsConstructor;
 public final class OwnerOnlyFile {
 	private static final String OWNER_ONLY = "rw-------";
 
-	public static void require(Path file) throws IOException {
+	private static void require(Path file) throws IOException {
 		final PosixFileAttributeView view = Files.getFileAttributeView(file, PosixFileAttributeView.class);
 
 		if (view != null && view.readAttributes().permissions().stream().anyMatch(OwnerOnlyFile::isGroupOrOther)) {
 			throw new IllegalArgumentException(file + " must be readable by its owner only, try chmod 600");
+		}
+	}
+
+	/* The text of a file that holds a secret, or nothing when it holds more than the bytes given. A file that is
+	   there and is no regular file, a pipe or a device, could be read for ever; one that is not there is left to
+	   the read, which says so. The size a file claims cannot be trusted (a device says 0), so what is read is
+	   bounded instead. */
+	public static Optional<String> read(Path file, int maxBytes, String secret) throws IOException {
+		if (Files.exists(file) && !Files.isRegularFile(file)) {
+			throw new IllegalArgumentException(file + " must be a regular file that holds the " + secret);
+		}
+
+		require(file);
+
+		try (InputStream in = Files.newInputStream(file)) {
+			final byte[] bytes = in.readNBytes(maxBytes + 1);
+
+			return bytes.length > maxBytes ? Optional.empty()
+				: Optional.of(new String(bytes, StandardCharsets.UTF_8));
 		}
 	}
 

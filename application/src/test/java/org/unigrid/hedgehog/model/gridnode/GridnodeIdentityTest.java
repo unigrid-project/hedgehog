@@ -126,6 +126,24 @@ public class GridnodeIdentityTest {
 
 	@Example
 	@SneakyThrows
+	public void shouldRefuseAFileFarLargerThanAPairOfKeys() {
+		try (FileSystem fs = posixFileSystem()) {
+			assertThat(messageOfLoading(write(fs, printed(new Signature()) + "#".repeat(1 << 20), OWNER_ONLY)),
+				allOf(containsString("/keys/gridnode.key"), containsString("more than a gridnode key")));
+		}
+	}
+
+	@Example
+	@SneakyThrows
+	public void shouldRefuseWhatIsNoRegularFile() {
+		try (FileSystem fs = posixFileSystem()) {
+			assertThat(messageOfLoading(Files.createDirectories(fs.getPath("/keys/directory"))),
+				containsString("regular file"));
+		}
+	}
+
+	@Example
+	@SneakyThrows
 	public void shouldRefuseAFileWithoutBothKeys() {
 		final Signature key = new Signature();
 

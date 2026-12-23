@@ -19,14 +19,10 @@
 package org.unigrid.hedgehog.model.option;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.PrintWriter;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
-import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -163,18 +159,10 @@ public class BoardKeyOptions {
 		return name;
 	}
 
-	/* A file that is there and is no regular file, a pipe or a device, could be read for ever; one that is not there
-	   is left to the read, which says so */
 	private String read(String name) {
 		try {
-			final Path file = fileSystem.getPath(name);
-
-			if (Files.exists(file) && !Files.isRegularFile(file)) {
-				throw refused(name + " must be a regular file that holds the board key");
-			}
-
-			OwnerOnlyFile.require(file);
-			return keyIn(name, readBounded(file));
+			return keyIn(name, OwnerOnlyFile.read(fileSystem.getPath(name), MAX_FILE_BYTES, "board key")
+				.orElseThrow(() -> refused(name + " holds more than a board key")));
 		} catch (NoSuchFileException ex) {
 			throw refused("There is no board key file " + name);
 		} catch (IOException ex) {
@@ -210,19 +198,6 @@ public class BoardKeyOptions {
 		}
 
 		return keys.getFirst();
-	}
-
-	/* The size a file claims cannot be trusted (a device says 0), so what is read is bounded instead */
-	private String readBounded(Path file) throws IOException {
-		try (InputStream in = Files.newInputStream(file)) {
-			final byte[] bytes = in.readNBytes(MAX_FILE_BYTES + 1);
-
-			if (bytes.length > MAX_FILE_BYTES) {
-				throw refused(file + " holds more than a board key");
-			}
-
-			return new String(bytes, StandardCharsets.US_ASCII);
-		}
 	}
 
 	private ParameterException refused(String reason) {

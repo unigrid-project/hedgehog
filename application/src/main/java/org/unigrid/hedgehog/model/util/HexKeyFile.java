@@ -19,7 +19,6 @@
 package org.unigrid.hedgehog.model.util;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystemException;
@@ -139,32 +138,11 @@ public final class HexKeyFile {
 		}
 	}
 
-	/* A file that is there and is no regular file, a pipe or a device, could be read for ever; one that is not
-	   there is left to the read, which says so */
 	private String read(Path file) {
 		try {
-			if (Files.exists(file) && !Files.isRegularFile(file)) {
-				throw new IllegalArgumentException(file + " must be a regular file that holds the "
-					+ secret);
-			}
-
-			OwnerOnlyFile.require(file);
-			return readBounded(file);
+			return OwnerOnlyFile.read(file, maxBytes, secret).orElseThrow(() -> malformed(file));
 		} catch (IOException ex) {
 			throw new IllegalArgumentException("Cannot read the " + name + " " + file + ": " + ex, ex);
-		}
-	}
-
-	/* The size a file claims cannot be trusted (a device says 0), so what is read is bounded instead */
-	private String readBounded(Path file) throws IOException {
-		try (InputStream in = Files.newInputStream(file)) {
-			final byte[] bytes = in.readNBytes(maxBytes + 1);
-
-			if (bytes.length > maxBytes) {
-				throw malformed(file);
-			}
-
-			return new String(bytes, StandardCharsets.UTF_8);
 		}
 	}
 
