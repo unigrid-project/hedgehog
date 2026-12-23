@@ -18,49 +18,28 @@
 
 package org.unigrid.hedgehog.command.cli.ledger;
 
-import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.GenericType;
 import jakarta.ws.rs.core.Response;
-import java.io.ByteArrayInputStream;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
-import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Optional;
-import mockit.Invocation;
-import mockit.Mock;
-import mockit.MockUp;
-import org.unigrid.hedgehog.client.rest.RestClient;
-import org.unigrid.hedgehog.model.option.RestOptions;
 import org.unigrid.hedgehog.command.util.RestCommandFixture;
+import org.unigrid.hedgehog.command.util.RestCommandFixture.Exchange;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Request;
 import org.unigrid.hedgehog.ledger.Transaction;
 import org.unigrid.hedgehog.ledger.WireCodec;
-import org.unigrid.hedgehog.server.rest.RestToken;
 import org.unigrid.hedgehog.server.rest.entity.LedgerSubmission;
 import org.unigrid.hedgehog.server.rest.entity.LedgerSubmitted;
 
 /* One canned answer for each route a ledger command asks, so a test sees what was sent and whether the
    connection was opened and closed */
-final class FakeLedgerNode extends MockUp<RestClient> {
+final class FakeLedgerNode {
 	static final String LOCAL = RestCommandFixture.HOST;
 	private static final String POSTED = "the id of the transaction that is posted";
-	private static final int PORT = 4321;
-	private static final String TOKEN = "rest-token";
-
-	static {
-		FakeLedgerNode.class.getModule().addOpens(FakeLedgerNode.class.getPackageName(), MockUp.class.getModule());
-	}
 
 	private final Response info;
 	private final Response account;
 	private final Response submitted;
-	private final List<Request> requests = new ArrayList<>();
-	private boolean connected;
-	private boolean closed;
+	private final Exchange exchange;
 
 	FakeLedgerNode(Response info, Response account, Response submitted) {
 		this(LOCAL, info, account, submitted);
@@ -70,34 +49,13 @@ final class FakeLedgerNode extends MockUp<RestClient> {
 		this.info = info;
 		this.account = account;
 		this.submitted = submitted;
-		fakeOptions(host);
-		readBackItsEntity(info);
-		readBackItsEntity(account);
-		readBackItsEntity(submitted);
+		this.exchange = RestCommandFixture.open(host, this::answer);
 	}
 
-	@Mock public void $init(String host, int port, boolean secure, String token, Duration readTimeout) {
-		connected = true;
-	}
-
-	@Mock public Response get(String location) {
-		return answer(HttpMethod.GET, location, null);
-	}
-
-	@Mock public Response postBounded(String location, Entity<?> entity) {
-		return answer(HttpMethod.POST, location, entity);
-	}
-
-	@Mock public void close() {
-		closed = true;
-	}
-
-	private Response answer(String method, String location, Entity<?> entity) {
-		requests.add(new Request(method, location, Optional.ofNullable(entity), Optional.empty()));
-
-		return switch (location) {
+	private Response answer(Request request) {
+		return switch (request.location()) {
 			case "/ledger" -> info;
-			case "/ledger/transaction" -> named(entity);
+			case "/ledger/transaction" -> named(request.entity().orElseThrow());
 			default -> account;
 		};
 	}
@@ -124,47 +82,14 @@ final class FakeLedgerNode extends MockUp<RestClient> {
 	}
 
 	List<Request> requests() {
-		return requests;
+		return exchange.requests();
 	}
 
 	boolean connected() {
-		return connected;
+		return exchange.connected();
 	}
 
 	boolean closed() {
-		return closed;
-	}
-
-	private static void fakeOptions(String host) {
-		new MockUp<RestOptions>() {
-			@Mock public String getHost() {
-				return host;
-			}
-
-			@Mock public int getPort() {
-				return PORT;
-			}
-		};
-
-		new MockUp<RestToken>() {
-			@Mock public String resolve() {
-				return TOKEN;
-			}
-		};
-	}
-
-	private static void readBackItsEntity(Response canned) {
-		new MockUp<Response>(canned.getClass()) {
-			@Mock public Object readEntity(Invocation invocation, Class<?> type) {
-				final Object entity = invocation.<Response>getInvokedInstance().getEntity();
-
-				return type == InputStream.class
-					? new ByteArrayInputStream(entity.toString().getBytes(StandardCharsets.UTF_8)) : entity;
-			}
-
-			@Mock public Object readEntity(Invocation invocation, GenericType<?> type) {
-				return invocation.<Response>getInvokedInstance().getEntity();
-			}
-		};
+		return exchange.closed();
 	}
 }

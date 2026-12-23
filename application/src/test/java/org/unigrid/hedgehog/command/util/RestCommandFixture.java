@@ -91,19 +91,84 @@ public final class RestCommandFixture {
 		String resolve() throws IOException;
 	}
 
+	/* A node that commands talk to until another one takes its place, and what they did with it */
+	public static final class Exchange {
+		private static final String PRIVATE_KEY = "privateKey";
+
+		private final String host;
+		private final Token token;
+		private final Answer answer;
+		private final List<Request> requests = new ArrayList<>();
+		private Optional<Connection> connection = Optional.empty();
+		private Optional<Request> request = Optional.empty();
+		private boolean closed;
+
+		private Exchange(String host, Token token, Answer answer) {
+			this.host = host;
+			this.token = token;
+			this.answer = answer;
+		}
+
+		public List<Request> requests() {
+			return requests;
+		}
+
+		public boolean connected() {
+			return connection.isPresent();
+		}
+
+		public boolean closed() {
+			return closed;
+		}
+
+		/* A board key is used on this machine alone, so no command may send one in any header */
+		private Response respond(String method, String location, Entity<?> entity,
+			MultivaluedMap<String, Object> headers) throws ResponseOddityException {
+
+			final Request sent = new Request(method, location, Optional.ofNullable(entity),
+				Optional.ofNullable(headers));
+
+			if (Objects.nonNull(headers) && headers.keySet().stream().anyMatch(PRIVATE_KEY::equalsIgnoreCase)) {
+				throw new AssertionError("A private key went out in a header to " + location);
+			}
+
+			request = Optional.of(sent);
+			requests.add(sent);
+			return answer.respond(sent);
+		}
+	}
+
+	private static volatile Exchange current;
+
+	public static Exchange open(String host, Answer answer) {
+		return open(host, () -> TOKEN, answer);
+	}
+
+	/* Making a fake rewrites the class that it stands for, and the JVM then throws away what it had compiled, which took
+	   most of the time of a command. So the fakes are made once and ask the node of the moment, and are made again only
+	   where a test cleared them or put its own in front, which the port tells. */
+	private static Exchange open(String host, Token token, Answer answer) {
+		current = new Exchange(host, token, answer);
+
+		if (RestOptions.getPort() != PORT) {
+			fakeOptions();
+			new FakeClient();
+			readsBackItsEntity();
+		}
+
+		return current;
+	}
+
 	public static Result run(Runnable command, Response canned) {
-		readsBackItsEntity(canned);
 		return run(HOST, command, () -> TOKEN, request -> canned);
 	}
 
 	public static Result run(Runnable command, Answer answer) {
-		readsBackItsEntity(Response.ok().build());
 		return run(HOST, command, () -> TOKEN, answer);
 	}
 
 	/* With the record of the board keys of this machine kept in the directory given, from one command to the next */
 	public static Result run(Runnable command, Answer answer, Path recordDirectory) {
-		readsBackItsEntity(Response.ok().build());
 		return run(HOST, command, () -> TOKEN, answer, recordDirectory);
 	}
 
@@ -135,13 +200,12 @@ public final class RestCommandFixture {
 	}
 
 	private static Result run(String host, Runnable command, Token token, Answer answer, Path recordDirectory) {
-		final FakeClient client = new FakeClient(answer);
+		final Exchange exchange = open(host, token, answer);
 		final ByteArrayOutputStream out = new ByteArrayOutputStream();
 		final ByteArrayOutputStream err = new ByteArrayOutputStream();
 		final PrintStream originalOut = System.out;
 		final PrintStream originalErr = System.err;
 
-		fakeOptions(host, token);
 		BoardKeysRecordFixture.keepIn(recordDirectory);
 		System.setOut(new PrintStream(out, true, StandardCharsets.UTF_8));
 		System.setErr(new PrintStream(err, true, StandardCharsets.UTF_8));
@@ -153,14 +217,14 @@ public final class RestCommandFixture {
 			System.setErr(originalErr);
 		}
 
-		return new Result(client.connection, client.closed, client.request, out.toString(StandardCharsets.UTF_8),
-			err.toString(StandardCharsets.UTF_8), List.copyOf(client.requests));
+		return new Result(exchange.connection, exchange.closed, exchange.request, out.toString(StandardCharsets.UTF_8),
+			err.toString(StandardCharsets.UTF_8), List.copyOf(exchange.requests));
 	}
 
-	private static void fakeOptions(String host, Token token) {
+	private static void fakeOptions() {
 		new MockUp<RestOptions>() {
 			@Mock public String getHost() {
-				return host;
+				return current.host;
 			}
 
 			@Mock public int getPort() {
@@ -170,14 +234,14 @@ public final class RestCommandFixture {
 
 		new MockUp<RestToken>() {
 			@Mock public String resolve() throws IOException {
-				return token.resolve();
+				return current.token.resolve();
 			}
 		};
 	}
 
 	/* An outbound response refuses to be read, but a command reads what the daemon sent: the canned entity */
-	private static void readsBackItsEntity(Response canned) {
-		new MockUp<Response>(canned.getClass()) {
+	private static void readsBackItsEntity() {
+		new MockUp<Response>(Response.ok().build().getClass()) {
 			@Mock public Object readEntity(Invocation invocation, Class<?> type) {
 				final Object entity = invocation.<Response>getInvokedInstance().getEntity();
 
@@ -213,39 +277,27 @@ public final class RestCommandFixture {
 	}
 
 	private static final class FakeClient extends MockUp<RestClient> {
-		private static final String PRIVATE_KEY = "privateKey";
-
-		private final Answer answer;
-		private final List<Request> requests = new ArrayList<>();
-		private Optional<Connection> connection = Optional.empty();
-		private Optional<Request> request = Optional.empty();
-		private boolean closed;
-
-		private FakeClient(Answer answer) {
-			this.answer = answer;
-		}
-
 		/* Every shorter constructor delegates here, and a faked constructor still makes its delegating call */
 		@Mock public void $init(String host, int port, boolean secure, String token, Duration readTimeout) {
-			connection = Optional.of(new Connection(host, port, secure, token));
+			current.connection = Optional.of(new Connection(host, port, secure, token));
 		}
 
 		@Mock public Response get(String location) throws ResponseOddityException {
-			return respond(HttpMethod.GET, location, null, null);
+			return current.respond(HttpMethod.GET, location, null, null);
 		}
 
 		@Mock public Response getWithHeaders(String location, MultivaluedMap<String, Object> headers)
 			throws ResponseOddityException {
 
-			return respond(HttpMethod.GET, location, null, headers);
+			return current.respond(HttpMethod.GET, location, null, headers);
 		}
 
 		@Mock public Response post(String location, Entity<?> entity) throws ResponseOddityException {
-			return respond(HttpMethod.POST, location, entity, null);
+			return current.respond(HttpMethod.POST, location, entity, null);
 		}
 
 		@Mock public Response postBounded(String location, Entity<?> entity) throws ResponseOddityException {
-			return respond(HttpMethod.POST, location, entity, null);
+			return current.respond(HttpMethod.POST, location, entity, null);
 		}
 
 		/* The command closes a streamed body once sent, so its bytes are kept instead, and its length is the
@@ -253,42 +305,26 @@ public final class RestCommandFixture {
 		@Mock public Response postStream(String location, InputStream body, long length)
 			throws ResponseOddityException, IOException {
 
-			return respond(HttpMethod.POST, location, Entity.entity(body.readAllBytes(),
+			return current.respond(HttpMethod.POST, location, Entity.entity(body.readAllBytes(),
 				MediaType.APPLICATION_OCTET_STREAM), new MultivaluedHashMap<>(Map.of(HttpHeaders.CONTENT_LENGTH, length)));
 		}
 
 		@Mock public Response put(String location, Entity<?> entity) throws ResponseOddityException {
-			return respond(HttpMethod.PUT, location, entity, null);
+			return current.respond(HttpMethod.PUT, location, entity, null);
 		}
 
 		@Mock public Response delete(String location) throws ResponseOddityException {
-			return respond(HttpMethod.DELETE, location, null, null);
+			return current.respond(HttpMethod.DELETE, location, null, null);
 		}
 
 		@Mock public Response deleteWithHeaders(String location, MultivaluedMap<String, Object> headers)
 			throws ResponseOddityException {
 
-			return respond(HttpMethod.DELETE, location, null, headers);
+			return current.respond(HttpMethod.DELETE, location, null, headers);
 		}
 
 		@Mock public void close() {
-			closed = true;
-		}
-
-		/* A board key is used on this machine alone, so no command may send one in any header */
-		private Response respond(String method, String location, Entity<?> entity,
-			MultivaluedMap<String, Object> headers) throws ResponseOddityException {
-
-			final Request sent = new Request(method, location, Optional.ofNullable(entity),
-				Optional.ofNullable(headers));
-
-			if (Objects.nonNull(headers) && headers.keySet().stream().anyMatch(PRIVATE_KEY::equalsIgnoreCase)) {
-				throw new AssertionError("A private key went out in a header to " + location);
-			}
-
-			request = Optional.of(sent);
-			requests.add(sent);
-			return answer.respond(sent);
+			current.closed = true;
 		}
 	}
 }
