@@ -16,6 +16,7 @@
 
 package org.unigrid.hedgehog.nativeimage;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.channels.SeekableByteChannel;
@@ -23,15 +24,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import org.apache.commons.compress.utils.IOUtils;
 import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
-import org.apache.commons.exec.CommandLine;
-import org.apache.commons.exec.DefaultExecutor;
-import org.apache.commons.exec.ExecuteException;
 import org.apache.commons.lang3.ArrayUtils;
 import org.unigrid.hedgehog.common.model.ApplicationDirectory;
 
 public class NativeImage {
 	private static final String FORCE_UNPACK = "--force-unpack";
 	private static final String LAUNCHER_DEBUG = "--launcher-debug";
+	private static final String MAIN_CLASS = "org.unigrid.hedgehog.Hedgehog";
 
 	/* Goes to stderr, as the output of the node is not touched by it */
 	private static void debug(boolean enabled, String format, Object... values) {
@@ -40,41 +39,25 @@ public class NativeImage {
 		}
 	}
 
-	private static int start(Path basePath, String[] args, boolean debug)
-		throws ExecuteException, InterruptedException, IOException {
-		final Path script = basePath.resolve(Path.of(
-			NativeProperties.BIN_DIRECTORY, NativeProperties.getRunScript())
-		);
+	/* The node keeps the working directory and the streams of the launcher, so that relative paths in the arguments
+	   mean what they say, a prompt can be answered and output can be redirected. No script is in between that would
+	   split the arguments. The class path is a wildcard, as a command line on Windows is too short to list the jars. */
+	private static int start(Path image, String[] args, boolean debug) throws InterruptedException, IOException {
+		final String java = image.resolve(NativeProperties.BIN_DIRECTORY)
+			.resolve(NativeProperties.getJavaExecutable()).toString();
 
-		debug(debug, "script %s exists=%s", script, Files.exists(script));
+		final String classPath = image.resolve("conf") + File.pathSeparator + image.resolve("cp") + File.separator + "*";
+		final String[] command = ArrayUtils.addAll(new String[] { java, "-cp", classPath, MAIN_CLASS }, args);
 
-		final CommandLine cmdLine = new CommandLine(script.toString());
-		cmdLine.addArguments(args);
-		debug(debug, "running %s", cmdLine);
+		debug(debug, "running %s", String.join(" ", command));
 
-		final DefaultExecutor executor = DefaultExecutor.builder().get();
-		executor.setExitValue(0);
+		final int exitValue = new ProcessBuilder(command).inheritIO().start().waitFor();
 
-		try {
-			final int exitValue = executor.execute(cmdLine);
-
-			debug(debug, "the script exited with %d", exitValue);
-			return exitValue;
-
-		/* error code 1/2 comes from PicoCLI, which has already printed it: it is handed on as the exit code,
-		   without a stack trace */
-		} catch (ExecuteException ex) {
-			debug(debug, "the script exited with %d: %s", ex.getExitValue(), ex.getMessage());
-
-			if (ex.getExitValue() != 1 && ex.getExitValue() != 2) {
-				throw ex;
-			}
-
-			return ex.getExitValue();
-		}
+		debug(debug, "the node exited with %d", exitValue);
+		return exitValue;
 	}
 
-	public static void main(String[] args) throws ExecuteException, InterruptedException, IOException {
+	public static void main(String[] args) throws InterruptedException, IOException {
 		final InputStream archive = Thread.currentThread().getContextClassLoader()
 			.getResourceAsStream(NativeProperties.getBundledJlinkZip().toString());
 

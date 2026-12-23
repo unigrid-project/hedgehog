@@ -37,6 +37,7 @@ public class Unzipper {
 	private static final int PROGRESS_WIDTH = 20;
 	private static final int PROGRESS_CLEARANCE = 15;
 
+	/* Goes to stderr, as the output of the command that follows may be redirected into a file */
 	private static void printProgress(long position, long size) {
 		final int complete = (int) ((float) (position < 0 ? 0 : position) / size * PROGRESS_WIDTH);
 		char incompleteCharacter;
@@ -50,7 +51,7 @@ public class Unzipper {
 			completeCharacter = '█'; // U+2588
 		}
 
-		System.out.print(String.format("\r Unpacking: [%s%s]%s\r",
+		System.err.print(String.format("\r Unpacking: [%s%s]%s\r",
 			StringUtils.repeat(completeCharacter, complete),
 			StringUtils.repeat(incompleteCharacter, PROGRESS_WIDTH - complete),
 			StringUtils.repeat(" ", PROGRESS_CLEARANCE)
@@ -99,7 +100,7 @@ public class Unzipper {
 			});
 
 			/* Just clear the line */
-			System.out.print(String.format("\r%s\r",
+			System.err.print(String.format("\r%s\r",
 				StringUtils.repeat(" ", PROGRESS_WIDTH + PROGRESS_CLEARANCE))
 			);
 		}

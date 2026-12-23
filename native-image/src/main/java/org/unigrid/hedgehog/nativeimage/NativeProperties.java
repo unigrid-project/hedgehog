@@ -24,15 +24,15 @@ import org.apache.commons.exec.OS;
 public class NativeProperties {
 	public static final String BIN_DIRECTORY = "bin";
 
-	@Getter @Setter private static String runScript;
+	@Getter @Setter private static String javaExecutable;
 	@Getter @Setter private static Path bundledJlinkZip;
 	@Getter @Setter private static String hash;
 
 	static {
 		if (OS.isFamilyWindows()) {
-			runScript = "run.cmd";
+			javaExecutable = "java.exe";
 		} else {
-			runScript = "run.sh";
+			javaExecutable = "java";
 		}
 	}
 }

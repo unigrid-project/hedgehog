@@ -4,12 +4,14 @@
 # shows that the launcher, the bundled runtime, the resources and the servers
 # all work on this platform. It also checks that the parts this release leaves
 # off stay off: their commands and options are missing from the help, a node is
-# refused the ledger, answers 503 on their REST paths and opens no S3 port.
+# refused the ledger, answers 503 on their REST paths and opens no S3 port. The
+# launcher has to hand on what it is given: a clean stdout while it unpacks, the
+# directory it is started in, and arguments that hold spaces.
 # Usage: smoke-test.sh <binary> <expected version>
 
 set -euo pipefail
 
-readonly BINARY="$1"
+readonly BINARY="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 readonly VERSION="$2"
 readonly TOKEN=smoke-test
 # The node serves REST over TLS with a certificate of its own making, hence curl -k.
@@ -37,6 +39,18 @@ uncolored() { sed -e "s/$(printf '\033')\[[0-9;]*m//g"; }
 listed() { grep -Eq -e "^[[:space:]]+([^[:space:]]+, )*$1([[:space:],=[]|\$)"; }
 
 "$BINARY" --version | grep -qF "$VERSION" || fail "$BINARY --version does not report $VERSION"
+
+# Redirected into a file, this is a board key: nothing of the unpacking may be in it
+keys="$("$BINARY" --force-unpack util key-generate 2>"$LOG")" || fail "$BINARY util key-generate failed."
+[[ "$keys" == "Private Key: "* ]] || fail "The output of util key-generate does not start with the private key."
+
+# Found and refused for what it holds, not reported as missing
+readonly WORK="$(mktemp -d)"
+printf 'no spork database\n' >"$WORK/a file"
+if (cd "$WORK" && "$BINARY" util spork-db validate "a file") >"$LOG" 2>&1; then
+	fail "util spork-db validate accepted a file that is no spork database."
+fi
+grep -qF "a file: invalid stream header" "$LOG" || fail "A relative path with a space in it did not reach the file."
 
 for pair in ":bootstrap" "cli:gridspork-cosign" "util:spork-db" "daemon:--restport"; do
 	words="${pair%%:*}"
