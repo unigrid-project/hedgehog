@@ -53,7 +53,7 @@ public class SnapshotSignatureBoardKeysTest {
 		final Path snapshot = SyntheticSnapshots.inMemory(SyntheticSnapshots.builder()
 			.transactionTableOffset(SnapshotFormat.HEADER_SIZE).build());
 
-		SnapshotSignature.signAndAppend(snapshot, key.getPrivateKey());
+		SnapshotSignature.signAndReplace(snapshot, key.getPrivateKey());
 		return snapshot;
 	}
 

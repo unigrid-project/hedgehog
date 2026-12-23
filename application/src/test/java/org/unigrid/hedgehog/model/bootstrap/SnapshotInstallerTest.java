@@ -157,7 +157,7 @@ public class SnapshotInstallerTest {
 		final Path signed = onDisk();
 
 		SnapshotBuilder.build(BlockFixture.directory(), signed);
-		SnapshotSignature.signAndAppend(signed, key(2).getPrivateKey());
+		SnapshotSignature.signAndReplace(signed, key(2).getPrivateKey());
 
 		final String before = sha256(signed);
 
@@ -460,7 +460,7 @@ public class SnapshotInstallerTest {
 		};
 
 		SnapshotBuilder.build(BlockFixture.directory(), path);
-		SnapshotSignature.signAndAppend(path, key.getPrivateKey());
+		SnapshotSignature.signAndReplace(path, key.getPrivateKey());
 		return Files.readAllBytes(path);
 	}
 }

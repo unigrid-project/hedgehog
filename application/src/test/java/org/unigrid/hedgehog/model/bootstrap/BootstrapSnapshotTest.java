@@ -66,7 +66,7 @@ public class BootstrapSnapshotTest {
 		final Path path = snapshot();
 		final Signature key = trustedKey();
 
-		SnapshotSignature.signAndAppend(path, key.getPrivateKey());
+		SnapshotSignature.signAndReplace(path, key.getPrivateKey());
 
 		assertThat(new BootstrapSnapshot(path).getReader().orElseThrow().getInfo().getSignature(),
 			equalTo(SignatureStatus.SIGNED));
@@ -77,7 +77,7 @@ public class BootstrapSnapshotTest {
 	public void shouldRefuseASnapshotWhoseSignatureDoesNotVerify() {
 		final Path path = snapshot();
 
-		SnapshotSignature.signAndAppend(path, trustedKey().getPrivateKey());
+		SnapshotSignature.signAndReplace(path, trustedKey().getPrivateKey());
 
 		final byte[] contents = Files.readAllBytes(path);
 
@@ -96,7 +96,7 @@ public class BootstrapSnapshotTest {
 		assertThat(bootstrapSnapshot.getReader().orElseThrow().getInfo().getSignature(),
 			equalTo(SignatureStatus.UNSIGNED));
 
-		SnapshotSignature.signAndAppend(path, trustedKey().getPrivateKey());
+		SnapshotSignature.signAndReplace(path, trustedKey().getPrivateKey());
 
 		assertThat(bootstrapSnapshot.getReader().orElseThrow().getInfo().getSignature(),
 			equalTo(SignatureStatus.SIGNED));
@@ -107,7 +107,7 @@ public class BootstrapSnapshotTest {
 	public void shouldOpenARefusedSnapshotOnlyOnce() {
 		final Path path = snapshot();
 
-		SnapshotSignature.signAndAppend(path, trustedKey().getPrivateKey());
+		SnapshotSignature.signAndReplace(path, trustedKey().getPrivateKey());
 
 		final byte[] contents = Files.readAllBytes(path);
 
@@ -141,7 +141,7 @@ public class BootstrapSnapshotTest {
 
 		final Path path = snapshot();
 
-		SnapshotSignature.signAndAppend(path, key(2).getPrivateKey());
+		SnapshotSignature.signAndReplace(path, key(2).getPrivateKey());
 
 		final BootstrapSnapshot snapshot = new BootstrapSnapshot(path);
 
@@ -190,7 +190,7 @@ public class BootstrapSnapshotTest {
 				final SnapshotSignature read = invocation.proceed();
 
 				if (!signed.getAndSet(true)) {
-					SnapshotSignature.signAndAppend(invocationPath, key.getPrivateKey());
+					SnapshotSignature.signAndReplace(invocationPath, key.getPrivateKey());
 				}
 
 				return read;
@@ -215,7 +215,7 @@ public class BootstrapSnapshotTest {
 		final Path replacement = path.resolveSibling(path.getFileName() + ".new");
 		final AtomicBoolean replaced = new AtomicBoolean();
 
-		SnapshotSignature.signAndAppend(path, trustedKey().getPrivateKey());
+		SnapshotSignature.signAndReplace(path, trustedKey().getPrivateKey());
 		Files.copy(path, replacement);
 		replacement.toFile().deleteOnExit();
 
@@ -265,7 +265,7 @@ public class BootstrapSnapshotTest {
 		ByteBuffer.wrap(bytes).putInt(SnapshotFormat.TIP_HEIGHT_OFFSET, tipHeight - 1);
 		replacement.toFile().deleteOnExit();
 		Files.write(replacement, bytes);
-		SnapshotSignature.signAndAppend(replacement, key.getPrivateKey());
+		SnapshotSignature.signAndReplace(replacement, key.getPrivateKey());
 
 		new MockUp<SnapshotSignature>() {
 			@Mock

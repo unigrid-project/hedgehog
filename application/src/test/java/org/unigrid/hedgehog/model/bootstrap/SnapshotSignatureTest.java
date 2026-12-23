@@ -58,7 +58,7 @@ public class SnapshotSignatureTest {
 		final Path snapshot = snapshot();
 		final Signature key = trustedKey();
 
-		SnapshotSignature.signAndAppend(snapshot, key.getPrivateKey());
+		SnapshotSignature.signAndReplace(snapshot, key.getPrivateKey());
 
 		assertThat(SnapshotSignature.read(snapshot).getStatus(), equalTo(SignatureStatus.SIGNED));
 	}
@@ -70,7 +70,7 @@ public class SnapshotSignatureTest {
 		final byte[] digest = SnapshotDigest.of(snapshot);
 		final long content = SnapshotDigest.contentLengthOf(snapshot);
 
-		SnapshotSignature.signAndAppend(snapshot, trustedKey().getPrivateKey());
+		SnapshotSignature.signAndReplace(snapshot, trustedKey().getPrivateKey());
 
 		assertThat(SnapshotDigest.of(snapshot), equalTo(digest));
 		assertThat(SnapshotDigest.contentLengthOf(snapshot), equalTo(content));
@@ -81,7 +81,7 @@ public class SnapshotSignatureTest {
 	public void shouldRejectASnapshotWhoseContentWasChanged() {
 		final Path snapshot = snapshot();
 
-		SnapshotSignature.signAndAppend(snapshot, trustedKey().getPrivateKey());
+		SnapshotSignature.signAndReplace(snapshot, trustedKey().getPrivateKey());
 
 		final byte[] contents = Files.readAllBytes(snapshot);
 
@@ -98,7 +98,7 @@ public class SnapshotSignatureTest {
 		final Signature stranger = new Signature();
 
 		trustedKey();
-		SnapshotSignature.signAndAppend(snapshot, stranger.getPrivateKey());
+		SnapshotSignature.signAndReplace(snapshot, stranger.getPrivateKey());
 
 		assertThat(SnapshotSignature.read(snapshot).getStatus(), equalTo(SignatureStatus.INVALID));
 	}
@@ -108,7 +108,7 @@ public class SnapshotSignatureTest {
 	public void shouldRejectATruncatedSignatureHeader() {
 		final Path snapshot = snapshot();
 
-		SnapshotSignature.signAndAppend(snapshot, trustedKey().getPrivateKey());
+		SnapshotSignature.signAndReplace(snapshot, trustedKey().getPrivateKey());
 		truncateTrailingBlock(snapshot, SnapshotFormat.SIGNATURE_HEADER_SIZE - 1);
 
 		assertThat(SnapshotSignature.read(snapshot).getStatus(), equalTo(SignatureStatus.MALFORMED));
@@ -136,7 +136,7 @@ public class SnapshotSignatureTest {
 	public void shouldRejectASignatureBlockWithBadMagic() {
 		final Path snapshot = snapshot();
 
-		SnapshotSignature.signAndAppend(snapshot, trustedKey().getPrivateKey());
+		SnapshotSignature.signAndReplace(snapshot, trustedKey().getPrivateKey());
 		corruptByteAfterContent(snapshot, 0);
 
 		assertThat(SnapshotSignature.read(snapshot).getStatus(), equalTo(SignatureStatus.MALFORMED));
@@ -147,7 +147,7 @@ public class SnapshotSignatureTest {
 	public void shouldRejectASignatureBlockWithAnInvalidLength() {
 		final Path snapshot = snapshot();
 
-		SnapshotSignature.signAndAppend(snapshot, trustedKey().getPrivateKey());
+		SnapshotSignature.signAndReplace(snapshot, trustedKey().getPrivateKey());
 		writeSignatureLength(snapshot, 0);
 
 		assertThat(SnapshotSignature.read(snapshot).getStatus(), equalTo(SignatureStatus.MALFORMED));

@@ -174,7 +174,7 @@ public class UtilResourceTest extends BaseRestClientTest {
 			}
 		};
 
-		SnapshotSignature.signAndAppend(path, key.getPrivateKey());
+		SnapshotSignature.signAndReplace(path, key.getPrivateKey());
 		ReleaseKeyFixture.trusted().publish(path);
 		return path;
 	}

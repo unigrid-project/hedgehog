@@ -588,7 +588,7 @@ public class SnapshotDownloadTest {
 			}
 		};
 
-		SnapshotSignature.signAndAppend(path, key.getPrivateKey());
+		SnapshotSignature.signAndReplace(path, key.getPrivateKey());
 		return path;
 	}
 

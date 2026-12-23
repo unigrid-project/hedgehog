@@ -133,7 +133,7 @@ public class SnapshotReaderTest {
 	public void shouldOpenASnapshotSignedByATrustedKey() {
 		final Path path = validSnapshot();
 
-		SnapshotSignature.signAndAppend(path, trustedKey().getPrivateKey());
+		SnapshotSignature.signAndReplace(path, trustedKey().getPrivateKey());
 		assertThat(SnapshotReader.open(path).getInfo().getSignature(), equalTo(SignatureStatus.SIGNED));
 	}
 
@@ -142,7 +142,7 @@ public class SnapshotReaderTest {
 	public void shouldRefuseASnapshotChangedAfterSigning() {
 		final Path path = validSnapshot();
 
-		SnapshotSignature.signAndAppend(path, trustedKey().getPrivateKey());
+		SnapshotSignature.signAndReplace(path, trustedKey().getPrivateKey());
 
 		final byte[] bytes = Files.readAllBytes(path);
 
@@ -157,7 +157,7 @@ public class SnapshotReaderTest {
 	public void shouldRefuseASnapshotSignedByAnUntrustedKey() {
 		final Path path = validSnapshot();
 
-		SnapshotSignature.signAndAppend(path, new Signature().getPrivateKey());
+		SnapshotSignature.signAndReplace(path, new Signature().getPrivateKey());
 		SyntheticSnapshots.assertRefused(() -> SnapshotReader.open(path), "does not verify against any trusted key");
 	}
 
@@ -172,7 +172,7 @@ public class SnapshotReaderTest {
 			final Path path = validSnapshot();
 			final long content = SnapshotDigest.contentLengthOf(path);
 
-			SnapshotSignature.signAndAppend(path, trustedKey().getPrivateKey());
+			SnapshotSignature.signAndReplace(path, trustedKey().getPrivateKey());
 
 			try (FileChannel channel = FileChannel.open(path, StandardOpenOption.WRITE)) {
 				channel.truncate(content + left);

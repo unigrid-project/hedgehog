@@ -68,16 +68,6 @@ public final class SnapshotSignature implements Signable {
 		return new SnapshotSignature(signable, signature, signature == null);
 	}
 
-	public static void signAndAppend(Path snapshot, String privateKeyHex)
-		throws IOException, SigningException {
-
-		final SnapshotSignature snapshotSignature = read(snapshot);
-
-		snapshotSignature.sign(privateKeyHex);
-		Files.write(snapshot, snapshotSignature.toBlock(), StandardOpenOption.WRITE,
-			StandardOpenOption.APPEND);
-	}
-
 	/* Signs a snapshot whatever it ends in. The signature is made from the content while the block that the snapshot
 	   may carry is still in place, so a signing that fails before it has a signature leaves the file as it was. */
 	public static void signAndReplace(Path snapshot, String privateKeyHex)
