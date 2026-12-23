@@ -183,6 +183,12 @@ public final class SyntheticBlocks {
 			records.writeBytes(record.array());
 		}
 
+		/* A record that claims a length its bytes need not have */
+		public void damagedRecord(int length, byte[] contents) {
+			records.writeBytes(ByteBuffer.allocate(contents.length + 8).order(ByteOrder.LITTLE_ENDIAN)
+				.putInt(BlockFileStore.MAGIC).putInt(length).put(contents).array());
+		}
+
 		private byte[] append(int version, byte[] previousHash, int time, List<byte[]> transactions) {
 			return append(version, previousHash, time, transactionPayload(transactions));
 		}

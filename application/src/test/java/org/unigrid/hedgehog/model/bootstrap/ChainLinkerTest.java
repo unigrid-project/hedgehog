@@ -25,7 +25,13 @@ import static org.hamcrest.Matchers.instanceOf;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import lombok.SneakyThrows;
+import net.jqwik.api.Arbitraries;
+import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
+import net.jqwik.api.ForAll;
+import net.jqwik.api.Property;
+import net.jqwik.api.Provide;
+import net.jqwik.api.constraints.Size;
 
 public class ChainLinkerTest {
 	private static final int VERSION_WITH_ACCUMULATOR = 4;
@@ -52,6 +58,24 @@ public class ChainLinkerTest {
 		assertThat(chain.getBlockCount(), equalTo(7));
 		assertThat(chain.getTipHeight(), equalTo(6));
 		assertThat(chain.getStaleBlockCount(), equalTo(2));
+	}
+
+	/* The largest lengths take the end of the record past what an int can hold */
+	@Provide
+	public Arbitrary<Integer> lengthsPastTheEnd() {
+		return Arbitraries.oneOf(Arbitraries.integers().between(9, 1000),
+			Arbitraries.integers().between(Integer.MAX_VALUE - 200, Integer.MAX_VALUE));
+	}
+
+	@SneakyThrows
+	@Property(tries = 50)
+	public void shouldEndTheFileAtARecordThatClaimsMoreThanTheFileHolds(@ForAll("lengthsPastTheEnd") int length,
+		@ForAll @Size(min = 1, max = 8) byte[] rest) {
+
+		assertThat(ChainLinker.link(SyntheticBlocks.store(builder -> {
+			builder.mainChain(2);
+			builder.damagedRecord(length, rest);
+		})).getBlockCount(), equalTo(3));
 	}
 
 	@Example

@@ -108,7 +108,7 @@ public final class BlockFileStore {
 			final int length = contents.getInt(position + Integer.BYTES);
 			final int offset = position + RECORD_PREFIX_SIZE;
 
-			if (length <= 0 || offset + length > contents.limit()) {
+			if (length <= 0 || length > contents.limit() - offset) {
 				return;
 			}
 
