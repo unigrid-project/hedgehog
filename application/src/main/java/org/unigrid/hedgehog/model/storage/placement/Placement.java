@@ -26,9 +26,9 @@ import java.util.List;
 import java.util.OptionalInt;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.unigrid.hedgehog.common.crypto.Digests;
 import org.unigrid.hedgehog.model.gridnode.Gridnode;
 import org.unigrid.hedgehog.model.storage.GroupId;
-import org.unigrid.hedgehog.model.storage.crypto.Hashes;
 
 public final class Placement {
 	private record Scored(byte[] score, Gridnode gridnode) {
@@ -61,6 +61,6 @@ public final class Placement {
 	}
 
 	private static byte[] score(byte[] group, Gridnode gridnode) {
-		return Hashes.sha256(group, gridnode.getId().getBytes(StandardCharsets.UTF_8));
+		return Digests.sha256(group, gridnode.getId().getBytes(StandardCharsets.UTF_8));
 	}
 }

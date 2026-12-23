@@ -22,13 +22,13 @@ import java.util.Arrays;
 import net.jqwik.api.Assume;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
-import org.unigrid.hedgehog.model.storage.Fingerprints.Secrets;
 import net.jqwik.api.Property;
 import net.jqwik.api.constraints.Size;
+import org.unigrid.hedgehog.common.crypto.Digests;
+import org.unigrid.hedgehog.model.storage.Fingerprints.Secrets;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
-import org.unigrid.hedgehog.model.storage.crypto.Hashes;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 
 public class GroupKeyTest {
@@ -41,7 +41,7 @@ public class GroupKeyTest {
 	public void groupIdIsTheHashOfThePublicKey(@ForAll(supplier = Secrets.class) byte[] seed) {
 		final GroupKey key = new GroupKey(seed);
 
-		assertThat(key.groupId(), equalTo(GroupId.of(Hashes.sha256(key.publicKey()))));
+		assertThat(key.groupId(), equalTo(GroupId.of(Digests.sha256(key.publicKey()))));
 	}
 
 	@Property(tries = 50)

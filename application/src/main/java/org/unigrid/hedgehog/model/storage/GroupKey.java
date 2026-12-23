@@ -23,7 +23,7 @@ import java.nio.charset.StandardCharsets;
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters;
 import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters;
 import org.bouncycastle.crypto.signers.Ed25519Signer;
-import org.unigrid.hedgehog.model.storage.crypto.Hashes;
+import org.unigrid.hedgehog.common.crypto.Digests;
 
 public final class GroupKey {
 	public static final int PUBLIC_KEY_SIZE = Ed25519PublicKeyParameters.KEY_SIZE;
@@ -66,7 +66,7 @@ public final class GroupKey {
 	}
 
 	public static GroupId groupIdOf(byte[] publicKey) {
-		return GroupId.of(Hashes.sha256(publicKey));
+		return GroupId.of(Digests.sha256(publicKey));
 	}
 
 	public static boolean verify(byte[] publicKey, byte[] message, byte[] signature) {

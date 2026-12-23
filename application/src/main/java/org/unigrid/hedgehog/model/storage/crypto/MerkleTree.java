@@ -21,6 +21,7 @@ package org.unigrid.hedgehog.model.storage.crypto;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
+import org.unigrid.hedgehog.common.crypto.Digests;
 
 public final class MerkleTree {
 	public static final int HASH_SIZE = 32;
@@ -36,7 +37,7 @@ public final class MerkleTree {
 
 	public static MerkleTree of(List<byte[]> fragments) {
 		final byte[][] leaves = new byte[1 << depth(fragments.size())][];
-		final byte[] emptyLeaf = Hashes.sha256(new byte[] { EMPTY });
+		final byte[] emptyLeaf = Digests.sha256(new byte[] { EMPTY });
 
 		for (int i = 0; i < leaves.length; i++) {
 			leaves[i] = i < fragments.size() ? leafHash(i, fragments.get(i)) : emptyLeaf;
@@ -98,10 +99,10 @@ public final class MerkleTree {
 	}
 
 	private static byte[] leafHash(int index, byte[] fragment) {
-		return Hashes.sha256(new byte[] { LEAF, (byte) index }, fragment);
+		return Digests.sha256(new byte[] { LEAF, (byte) index }, fragment);
 	}
 
 	private static byte[] nodeHash(byte[] left, byte[] right) {
-		return Hashes.sha256(new byte[] { NODE }, left, right);
+		return Digests.sha256(new byte[] { NODE }, left, right);
 	}
 }
