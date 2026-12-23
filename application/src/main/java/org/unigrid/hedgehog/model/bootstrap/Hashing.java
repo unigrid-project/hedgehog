@@ -22,7 +22,6 @@ import java.nio.ByteBuffer;
 import java.security.MessageDigest;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import org.bouncycastle.crypto.digests.RIPEMD160Digest;
 import org.unigrid.hedgehog.common.crypto.Digests;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -41,12 +40,6 @@ public final class Hashing {
 	}
 
 	public static byte[] addressHash(byte[] publicKey) {
-		final byte[] sha = SHA256.get().digest(publicKey);
-		final RIPEMD160Digest ripemd = new RIPEMD160Digest();
-		final byte[] result = new byte[ADDRESS_HASH_SIZE];
-
-		ripemd.update(sha, 0, sha.length);
-		ripemd.doFinal(result, 0);
-		return result;
+		return org.unigrid.hedgehog.ledger.Digests.hash160(publicKey);
 	}
 }
