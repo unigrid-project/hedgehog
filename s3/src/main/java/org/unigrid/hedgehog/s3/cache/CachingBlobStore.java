@@ -42,6 +42,7 @@ import java.util.concurrent.CancellationException;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import lombok.Synchronized;
+import lombok.extern.slf4j.Slf4j;
 import org.unigrid.hedgehog.common.crypto.Digests;
 import org.unigrid.hedgehog.s3.spi.Blob;
 import org.unigrid.hedgehog.s3.spi.BlobId;
@@ -50,6 +51,7 @@ import org.unigrid.hedgehog.s3.spi.BlobStoreException;
 
 /* Keeps decoded blobs in local files within a byte budget, evicting the blobs read least for the room they take.
    Blobs never change, so a cached copy never goes stale. */
+@Slf4j
 public final class CachingBlobStore implements BlobStore {
 	private static final String PARTIAL = ".partial";
 	private static final long NO_LIMIT = Long.MAX_VALUE;
@@ -265,13 +267,20 @@ public final class CachingBlobStore implements BlobStore {
 		}
 	}
 
+	/* The delegate holds the blob already, so a copy that cannot be kept fails its entry, not the store */
 	@Synchronized
 	private void admit(final String name, final Path partial, final long since) throws IOException {
 		if (!index().containsKey(name) && deleted.getOrDefault(name, since) <= since) {
 			final CacheEntry entry = entry(name, 1);
 
 			entries.put(name, entry);
-			admit(entry, partial);
+
+			try {
+				admit(entry, partial);
+			} catch (IOException ex) {
+				log.warn("Failed to keep a stored blob in the cache, which fetches it when it is read", ex);
+				fail(entry, ex);
+			}
 		}
 	}
 

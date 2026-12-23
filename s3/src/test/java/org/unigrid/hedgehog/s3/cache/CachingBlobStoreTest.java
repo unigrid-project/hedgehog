@@ -32,12 +32,15 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import lombok.SneakyThrows;
 import net.jqwik.api.Assume;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
@@ -125,6 +128,36 @@ public class CachingBlobStoreTest {
 		for (int i = 0; i < times; i++) {
 			cache.open(id);
 		}
+	}
+
+	/* The delegate holds the blob by then, so the store is done, and whoever reads the blob must not wait for a copy that
+	   never comes */
+	@Example
+	public void goesOnWithoutACopyThatCannotBeMovedIntoPlace() throws Exception {
+		final byte[] content = random(SIZE, 1);
+
+		try (Fixture fixture = new Fixture()) {
+			final CachingBlobStore cache = fixture.cache(ROOMY);
+
+			fixture.delegate.whenStored(id -> {
+				try (Stream<Path> partials = Files.list(fixture.directory)) {
+					for (Path partial : partials.toList()) {
+						Files.delete(partial);
+					}
+				}
+			});
+
+			final BlobId id = store(cache, content);
+
+			assertThat(CompletableFuture.supplyAsync(() -> readOf(cache, id)).get(10, TimeUnit.SECONDS),
+				equalTo(content));
+			assertThat(fixture.holds(cache, id), equalTo(true));
+		}
+	}
+
+	@SneakyThrows
+	private static byte[] readOf(final CachingBlobStore cache, final BlobId id) {
+		return read(cache.open(id));
 	}
 
 	@Property(tries = 100)
