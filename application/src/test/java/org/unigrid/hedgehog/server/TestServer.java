@@ -53,47 +53,40 @@ public class TestServer {
 
 	/* A server of the tests has no seeds: the mocked NetOptions.isSeeds() gives false, so Network.getSeeds() gives none */
 	public static void mockProperties(TestServer server) {
-		mockPeerProperties(server);
-		mockRestProperties(server);
+		recordOptions(true, false);
+		start(server, true);
 	}
 
-	/* The server that the other nodes talk to and nothing else, as starting the one for commands costs a class of many
-	   servers more than everything it tests */
-	public static void mockPeerProperties(TestServer server) {
-		mockNetOptions();
-		CDIUtil.instantiate(server.getP2p());
-	}
-
-	public static void mockRestProperties(TestServer server) {
-		mockRestOptions();
-		CDIUtil.instantiate(server.getRest());
-	}
-
-	/* Only for tests that mock SocksOptions, as BaseServerTest does: an unmocked option would be stale static state.
-	   The GeoIP database is a file that is not there, as the mocked path would hand the reader a mocked stream. */
-	public static void mockSocksProperties(TestServer server) {
-		new Expectations() {{
-			SocksOptions.getHost(); result = "localhost";
-			SocksOptions.getPort(); result = FreePortFinder.findFreeLocalPort();
-			SocksOptions.getCountry(); result = Optional.empty(); minTimes = 0;
-			SocksOptions.getGeoip(); result = GEOIP; minTimes = 0;
-		}};
-
+	/* The server that the other nodes talk to and the proxy. The one for commands is left out for a class that sends
+	   none, as starting it for each of many nodes costs more than everything that such a class tests. Only for tests
+	   that mock SocksOptions, as BaseServerTest does: an unmocked option would be stale static state. */
+	static void mockProperties(TestServer server, boolean runsRest) {
+		recordOptions(runsRest, true);
+		start(server, runsRest);
 		CDIUtil.instantiate(server.getSocks());
+	}
+
+	private static void start(TestServer server, boolean runsRest) {
+		CDIUtil.instantiate(server.getP2p());
+
+		if (runsRest) {
+			CDIUtil.instantiate(server.getRest());
+		}
 	}
 
 	/* Only for tests that mock Network. Where it is not mocked, recording Network.getSeeds() runs it and so records the
 	   NetOptions.isSeeds() it calls, which then hands out the seeds where a boolean is expected. */
 	public static void mockProperties() {
-		mockNetOptions();
-		mockRestOptions();
+		recordOptions(true, false);
 
 		new Expectations() {{
 			Network.getSeeds(); result = new String[] { "127.0.200.1", "127.0.200.2", "127.0.200.3" };
 		}};
 	}
 
-	private static void mockNetOptions() {
+	/* What one server needs, recorded at once and before any of it starts. A server that runs reads its options on
+	   threads of its own, and such a read while a test records can take the recorded answer. */
+	private static void recordOptions(boolean runsRest, boolean runsSocks) {
 		new Expectations() {{
 			/* Each call moves the finder on. Asking for the port after the last one would leave it to be handed to
 			   the next caller as well, and a host that lets a port be bound twice, once to an address and once to
@@ -101,13 +94,20 @@ public class TestServer {
 			NetOptions.getHost(); result = "localhost";
 			NetOptions.getPort(); result = FreePortFinder.findFreeLocalPort();
 			NetOptions.getMaxInbound(); result = ConnectionLimiter.MAX_IN_ALL; minTimes = 0;
-		}};
-	}
 
-	private static void mockRestOptions() {
-		new Expectations() {{
-			RestOptions.getHost(); result = "localhost";
-			RestOptions.getPort(); result = FreePortFinder.findFreeLocalPort();
+			if (runsRest) {
+				RestOptions.getHost(); result = "localhost";
+				RestOptions.getPort(); result = FreePortFinder.findFreeLocalPort();
+			}
+
+			/* The GeoIP database is a file that is not there, as the mocked path would hand the reader a mocked
+			   stream */
+			if (runsSocks) {
+				SocksOptions.getHost(); result = "localhost";
+				SocksOptions.getPort(); result = FreePortFinder.findFreeLocalPort();
+				SocksOptions.getCountry(); result = Optional.empty(); minTimes = 0;
+				SocksOptions.getGeoip(); result = GEOIP; minTimes = 0;
+			}
 		}};
 	}
 }

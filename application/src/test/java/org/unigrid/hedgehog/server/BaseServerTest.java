@@ -105,20 +105,10 @@ public class BaseServerTest extends BaseMockedWeldTest {
 			final TestServer server = servers.get(i);
 
 			if (isolateContainers()) {
-				NamedCDIProvider.within(containerName(i), () -> mockProperties(server));
+				NamedCDIProvider.within(containerName(i), () -> TestServer.mockProperties(server, runsRest()));
 			} else {
-				mockProperties(server);
+				TestServer.mockProperties(server, runsRest());
 			}
 		}
-	}
-
-	private void mockProperties(TestServer server) {
-		TestServer.mockPeerProperties(server);
-
-		if (runsRest()) {
-			TestServer.mockRestProperties(server);
-		}
-
-		TestServer.mockSocksProperties(server);
 	}
 }
