@@ -23,14 +23,17 @@ import java.nio.file.FileSystem;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Random;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
@@ -40,6 +43,7 @@ import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.Tuple;
+import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import org.unigrid.hedgehog.s3.spi.BlobId;
@@ -60,6 +64,11 @@ public class NamespaceTest {
 	@FunctionalInterface
 	interface Lister<T> {
 		Listing<T> list(ListQuery query) throws Exception;
+	}
+
+	@FunctionalInterface
+	interface Deletion<T> {
+		void delete(T entry) throws Exception;
 	}
 
 	@FunctionalInterface
@@ -584,6 +593,23 @@ public class NamespaceTest {
 			.map(ops -> Stream.concat(Stream.of(new CreateBucket("a")), ops.stream()).toList());
 	}
 
+	/* Many versions and uploads of a few keys, null versions among them */
+	@Provide
+	Arbitrary<List<Op>> pileUps() {
+		final Arbitrary<String> few = Arbitraries.of("a", "a/b", "b");
+
+		final Arbitrary<Op> versions = few.flatMap(key -> contents("a", key)
+			.map(content -> new Put("a", key, content, false)));
+		final Arbitrary<Op> uploads = few.flatMap(key -> contents("a", key)
+			.map(content -> new CreateUpload("a", key, content.toBuilder().parts(null).build())));
+		final Arbitrary<Op> versioning = Arbitraries.of(Versioning.ENABLED, Versioning.SUSPENDED)
+			.map(state -> new SetVersioning("a", state));
+
+		return Arbitraries.frequencyOf(Tuple.of(4, versions), Tuple.of(2, uploads), Tuple.of(1, versioning)).list()
+			.ofMaxSize(25).map(ops -> Stream.concat(Stream.of(new CreateBucket("a"),
+			new SetVersioning("a", Versioning.ENABLED)), ops.stream()).toList());
+	}
+
 	@Property(tries = 300)
 	public void behavesLikeTheModel(@ForAll("operations") final List<Op> operations) throws Exception {
 		final Fixture fixture = new Fixture(files);
@@ -599,6 +625,76 @@ public class NamespaceTest {
 			fixture.assertCollected();
 			fixture.reopen();
 			fixture.verify();
+		} finally {
+			fixture.namespace.close();
+		}
+	}
+
+	/* Lists the bucket page by page and deletes some of each page before asking for the next, as a client that empties
+	   a bucket does */
+	private static <T> Set<T> listedWhileDeleting(final Lister<T> lister, final Deletion<T> deletion, final int limit,
+		final Random random) throws Exception {
+
+		final Set<T> listed = new HashSet<>();
+		Optional<Marker> next = Optional.of(new Marker("", ""));
+
+		while (next.isPresent()) {
+			final Listing<T> page = lister.list(ListQuery.builder().keyMarker(next.get().key())
+				.idMarker(next.get().id()).limit(limit).build());
+
+			for (T entry : page.entries()) {
+				listed.add(entry);
+
+				if (random.nextInt(4) > 0) {
+					deletion.delete(entry);
+				}
+			}
+
+			next = page.next();
+		}
+
+		return listed;
+	}
+
+	private static Set<ObjectVersion> versionsOf(final Collection<VersionEntry> entries) {
+		return entries.stream().map(VersionEntry::version).collect(Collectors.toSet());
+	}
+
+	private static Listing<VersionEntry> assertLatest(final Namespace namespace, final Listing<VersionEntry> page)
+		throws Exception {
+
+		for (VersionEntry entry : page.entries()) {
+			final ObjectVersion version = entry.version();
+
+			assertThat(entry.latest(), equalTo(namespace.latest(version.bucket(), version.key())
+				.equals(Optional.of(version))));
+		}
+
+		return page;
+	}
+
+	@Property(tries = 200)
+	public void listsEveryVersionAndUploadWhilePagesAreDeleted(@ForAll("pileUps") final List<Op> operations,
+		@ForAll @IntRange(min = 1, max = 4) final int limit, @ForAll final Random random) throws Exception {
+
+		final Fixture fixture = new Fixture(files);
+		final ListQuery all = ListQuery.builder().limit(1000).build();
+
+		try {
+			for (Op operation : operations) {
+				operation.run(fixture);
+			}
+
+			final Namespace namespace = fixture.namespace;
+			final Set<ObjectVersion> versions = versionsOf(namespace.listVersions("a", all).entries());
+			final Set<Upload> uploads = Set.copyOf(namespace.listUploads("a", all).entries());
+
+			assertThat(versionsOf(listedWhileDeleting(query -> assertLatest(namespace,
+				namespace.listVersions("a", query)), entry -> namespace.remove("a", entry.version().key(),
+				entry.version().versionId(), version -> true), limit, random)), equalTo(versions));
+
+			assertThat(listedWhileDeleting(query -> namespace.listUploads("a", query), upload -> namespace
+				.abortUpload("a", upload.key(), upload.uploadId()), limit, random), equalTo(uploads));
 		} finally {
 			fixture.namespace.close();
 		}

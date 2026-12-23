@@ -267,13 +267,12 @@ public final class Namespace implements AutoCloseable {
 		BlobStoreException {
 
 		final Snapshot snapshot = tree.snapshot();
-		final Optional<Slot> resume = query.idMarker().isEmpty() ? Optional.empty()
-			: findVersion(snapshot, bucket, query.keyMarker(), query.idMarker());
+		final byte[] position = position(snapshot, Keys.VERSION, bucket, query);
 
 		return new Lister<>(snapshot, Keys.VERSION, bucket, query,
 			(parsed, value, first) -> new VersionEntry(version(parsed, value), first),
-			entry -> entry.version().versionId()).list(resumeAfter(resume, Keys.VERSION, bucket, query),
-			resume.isPresent() ? query.keyMarker() : null);
+			entry -> entry.version().versionId()).list(position,
+			hasNewerVersion(snapshot, bucket, query, position) ? query.keyMarker() : null);
 	}
 
 	/* Starts an upload under a new upload id. The template only carries attributes, so it holds no parts. */
@@ -373,12 +372,10 @@ public final class Namespace implements AutoCloseable {
 		BlobStoreException {
 
 		final Snapshot snapshot = tree.snapshot();
-		final Optional<Slot> resume = query.idMarker().isEmpty() ? Optional.empty()
-			: findUpload(snapshot, bucket, query.keyMarker(), query.idMarker());
 
 		return new Lister<>(snapshot, Keys.UPLOAD, bucket, query, (parsed, value, first) -> Records.upload(
-			parsed.bucket(), parsed.key(), parsed.sequence(), value), Upload::uploadId).list(resumeAfter(resume,
-			Keys.UPLOAD, bucket, query), resume.isPresent() ? query.keyMarker() : null);
+			parsed.bucket(), parsed.key(), parsed.sequence(), value), Upload::uploadId)
+			.list(position(snapshot, Keys.UPLOAD, bucket, query), null);
 	}
 
 	/* Makes every mutation that returned before the call part of the namespace the root names */
@@ -717,9 +714,34 @@ public final class Namespace implements AutoCloseable {
 		return query.keyMarker().isEmpty() ? null : Keys.end(Keys.object(kind, bucket, query.keyMarker()));
 	}
 
-	private static byte[] resumeAfter(final Optional<Slot> resume, final byte kind, final String bucket,
-		final ListQuery query) {
+	/* Where a listing goes on. What the id marker names may be gone, as a client that empties a bucket deletes each page
+	   before it asks for the next, so the place follows from the id alone. The null version has none in its id: once it
+	   is gone, its key is listed from the start again rather than left out. */
+	private static byte[] position(final View view, final byte kind, final String bucket, final ListQuery query)
+		throws IOException, BlobStoreException {
 
-		return resume.isPresent() ? Keys.after(resume.get().key()) : afterKey(kind, bucket, query);
+		final String key = query.keyMarker();
+
+		if (kind == Keys.VERSION && ObjectVersion.NULL_VERSION.equals(query.idMarker())) {
+			return findNullVersion(view, bucket, key).map(slot -> Keys.after(slot.key()))
+				.orElseGet(() -> Keys.object(kind, bucket, key));
+		}
+
+		final OptionalLong sequence = Keys.sequence(query.idMarker());
+
+		if (sequence.isEmpty()) {
+			return afterKey(kind, bucket, query);
+		}
+
+		return Keys.after(kind == Keys.VERSION ? Keys.version(bucket, key, sequence.getAsLong())
+			: Keys.upload(bucket, key, sequence.getAsLong()));
+	}
+
+	/* Whether the key that a listing goes on in has a version before that place, so that the next one is not its latest */
+	private static boolean hasNewerVersion(final View view, final String bucket, final ListQuery query,
+		final byte[] position) throws IOException, BlobStoreException {
+
+		return !query.idMarker().isEmpty()
+			&& Objects.nonNull(view.scan(Keys.object(Keys.VERSION, bucket, query.keyMarker()), position).next());
 	}
 }
