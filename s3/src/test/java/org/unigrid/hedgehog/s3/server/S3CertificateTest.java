@@ -27,7 +27,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import mockit.Invocation;
 import mockit.Mock;
 import mockit.MockUp;
+import mockit.integration.TestRunnerDecorator;
 import net.jqwik.api.Example;
+import net.jqwik.api.lifecycle.AfterContainer;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
@@ -37,6 +39,12 @@ import static org.hamcrest.Matchers.is;
    in memory once its context is built, and has no use for the files after that. */
 public class S3CertificateTest {
 	private static final int PATIENCE_MILLIS = 10_000;
+
+	/* The classes after this one run in the same JVM */
+	@AfterContainer
+	private static void clearTheFake() {
+		TestRunnerDecorator.cleanUpAllMocks();
+	}
 
 	private static String keyFileOf(final Object certificate) {
 		return ((SelfSignedCertificate) certificate).privateKey().getName();
