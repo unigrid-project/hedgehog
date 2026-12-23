@@ -98,14 +98,11 @@ public final class Mempool {
 		final Object slot = slotOf(transfer);
 		final Transfer rival = pending.get(slot) instanceof Transfer found ? found : null;
 
-		final Optional<Rejection> rejection = state.rejectionOfQueued(transfer);
+		final Optional<Rejection> rejection = state.rejectionOfQueued(transfer)
+			.or(() -> queueRejection(transfer, rival, state));
 
 		if (rejection.isPresent()) {
 			return rejection;
-		}
-
-		if (!isQueueable(transfer, rival, state)) {
-			return Optional.of(NOT_QUEUED);
 		}
 
 		pending.put(slot, transfer);
@@ -118,9 +115,9 @@ public final class Mempool {
 		return Optional.empty();
 	}
 
-	private boolean isQueueable(Transfer transfer, Transfer rival, LedgerState state) {
+	private Optional<Rejection> queueRejection(Transfer transfer, Transfer rival, LedgerState state) {
 		return (rival == null || rival.fee() < transfer.fee()) && inWindow(transfer, state)
-			&& coveredByWaiting(transfer, rival, state);
+			&& coveredByWaiting(transfer, rival, state) ? Optional.empty() : Optional.of(NOT_QUEUED);
 	}
 
 	/* A full pool drops its weakest transfer for a stronger newcomer. One that can be proposed is stronger than
@@ -182,18 +179,11 @@ public final class Mempool {
 	   Votes already cast are the state's to count, and a waiting vote it would refuse never makes a block. */
 	private Optional<Rejection> admitOther(Transaction transaction, LedgerState state) {
 		final Object slot = slotOf(transaction);
-		final Optional<Rejection> rejection = state.rejectionOf(transaction);
+		final Optional<Rejection> rejection = state.rejectionOf(transaction)
+			.or(() -> waitingRejection(transaction, slot));
 
 		if (rejection.isPresent()) {
 			return rejection;
-		}
-
-		if (pending.containsKey(slot)) {
-			return Optional.of(WAITING);
-		}
-
-		if (exceedsVoteLimit(transaction)) {
-			return Optional.of(TOO_MANY_VOTES);
 		}
 
 		if (pending.size() >= maxPending && !makeRoomForOther(state)) {
@@ -202,6 +192,14 @@ public final class Mempool {
 
 		pending.put(slot, transaction);
 		return Optional.empty();
+	}
+
+	private Optional<Rejection> waitingRejection(Transaction transaction, Object slot) {
+		if (pending.containsKey(slot)) {
+			return Optional.of(WAITING);
+		}
+
+		return exceedsVoteLimit(transaction) ? Optional.of(TOO_MANY_VOTES) : Optional.empty();
 	}
 
 	private boolean exceedsVoteLimit(Transaction transaction) {
