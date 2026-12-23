@@ -95,25 +95,7 @@ public class RestClientCommand implements Runnable, IExitCodeGenerator {
 		}
 
 		private void put(RestClient rest) throws ResponseOddityException {
-			Response response;
-
-			if (headers.isPresent()) {
-				response = rest.putWithHeaders(getLocation(), getEntity(), headers.get());
-			} else {
-				response = rest.put(getLocation(), getEntity());
-			}
-
-			if (Status.fromStatusCode(response.getStatus()) == Status.UNAUTHORIZED) {
-				defaultSupplier.ifPresentOrElse(s -> {
-					System.out.println(s.get());
-				}, () -> {
-					System.out.println(response.getStatusInfo());
-				});
-
-				exitCode = ExitCode.FAILED;
-			} else {
-				conclude(response);
-			}
+			conclude(rest.put(getLocation(), getEntity()));
 		}
 	}
 

@@ -261,12 +261,6 @@ public final class RestCommandFixture {
 			return respond(HttpMethod.PUT, location, entity, null);
 		}
 
-		@Mock public Response putWithHeaders(String location, Entity<?> entity,
-			MultivaluedMap<String, Object> headers) throws ResponseOddityException {
-
-			return respond(HttpMethod.PUT, location, entity, headers);
-		}
-
 		@Mock public Response delete(String location) throws ResponseOddityException {
 			return respond(HttpMethod.DELETE, location, null, null);
 		}

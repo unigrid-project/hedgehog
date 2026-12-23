@@ -39,6 +39,7 @@ import java.nio.file.NoSuchFileException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -132,12 +133,12 @@ public class RestClientCommandTest {
 
 		final Result result = RestCommandFixture.run(command, Response.ok().build());
 		final Optional<Entity<?>> entity = carriesAnEntity(method) ? Optional.of(BODY) : Optional.empty();
-		final boolean postIgnoresHeaders = HttpMethod.POST.equals(method);
+		final boolean ignoresHeaders = Set.of(HttpMethod.POST, HttpMethod.PUT).contains(method);
 
 		assertThat(result.connection(), equalTo(Optional.of(CONNECTION)));
 		assertThat(result.closed(), is(true));
 		assertThat(result.request(), equalTo(Optional.of(new Request(method, "/" + path, entity,
-			postIgnoresHeaders ? Optional.empty() : headers))));
+			ignoresHeaders ? Optional.empty() : headers))));
 	}
 
 	@Property(tries = 50)
@@ -145,7 +146,6 @@ public class RestClientCommandTest {
 		@ForAll @IntRange(min = 100, max = 599) int status, @ForAll Optional<@AlphaChars String> fallback) {
 
 		Assume.that(!(HttpMethod.GET.equals(method) && status == Status.NO_CONTENT.getStatusCode()));
-		Assume.that(!(HttpMethod.PUT.equals(method) && status == Status.UNAUTHORIZED.getStatusCode()));
 
 		final Result result = RestCommandFixture.run(command(method, "/", fallback),
 			Response.status(status).build());
@@ -155,15 +155,14 @@ public class RestClientCommandTest {
 	}
 
 	@Property(tries = 20)
-	public void printsTheFallbackOrStatusWhenNothingCameBack(@ForAll boolean put,
-		@ForAll Optional<@AlphaChars String> fallback) {
+	public void printsTheFallbackOrStatusWhenNothingCameBack(@ForAll Optional<@AlphaChars String> fallback) {
+		final RestClientCommand command = command(HttpMethod.GET, "/", fallback);
+		final Result result = RestCommandFixture.run(command, Response.noContent().build());
 
-		final Status status = put ? Status.UNAUTHORIZED : Status.NO_CONTENT;
-		final RestClientCommand command = command(put ? HttpMethod.PUT : HttpMethod.GET, "/", fallback);
-		final Result result = RestCommandFixture.run(command, Response.status(status).build());
-
-		assertThat(result.out().lines().toList(), equalTo(List.of(fallback.orElse(status.getReasonPhrase()))));
+		assertThat(result.out().lines().toList(), equalTo(List.of(fallback
+			.orElse(Status.NO_CONTENT.getReasonPhrase()))));
 		assertThat(result.err(), equalTo(""));
+		assertThat(command.getExitCode(), equalTo(ExitCode.OK));
 	}
 
 	@Property(tries = 20)
@@ -403,7 +402,6 @@ public class RestClientCommandTest {
 		@ForAll @IntRange(min = 100, max = 599) int status) {
 
 		Assume.that(!(HttpMethod.GET.equals(method) && status == Status.NO_CONTENT.getStatusCode()));
-		Assume.that(!(HttpMethod.PUT.equals(method) && status == Status.UNAUTHORIZED.getStatusCode()));
 
 		final RestClientCommand command = command(method, "/", Optional.empty());
 
@@ -412,15 +410,6 @@ public class RestClientCommandTest {
 			: ExitCode.FAILED));
 	}
 
-	@Property(tries = 20)
-	public void exitsWithOkWhenNothingCameBackAndWithFailedWhenThePutWasRefused(@ForAll boolean put,
-		@ForAll Optional<@AlphaChars String> fallback) {
-
-		final RestClientCommand command = command(put ? HttpMethod.PUT : HttpMethod.GET, "/", fallback);
-
-		RestCommandFixture.run(command, Response.status(put ? Status.UNAUTHORIZED : Status.NO_CONTENT).build());
-		assertThat(command.getExitCode(), equalTo(put ? ExitCode.FAILED : ExitCode.OK));
-	}
 
 	@Property(tries = 20)
 	public void exitsWithFailedOnAnOddAnswer(@ForAll("methods") String method,

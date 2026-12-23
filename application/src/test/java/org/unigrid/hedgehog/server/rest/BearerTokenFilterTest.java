@@ -61,7 +61,7 @@ public class BearerTokenFilterTest extends BaseRestClientTest {
 
 	private void assertRefusedAuthorization(String authorization) {
 		try (RestClient anonymous = newClient(null)) {
-			assertRefused(() -> anonymous.putWithHeaders("/version", Entity.text(""),
+			assertRefused(() -> anonymous.getWithHeaders("/version",
 				new MultivaluedHashMap<>(Map.of(HttpHeaders.AUTHORIZATION, authorization))
 			));
 		}

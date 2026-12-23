@@ -186,17 +186,6 @@ public class RestClient implements AutoCloseable {
 		return response;
 	}
 
-	public <T> Response putWithHeaders(String location, Entity<T> entity, MultivaluedMap<String, Object> headers)
-		throws ResponseOddityException {
-
-		final Response response = client.target(String.format(baseUrl, location)).request()
-			.headers(headers)
-			.put(entity);
-
-		throwResponseOddity(response);
-		return response;
-	}
-
 	public Response getWithHeaders(String location, MultivaluedMap<String, Object> headers)
 		throws ResponseOddityException {
 
