@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
-import java.util.Optional;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.packet.DeleteGroup;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -37,15 +34,12 @@ public class DeleteGroupEncoder extends AbstractMessageToByteEncoder<DeleteGroup
 	 * [signature length u32][signature bytes]
 	 */
 	@Override
-	public Optional<ByteBuf> encode(final ChannelHandlerContext ctx, final DeleteGroup packet) throws Exception {
-		final ByteBuf out = Unpooled.buffer();
-
+	public void encode(final DeleteGroup packet, final ByteBuf out) throws Exception {
 		out.writeLong(packet.getRequestId());
 		StorageCodecs.writeGroupId(out, packet.getGroupId());
 		StorageCodecs.writeBytes(out, packet.getPublicKey(), GroupKey.PUBLIC_KEY_SIZE);
 		out.writeLong(packet.getTimestamp());
 		StorageCodecs.writeBytes(out, packet.getSignature(), GroupKey.SIGNATURE_SIZE);
-		return Optional.of(out);
 	}
 
 	@Override

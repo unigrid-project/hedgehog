@@ -89,11 +89,11 @@ public class PublishNodeDetailsIntegrityTest extends BaseCodecTest<PublishNodeDe
 	}
 
 	@Example
-	public void shouldNotEncodeMoreThanADecoderTakes(@Mocked ChannelHandlerContext context) {
+	public void shouldNotEncodeMoreThanADecoderTakes() {
 		final PublishNodeDetails details = PublishNodeDetails.builder()
 			.protocols(List.of("a".repeat(PublishNodeDetails.MAX_TEXT_LENGTH + 1))).build();
 
 		assertThrows(IllegalArgumentException.class,
-			() -> new PublishNodeDetailsEncoder().encode(context, details));
+			() -> new PublishNodeDetailsEncoder().encode(details, Unpooled.buffer()));
 	}
 }

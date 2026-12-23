@@ -19,12 +19,9 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
-import java.util.Optional;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.packet.PublishNodeDetails;
@@ -41,18 +38,14 @@ public class PublishNodeDetailsEncoder extends AbstractMessageToByteEncoder<Publ
 	    [                         << protocols >>                      ]
 	*/
 	@Override
-	public Optional<ByteBuf> encode(ChannelHandlerContext ctx, PublishNodeDetails details) throws Exception {
+	public void encode(PublishNodeDetails details, ByteBuf out) throws Exception {
 		if (details.getProtocols().size() > PublishNodeDetails.MAX_PROTOCOLS) {
 			throw new IllegalArgumentException("Too many protocols: " + details.getProtocols().size());
 		}
 
-		final ByteBuf out = Unpooled.buffer();
-
 		write(out, Objects.requireNonNullElse(details.getVersion(), ""));
 		out.writeByte(details.getProtocols().size());
 		details.getProtocols().forEach(protocol -> write(out, protocol));
-
-		return Optional.of(out);
 	}
 
 	private static void write(ByteBuf out, String text) {

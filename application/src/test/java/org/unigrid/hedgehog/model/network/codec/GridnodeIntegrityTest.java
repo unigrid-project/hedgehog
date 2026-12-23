@@ -96,7 +96,7 @@ public class GridnodeIntegrityTest extends BaseCodecTest<PublishGridnode> {
 	public void shouldPutTheSealingKeyAfterTheHostAndBeforeTheSignature() {
 		final PublishGridnode packet = packetOf(Gridnode.Status.ACTIVE, 1, 5000, GridnodeFixtures.sealingKey());
 		final Gridnode gridnode = packet.getGridnode();
-		final ByteBuf out = new GridnodeEncoder().encode(null, packet).get();
+		final ByteBuf out = written(new GridnodeEncoder(), packet);
 		final int keyAt = 1 + Long.BYTES + Short.BYTES + GridnodeDecoder.ID_LENGTH + Short.BYTES
 			+ gridnode.getHostName().length();
 		final byte[] key = new byte[SealingKeyFile.KEY_SIZE];

@@ -62,23 +62,21 @@ public class ChainStemCodecTest extends BaseCodecTest<ChainStem> {
 
 	/* A stem is laid out as a flood is, so the bytes of one are those of the other */
 	@Property(tries = 10)
-	public void writesTheBytesOfAFlood(@ForAll("entryLists") List<Entry> entries,
-		@Mocked ChannelHandlerContext context) throws Exception {
+	public void writesTheBytesOfAFlood(@ForAll("entryLists") List<Entry> entries) throws Exception {
 
-		final ByteBuf stem = new ChainStemEncoder().encode(context, new ChainStem(entries)).orElseThrow();
-		final ByteBuf flood = new ChainEntryEncoder().encode(context, new ChainEntry(entries)).orElseThrow();
+		final ByteBuf stem = written(new ChainStemEncoder(), new ChainStem(entries));
+		final ByteBuf flood = written(new ChainEntryEncoder(), new ChainEntry(entries));
 
 		assertThat(stem, equalTo(flood));
 	}
 
 	@Property(tries = 10)
 	public void encoderRefusesTooManyEntries(@ForAll("entries") Entry entry,
-		@ForAll @IntRange(min = ChainCodecs.MAX_ENTRIES_PER_PACKET + 1, max = 0xFFFF) int count,
-		@Mocked ChannelHandlerContext context) {
+		@ForAll @IntRange(min = ChainCodecs.MAX_ENTRIES_PER_PACKET + 1, max = 0xFFFF) int count) {
 
 		final ChainStem packet = ChainStem.builder().entries(Collections.nCopies(count, entry)).build();
 
-		assertThrows(IllegalArgumentException.class, () -> new ChainStemEncoder().encode(context, packet));
+		assertThrows(IllegalArgumentException.class, () -> new ChainStemEncoder().encode(packet, Unpooled.buffer()));
 	}
 
 	@Property(tries = 10)

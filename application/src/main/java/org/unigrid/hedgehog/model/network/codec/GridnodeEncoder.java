@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
-import io.netty.channel.ChannelHandlerContext;
 import java.nio.charset.StandardCharsets;
-import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.unigrid.hedgehog.model.gridnode.Gridnode;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
@@ -34,9 +31,8 @@ public class GridnodeEncoder extends AbstractMessageToByteEncoder<PublishGridnod
 	implements PacketEncoder<PublishGridnode> {
 
 	@Override
-	public Optional<ByteBuf> encode(ChannelHandlerContext ctx, PublishGridnode in) throws Exception {
+	public void encode(PublishGridnode in, ByteBuf out) throws Exception {
 		final Gridnode gridnode = in.getGridnode();
-		final ByteBuf out = Unpooled.buffer();
 
 		log.atDebug().log("encode gridnode");
 		out.writeByte(gridnode.getStatus().getValue());
@@ -45,7 +41,6 @@ public class GridnodeEncoder extends AbstractMessageToByteEncoder<PublishGridnod
 		writeField(out, gridnode.getHostName().getBytes(StandardCharsets.UTF_8));
 		out.writeBytes(gridnode.getSealingKey());
 		writeField(out, gridnode.getSignature());
-		return Optional.of(out);
 	}
 
 	private static void writeField(ByteBuf out, byte[] field) {

@@ -140,9 +140,9 @@ public class EntryRefusedIntegrityTest extends BaseCodecTest<EntryRefused> {
 		assertThat(Admission.values().length, equalTo(inWireOrder.size()));
 
 		for (int wireByte = 0; wireByte < inWireOrder.size(); wireByte++) {
-			final ByteBuf out = new EntryRefusedEncoder().encode(null, EntryRefused.builder()
+			final ByteBuf out = written(new EntryRefusedEncoder(), EntryRefused.builder()
 				.chainId(new ChainId(new byte[ChainId.SIZE])).writer(new WriterId(new byte[WriterId.SIZE]))
-				.seq(0).admission(inWireOrder.get(wireByte)).build()).orElseThrow();
+				.seq(0).admission(inWireOrder.get(wireByte)).build());
 
 			assertThat(out.readableBytes(), equalTo(73));
 			assertThat((int) out.getByte(72), equalTo(wireByte));

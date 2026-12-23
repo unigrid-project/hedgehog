@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
-import java.util.Optional;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.packet.FragmentStatus;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -39,9 +36,7 @@ public class FragmentStatusEncoder extends AbstractMessageToByteEncoder<Fragment
 	 * tombstone has a proof: [public key 32 bytes][timestamp u64][signature 64 bytes]
 	 */
 	@Override
-	public Optional<ByteBuf> encode(final ChannelHandlerContext ctx, final FragmentStatus packet) throws Exception {
-		final ByteBuf out = Unpooled.buffer();
-
+	public void encode(final FragmentStatus packet, final ByteBuf out) throws Exception {
 		out.writeLong(packet.getRequestId());
 		StorageCodecs.writeCount(out, packet.getEntries().size());
 
@@ -54,8 +49,6 @@ public class FragmentStatusEncoder extends AbstractMessageToByteEncoder<Fragment
 				writeProof(out, entry);
 			}
 		}
-
-		return Optional.of(out);
 	}
 
 	private static void writeProof(final ByteBuf out, final FragmentStatus.Entry tombstone) {

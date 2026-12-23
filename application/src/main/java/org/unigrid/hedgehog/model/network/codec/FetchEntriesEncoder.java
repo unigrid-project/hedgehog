@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
-import java.util.Optional;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.packet.FetchEntries;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -36,9 +33,7 @@ public class FetchEntriesEncoder extends AbstractMessageToByteEncoder<FetchEntri
 	 * because a fetch asks for at most one range per head it compared
 	 */
 	@Override
-	public Optional<ByteBuf> encode(final ChannelHandlerContext ctx, final FetchEntries packet) throws Exception {
-		final ByteBuf out = Unpooled.buffer();
-
+	public void encode(final FetchEntries packet, final ByteBuf out) throws Exception {
 		ChainCodecs.writeChainId(out, packet.getChainId());
 		ChainCodecs.writeCount(out, packet.getRanges().size(), ChainCodecs.MAX_HEADS_PER_PACKET);
 
@@ -46,8 +41,6 @@ public class FetchEntriesEncoder extends AbstractMessageToByteEncoder<FetchEntri
 			ChainCodecs.writeWriter(out, range.writer());
 			out.writeLong(range.fromSeq()).writeLong(range.toSeq());
 		}
-
-		return Optional.of(out);
 	}
 
 	@Override

@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
-import java.util.Optional;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.packet.JoinReply;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -38,9 +35,7 @@ public class JoinReplyEncoder extends AbstractMessageToByteEncoder<JoinReply>
 	 * [chain id 32 bytes][count u16]([writer 32 bytes][seq u64][hash u64][timestamp u64][mark u8]) * count
 	 */
 	@Override
-	public Optional<ByteBuf> encode(final ChannelHandlerContext ctx, final JoinReply packet) throws Exception {
-		final ByteBuf out = Unpooled.buffer();
-
+	public void encode(final JoinReply packet, final ByteBuf out) throws Exception {
 		out.writeLong(packet.getRequestId());
 		out.writeByte(packet.getStatus().ordinal());
 
@@ -49,8 +44,6 @@ public class JoinReplyEncoder extends AbstractMessageToByteEncoder<JoinReply>
 				.orElseThrow(() -> new IllegalArgumentException(JOINED_WITHOUT_CHAIN)));
 			ChainCodecs.writeHeads(out, packet.getHeads());
 		}
-
-		return Optional.of(out);
 	}
 
 	@Override

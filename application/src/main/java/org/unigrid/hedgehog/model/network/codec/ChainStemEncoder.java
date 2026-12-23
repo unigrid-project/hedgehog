@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
-import java.util.Optional;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.packet.ChainStem;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -33,11 +30,8 @@ public class ChainStemEncoder extends AbstractMessageToByteEncoder<ChainStem>
 
 	/* [count u16]([entry length u32][entry bytes]) * count, as a CHAIN_ENTRY */
 	@Override
-	public Optional<ByteBuf> encode(final ChannelHandlerContext ctx, final ChainStem packet) throws Exception {
-		final ByteBuf out = Unpooled.buffer();
-
+	public void encode(final ChainStem packet, final ByteBuf out) throws Exception {
 		ChainCodecs.writeEntries(out, packet.getEntries());
-		return Optional.of(out);
 	}
 
 	@Override

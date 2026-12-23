@@ -84,13 +84,12 @@ public class FetchEntriesIntegrityTest extends BaseCodecTest<FetchEntries> {
 
 	@Property(tries = 10)
 	public void encoderRefusesTooManyRanges(@ForAll("chainIds") ChainId chainId, @ForAll("ranges") Range range,
-		@ForAll @IntRange(min = ChainCodecs.MAX_HEADS_PER_PACKET + 1, max = 0xFFFF) int count,
-		@Mocked ChannelHandlerContext context) {
+		@ForAll @IntRange(min = ChainCodecs.MAX_HEADS_PER_PACKET + 1, max = 0xFFFF) int count) {
 
 		final FetchEntries packet = FetchEntries.builder().chainId(chainId).ranges(Collections.nCopies(count, range))
 			.build();
 
-		assertThrows(IllegalArgumentException.class, () -> new FetchEntriesEncoder().encode(context, packet));
+		assertThrows(IllegalArgumentException.class, () -> new FetchEntriesEncoder().encode(packet, Unpooled.buffer()));
 	}
 
 	@Property(tries = 30)
@@ -156,7 +155,7 @@ public class FetchEntriesIntegrityTest extends BaseCodecTest<FetchEntries> {
 			.ranges(Collections.nCopies(ChainCodecs.MAX_HEADS_PER_PACKET + 1, range)).build();
 		final ByteBuf in = Unpooled.buffer().writeZero(ChainId.SIZE).writeShort(ChainCodecs.MAX_HEADS_PER_PACKET + 1);
 
-		assertThrows(IllegalArgumentException.class, () -> new FetchEntriesEncoder().encode(context, packet));
+		assertThrows(IllegalArgumentException.class, () -> new FetchEntriesEncoder().encode(packet, Unpooled.buffer()));
 		assertThrows(IllegalArgumentException.class, () -> new FetchEntriesDecoder().typedDecode(context, in));
 	}
 }

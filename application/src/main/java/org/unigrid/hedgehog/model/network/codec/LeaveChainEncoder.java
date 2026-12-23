@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
-import java.util.Optional;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.packet.LeaveChain;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -33,12 +30,9 @@ public class LeaveChainEncoder extends AbstractMessageToByteEncoder<LeaveChain>
 
 	/* [chain id 32 bytes][writer 32 bytes] */
 	@Override
-	public Optional<ByteBuf> encode(final ChannelHandlerContext ctx, final LeaveChain packet) throws Exception {
-		final ByteBuf out = Unpooled.buffer();
-
+	public void encode(final LeaveChain packet, final ByteBuf out) throws Exception {
 		ChainCodecs.writeChainId(out, packet.getChainId());
 		ChainCodecs.writeWriter(out, packet.getWriter());
-		return Optional.of(out);
 	}
 
 	@Override

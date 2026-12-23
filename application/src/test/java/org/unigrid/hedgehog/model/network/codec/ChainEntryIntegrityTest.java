@@ -62,7 +62,7 @@ public class ChainEntryIntegrityTest extends BaseCodecTest<ChainEntry> {
 	}
 
 	private static long frameBytes(final ChainEntry batch) throws Exception {
-		return ChainCodecs.FRAME_HEADER_BYTES + new ChainEntryEncoder().encode(null, batch).orElseThrow()
+		return ChainCodecs.FRAME_HEADER_BYTES + written(new ChainEntryEncoder(), batch)
 			.readableBytes();
 	}
 
@@ -92,12 +92,11 @@ public class ChainEntryIntegrityTest extends BaseCodecTest<ChainEntry> {
 
 	@Property(tries = 10)
 	public void encoderRefusesTooManyEntries(@ForAll("entries") Entry entry,
-		@ForAll @IntRange(min = ChainCodecs.MAX_ENTRIES_PER_PACKET + 1, max = 0xFFFF) int count,
-		@Mocked ChannelHandlerContext context) {
+		@ForAll @IntRange(min = ChainCodecs.MAX_ENTRIES_PER_PACKET + 1, max = 0xFFFF) int count) {
 
 		final ChainEntry packet = ChainEntry.builder().entries(Collections.nCopies(count, entry)).build();
 
-		assertThrows(IllegalArgumentException.class, () -> new ChainEntryEncoder().encode(context, packet));
+		assertThrows(IllegalArgumentException.class, () -> new ChainEntryEncoder().encode(packet, Unpooled.buffer()));
 	}
 
 	@Property(tries = 30)
@@ -185,7 +184,7 @@ public class ChainEntryIntegrityTest extends BaseCodecTest<ChainEntry> {
 		final ChainEntry over = ChainEntry.builder().entries(sevenLargestAnd(roomAfterSevenLargest() + 1)).build();
 
 		assertThat(frameBytes(exact), is((long) ChainCodecs.MAX_FRAME_BYTES));
-		assertThrows(IllegalArgumentException.class, () -> new ChainEntryEncoder().encode(null, over));
+		assertThrows(IllegalArgumentException.class, () -> new ChainEntryEncoder().encode(over, Unpooled.buffer()));
 	}
 
 	@Example

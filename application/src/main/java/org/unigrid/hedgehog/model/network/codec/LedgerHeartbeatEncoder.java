@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
-import java.util.Optional;
 import org.unigrid.hedgehog.ledger.WireCodec;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -34,8 +31,8 @@ public class LedgerHeartbeatEncoder extends AbstractMessageToByteEncoder<LedgerH
 
 	/* The heartbeat bytes alone, which have a fixed size */
 	@Override
-	public Optional<ByteBuf> encode(final ChannelHandlerContext ctx, final LedgerHeartbeat packet) throws Exception {
-		return Optional.of(Unpooled.wrappedBuffer(WireCodec.encode(packet.getHeartbeat())));
+	public void encode(final LedgerHeartbeat packet, final ByteBuf out) throws Exception {
+		out.writeBytes(WireCodec.encode(packet.getHeartbeat()));
 	}
 
 	@Override

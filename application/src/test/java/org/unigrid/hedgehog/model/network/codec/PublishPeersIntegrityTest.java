@@ -396,7 +396,7 @@ public class PublishPeersIntegrityTest extends BaseCodecTest<PublishPeers> {
 		publishPeers.getNodes().add(node("198.51.100.7"));
 		publishPeers.getNodes().add(node("2001:db8::7"));
 
-		final ByteBuf out = new PublishPeersEncoder().encode(null, publishPeers).orElseThrow();
+		final ByteBuf out = written(new PublishPeersEncoder(), publishPeers);
 
 		assertThat(decoded(out), equalTo(publishPeers));
 	}
@@ -438,7 +438,7 @@ public class PublishPeersIntegrityTest extends BaseCodecTest<PublishPeers> {
 		publishPeers.getNodes().add(unresolved);
 		publishPeers.getNodes().add(resolved);
 
-		final ByteBuf out = new PublishPeersEncoder().encode(null, publishPeers).orElseThrow();
+		final ByteBuf out = written(new PublishPeersEncoder(), publishPeers);
 
 		assertThat(new PublishPeersDecoder().typedDecode(null, out).orElseThrow().getNodes(), contains(resolved));
 	}

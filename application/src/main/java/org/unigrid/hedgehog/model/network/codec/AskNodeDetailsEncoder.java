@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
-import java.util.Optional;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.packet.AskNodeDetails;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -38,15 +35,12 @@ public class AskNodeDetailsEncoder extends AbstractMessageToByteEncoder<AskNodeD
 	    PV[                         reserved                           ]
 	*/
 	@Override
-	public Optional<ByteBuf> encode(ChannelHandlerContext ctx, AskNodeDetails askNodeDetails) throws Exception {
-		final ByteBuf out = Unpooled.buffer();
+	public void encode(AskNodeDetails askNodeDetails, ByteBuf out) throws Exception {
 		int flags = askNodeDetails.isProtocol() ? AskNodeDetails.Flags.PROTOCOL.getMask() : 0x00;
 		flags |= askNodeDetails.isVersion() ? AskNodeDetails.Flags.VERSION.getMask() : 0x00;
 
 		out.writeByte(flags);
 		out.writeZero(7 /* 56 bits */);
-
-		return Optional.of(out);
 	}
 
 	@Override

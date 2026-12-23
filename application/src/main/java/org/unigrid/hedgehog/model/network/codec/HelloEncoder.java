@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
-import java.util.Optional;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.packet.Hello;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -37,13 +34,9 @@ public class HelloEncoder extends AbstractMessageToByteEncoder<Hello> implements
 	    [                           reserved                           ]
 	*/
 	@Override
-	public Optional<ByteBuf> encode(ChannelHandlerContext ctx, Hello hello) throws Exception {
-		final ByteBuf out = Unpooled.buffer();
-
+	public void encode(Hello hello, ByteBuf out) throws Exception {
 		out.writeShort(hello.getPort());
 		out.writeZero(14 /* 112 bits */);
-
-		return Optional.of(out);
 	}
 
 	@Override

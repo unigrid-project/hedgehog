@@ -86,12 +86,11 @@ public class JoinReplyIntegrityTest extends BaseCodecTest<JoinReply> {
 	}
 
 	@Property(tries = 10)
-	public void encoderRefusesAJoinedReplyWithoutItsChain(@ForAll long requestId,
-		@Mocked ChannelHandlerContext context) {
+	public void encoderRefusesAJoinedReplyWithoutItsChain(@ForAll long requestId) {
 
 		final JoinReply packet = JoinReply.builder().requestId(requestId).status(Status.JOINED).build();
 
-		assertThrows(IllegalArgumentException.class, () -> new JoinReplyEncoder().encode(context, packet));
+		assertThrows(IllegalArgumentException.class, () -> new JoinReplyEncoder().encode(packet, Unpooled.buffer()));
 	}
 
 	@Property(tries = 30)

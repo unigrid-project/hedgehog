@@ -45,6 +45,14 @@ public class BaseCodecTest<T> extends BaseMockedWeldTest {
 		return Optional.of(Pair.of(new MutableInt(), new MutableInt()));
 	}
 
+	/* What the encoder writes of the packet, without the header of the frame */
+	protected static <P> ByteBuf written(AbstractMessageToByteEncoder<P> encoder, P packet) throws Exception {
+		final ByteBuf body = Unpooled.buffer();
+
+		encoder.encode(packet, body);
+		return body;
+	}
+
 	protected T encodeDecode(T entity, PacketEncoder<T> encoder, PacketDecoder<T> decoder,
 		ChannelHandlerContext context) throws Exception {
 

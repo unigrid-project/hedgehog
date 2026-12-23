@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
-import java.util.Optional;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.Ping;
@@ -38,14 +35,10 @@ public class PingEncoder extends AbstractMessageToByteEncoder<Ping> implements P
 	    R[                           reserved                          ]
 	*/
 	@Override
-	public Optional<ByteBuf> encode(ChannelHandlerContext ctx, Ping ping) throws Exception {
-		final ByteBuf out = Unpooled.buffer();
-
+	public void encode(Ping ping, ByteBuf out) throws Exception {
 		out.writeLong(ping.getNanoTime());
 		out.writeByte(ping.isResponse() ? 0x01 : 0x00);
 		out.writeZero(7 /* 56 bits */);
-
-		return Optional.of(out);
 	}
 
 	@Override

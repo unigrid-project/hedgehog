@@ -21,28 +21,26 @@ package org.unigrid.hedgehog.model.network.codec;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.MessageToByteEncoder;
-import java.util.Optional;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.Packet;
 
 public abstract class AbstractMessageToByteEncoder<T> extends MessageToByteEncoder<T> implements PacketEncoder<T> {
-	private void writeFrameHeader(ChannelHandlerContext ctx, ByteBuf out, int len) throws Exception {
+	/* Writes what the packet holds, which follows the header of the frame */
+	public abstract void encode(T packet, ByteBuf out) throws Exception;
+
+	/* The packet is written straight into the frame, and the size of it into the header once it is known. A packet
+	   that cannot be written leaves nothing on the stream, as the buffer is dropped with the exception. */
+	@Override
+	public final void encode(ChannelHandlerContext ctx, T packet, ByteBuf out) throws Exception {
 		out.writeShort(FrameDecoder.MAGIC);
 		out.writeShort(getCodecType().getValue());
-		out.writeInt(len);
-	}
 
-	public abstract Optional<ByteBuf> encode(ChannelHandlerContext ctx, T in) throws Exception;
+		final int size = out.writerIndex();
+		out.writeInt(0);
 
-	@Override
-	public final void encode(ChannelHandlerContext ctx, T in, ByteBuf out) throws Exception {
-		final Optional<ByteBuf> data = encode(ctx, in);
-
-		if (data.isPresent()) {
-			writeFrameHeader(ctx, out, data.get().writerIndex());
-			out.writeBytes(data.get());
-			data.get().release();
-		}
+		final int body = out.writerIndex();
+		encode(packet, out);
+		out.setInt(size, out.writerIndex() - body);
 	}
 
 	@Override public abstract Packet.Type getCodecType();

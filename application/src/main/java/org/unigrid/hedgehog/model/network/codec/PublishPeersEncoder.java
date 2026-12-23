@@ -19,11 +19,8 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
 import java.util.List;
-import java.util.Optional;
 import org.unigrid.hedgehog.model.network.Node;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -42,8 +39,7 @@ public class PublishPeersEncoder extends AbstractMessageToByteEncoder<PublishPee
 	    [    host address                                          ...0]
 	*/
 	@Override
-	public Optional<ByteBuf> encode(ChannelHandlerContext ctx, PublishPeers publishPeers) throws Exception {
-		final ByteBuf out = Unpooled.buffer();
+	public void encode(PublishPeers publishPeers, ByteBuf out) throws Exception {
 		final List<Node> resolved = publishPeers.getNodes().stream()
 			.filter(n -> !n.getAddress().isUnresolved()).toList();
 
@@ -55,8 +51,6 @@ public class PublishPeersEncoder extends AbstractMessageToByteEncoder<PublishPee
 			out.writeZero(6 /* 48 bytes */);
 			ByteBufUtils.writeNullTerminatedString(n.getAddress().getAddress().getHostAddress(), out);
 		}
-
-		return Optional.of(out);
 	}
 
 	@Override

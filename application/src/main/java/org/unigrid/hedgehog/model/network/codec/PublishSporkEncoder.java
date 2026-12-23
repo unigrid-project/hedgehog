@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
-import java.util.Optional;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.PublishSpork;
@@ -36,10 +33,8 @@ public class PublishSporkEncoder extends AbstractGridSporkEncoder<PublishSpork> 
 	    [<<                       spork data                         >>]
 	*/
 	@Override
-	public Optional<ByteBuf> encode(ChannelHandlerContext ctx, PublishSpork publishSpork) throws Exception {
-		final ByteBuf out = Unpooled.buffer();
-		encodeGridSpork(ctx, publishSpork.getGridSpork(), out);
-		return Optional.of(out);
+	public void encode(PublishSpork publishSpork, ByteBuf out) throws Exception {
+		encodeGridSpork(publishSpork.getGridSpork(), out);
 	}
 
 	@Override

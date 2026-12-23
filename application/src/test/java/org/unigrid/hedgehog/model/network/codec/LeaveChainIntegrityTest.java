@@ -80,8 +80,8 @@ public class LeaveChainIntegrityTest extends BaseCodecTest<LeaveChain> {
 
 	@Example
 	public void keepsTheWireLayoutOfDeployedNodes() throws Exception {
-		final ByteBuf out = new LeaveChainEncoder().encode(null, LeaveChain.builder().chainId(filledChainId())
-			.writer(filledWriter()).build()).orElseThrow();
+		final ByteBuf out = written(new LeaveChainEncoder(), LeaveChain.builder().chainId(filledChainId())
+			.writer(filledWriter()).build());
 
 		assertThat(out.readableBytes(), equalTo(64));
 		assertThat(ByteBufUtil.getBytes(out, 0, ChainId.SIZE), equalTo(filledChainId().bytes()));

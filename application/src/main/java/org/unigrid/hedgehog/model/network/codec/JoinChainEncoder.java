@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
-import java.util.Optional;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.packet.JoinChain;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -33,14 +30,11 @@ public class JoinChainEncoder extends AbstractMessageToByteEncoder<JoinChain>
 
 	/* [request id u64][writer 32 bytes][chain present u8][chain id 32 bytes, when present] */
 	@Override
-	public Optional<ByteBuf> encode(final ChannelHandlerContext ctx, final JoinChain packet) throws Exception {
-		final ByteBuf out = Unpooled.buffer();
-
+	public void encode(final JoinChain packet, final ByteBuf out) throws Exception {
 		out.writeLong(packet.getRequestId());
 		ChainCodecs.writeWriter(out, packet.getWriter());
 		out.writeBoolean(packet.getChainId().isPresent());
 		packet.getChainId().ifPresent(chainId -> ChainCodecs.writeChainId(out, chainId));
-		return Optional.of(out);
 	}
 
 	@Override

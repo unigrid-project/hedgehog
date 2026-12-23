@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
-import java.util.Optional;
 import org.unigrid.hedgehog.ledger.WireCodec;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -34,11 +31,8 @@ public class LedgerConsensusEncoder extends AbstractMessageToByteEncoder<LedgerC
 
 	/* [message length u32][message bytes, the kind byte first] */
 	@Override
-	public Optional<ByteBuf> encode(final ChannelHandlerContext ctx, final LedgerConsensus packet) throws Exception {
-		final ByteBuf out = Unpooled.buffer();
-
+	public void encode(final LedgerConsensus packet, final ByteBuf out) throws Exception {
 		LedgerCodecs.writeBytes(out, WireCodec.encodeMessage(packet.getMessage()));
-		return Optional.of(out);
 	}
 
 	@Override

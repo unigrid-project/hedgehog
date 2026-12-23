@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
-import java.util.Optional;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.packet.FetchFragment;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -33,12 +30,9 @@ public class FetchFragmentEncoder extends AbstractMessageToByteEncoder<FetchFrag
 
 	/* [request id u64][group id 32 bytes] */
 	@Override
-	public Optional<ByteBuf> encode(final ChannelHandlerContext ctx, final FetchFragment packet) throws Exception {
-		final ByteBuf out = Unpooled.buffer();
-
+	public void encode(final FetchFragment packet, final ByteBuf out) throws Exception {
 		out.writeLong(packet.getRequestId());
 		StorageCodecs.writeGroupId(out, packet.getGroupId());
-		return Optional.of(out);
 	}
 
 	@Override

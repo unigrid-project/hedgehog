@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
-import io.netty.channel.ChannelHandlerContext;
 import java.util.Objects;
-import lombok.Cleanup;
 import lombok.extern.slf4j.Slf4j;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -53,35 +50,31 @@ public abstract class AbstractGridSporkEncoder<T extends Packet> extends Abstrac
 	    [     size     ][   cosigner public key (size long, 0 if none) >>]
 	    [     size     ][       cosignature (size long, 0 if none)   >>]
 	*/
-	public void encodeGridSpork(ChannelHandlerContext ctx, GridSpork spork, ByteBuf out) throws Exception {
+	public void encodeGridSpork(GridSpork spork, ByteBuf out) throws Exception {
 		log.atTrace().log("encoding spork chunk of type {}", spork.getType());
 
 		if (SporkContentEncoder.canEncode(spork.getType())) {
-			@Cleanup("release")
-			final ByteBuf data = Unpooled.buffer();
-
-			SporkContentEncoder.encode(spork, data);
+			SporkContentEncoder.encode(spork, out);
 
 			/* A spork that no one signed yet, as util board-keys apply makes one, travels with no signature */
-			writeSized(data, Objects.requireNonNullElse(spork.getSignature(), new byte[0]));
-			writeSized(data, spork.isPending() ? new byte[0] : spork.getCosignature());
+			writeSized(out, Objects.requireNonNullElse(spork.getSignature(), new byte[0]));
+			writeSized(out, spork.isPending() ? new byte[0] : spork.getCosignature());
 
-			data.writeInt(spork.getSignatureLog().size());
+			out.writeInt(spork.getSignatureLog().size());
 
 			spork.getSignatureLog().getEntries().forEach(entry -> {
-				data.writeBytes(entry.toBytes());
+				out.writeBytes(entry.toBytes());
 
 				/* The hashed layout leaves out an absent cosigner, the wire marks it with two empty sizes */
 				if (!entry.isCosigned()) {
-					data.writeZero(2 * Short.BYTES);
+					out.writeZero(2 * Short.BYTES);
 				}
 			});
-			out.writeBytes(data);
 		}
 	}
 
-	private static void writeSized(ByteBuf data, byte[] bytes) {
-		data.writeShort(bytes.length);
-		data.writeBytes(bytes);
+	private static void writeSized(ByteBuf out, byte[] bytes) {
+		out.writeShort(bytes.length);
+		out.writeBytes(bytes);
 	}
 }

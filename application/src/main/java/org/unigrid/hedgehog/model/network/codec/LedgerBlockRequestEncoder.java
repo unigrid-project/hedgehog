@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
-import java.util.Optional;
 import org.unigrid.hedgehog.ledger.WireCodec;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -34,14 +31,9 @@ public class LedgerBlockRequestEncoder extends AbstractMessageToByteEncoder<Ledg
 
 	/* [request id u64][request bytes, which have a fixed size] */
 	@Override
-	public Optional<ByteBuf> encode(final ChannelHandlerContext ctx, final LedgerBlockRequest packet)
-		throws Exception {
-
-		final ByteBuf out = Unpooled.buffer();
-
+	public void encode(final LedgerBlockRequest packet, final ByteBuf out) throws Exception {
 		out.writeLong(packet.getRequestId());
 		out.writeBytes(WireCodec.encode(packet.getRequest()));
-		return Optional.of(out);
 	}
 
 	@Override

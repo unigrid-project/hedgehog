@@ -18,6 +18,7 @@
 
 package org.unigrid.hedgehog.service.chain;
 
+import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -636,7 +637,7 @@ public class ChainHostJoinTest {
 
 		assertThat(fits.getStatus(), is(JoinReply.Status.JOINED));
 		assertThat(fits.getHeads().size(), is(ChainCodecs.MAX_HEADS_PER_PACKET));
-		assertThat(new JoinReplyEncoder().encode(null, fits).isPresent(), is(true));
+		new JoinReplyEncoder().encode(fits, Unpooled.buffer());
 
 		chain.anchor(anonymous(ChainCodecs.MAX_HEADS_PER_PACKET), new Head(0, 0));
 

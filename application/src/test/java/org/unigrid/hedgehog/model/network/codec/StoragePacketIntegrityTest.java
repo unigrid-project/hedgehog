@@ -164,13 +164,13 @@ public class StoragePacketIntegrityTest extends BaseCodecTest<Packet> {
 
 	@Property(tries = 30)
 	public void encoderRefusesTombstonesWithoutAWellFormedProof(@ForAll long requestId, @ForAll @Size(32) byte[] group,
-		@ForAll("malformedProofs") DeleteProof malformed, @ForAll boolean missing, @Mocked ChannelHandlerContext context) {
+		@ForAll("malformedProofs") DeleteProof malformed, @ForAll boolean missing) {
 
 		final FragmentStatus.Entry entry = new FragmentStatus.Entry(GroupId.of(group), FragmentStatus.State.TOMBSTONE, 0,
 			missing ? null : malformed);
 		final FragmentStatus packet = FragmentStatus.builder().requestId(requestId).entries(List.of(entry)).build();
 
-		assertThrows(IllegalArgumentException.class, () -> new FragmentStatusEncoder().encode(context, packet));
+		assertThrows(IllegalArgumentException.class, () -> new FragmentStatusEncoder().encode(packet, Unpooled.buffer()));
 	}
 
 	@Property(tries = 30)
@@ -193,7 +193,7 @@ public class StoragePacketIntegrityTest extends BaseCodecTest<Packet> {
 	@Property(tries = 10)
 	public void encodersRefuseTooManyGroups(@ForAll long requestId, @ForAll @Size(32) byte[] group,
 		@ForAll @IntRange(min = StorageCodecs.MAX_GROUPS_PER_PACKET + 1, max = 3 * StorageCodecs.MAX_GROUPS_PER_PACKET)
-		int count, @Mocked ChannelHandlerContext context) {
+		int count) {
 
 		final GroupId id = GroupId.of(group);
 		final HasFragment has = HasFragment.builder().requestId(requestId).groupIds(Collections.nCopies(count, id))
@@ -201,42 +201,42 @@ public class StoragePacketIntegrityTest extends BaseCodecTest<Packet> {
 		final FragmentStatus status = FragmentStatus.builder().requestId(requestId)
 			.entries(Collections.nCopies(count, new FragmentStatus.Entry(id, FragmentStatus.State.HELD, 0))).build();
 
-		assertThrows(IllegalArgumentException.class, () -> new HasFragmentEncoder().encode(context, has));
-		assertThrows(IllegalArgumentException.class, () -> new FragmentStatusEncoder().encode(context, status));
+		assertThrows(IllegalArgumentException.class, () -> new HasFragmentEncoder().encode(has, Unpooled.buffer()));
+		assertThrows(IllegalArgumentException.class, () -> new FragmentStatusEncoder().encode(status, Unpooled.buffer()));
 	}
 
 	@Property(tries = 30)
 	public void encoderRefusesIndicesOutsideAByte(@ForAll long requestId, @ForAll @Size(32) byte[] group,
-		@ForAll("indicesOutsideAByte") int index, @Mocked ChannelHandlerContext context) {
+		@ForAll("indicesOutsideAByte") int index) {
 
 		final FragmentStatus packet = FragmentStatus.builder().requestId(requestId)
 			.entries(List.of(new FragmentStatus.Entry(GroupId.of(group), FragmentStatus.State.HELD, index))).build();
 
-		assertThrows(IllegalArgumentException.class, () -> new FragmentStatusEncoder().encode(context, packet));
+		assertThrows(IllegalArgumentException.class, () -> new FragmentStatusEncoder().encode(packet, Unpooled.buffer()));
 	}
 
 	@Property(tries = 30)
 	public void encoderRefusesSignaturesOfAnyOtherSize(@ForAll long requestId, @ForAll @Size(32) byte[] group,
-		@ForAll @Size(max = 2 * GroupKey.SIGNATURE_SIZE) byte[] signature, @Mocked ChannelHandlerContext context) {
+		@ForAll @Size(max = 2 * GroupKey.SIGNATURE_SIZE) byte[] signature) {
 
 		Assume.that(signature.length != GroupKey.SIGNATURE_SIZE);
 
 		final DeleteGroup packet = DeleteGroup.builder().requestId(requestId).groupId(GroupId.of(group))
 			.publicKey(new byte[GroupKey.PUBLIC_KEY_SIZE]).signature(signature).build();
 
-		assertThrows(IllegalArgumentException.class, () -> new DeleteGroupEncoder().encode(context, packet));
+		assertThrows(IllegalArgumentException.class, () -> new DeleteGroupEncoder().encode(packet, Unpooled.buffer()));
 	}
 
 	@Property(tries = 30)
 	public void encoderRefusesPublicKeysOfAnyOtherSize(@ForAll long requestId, @ForAll @Size(32) byte[] group,
-		@ForAll @Size(max = 2 * GroupKey.PUBLIC_KEY_SIZE) byte[] publicKey, @Mocked ChannelHandlerContext context) {
+		@ForAll @Size(max = 2 * GroupKey.PUBLIC_KEY_SIZE) byte[] publicKey) {
 
 		Assume.that(publicKey.length != GroupKey.PUBLIC_KEY_SIZE);
 
 		final DeleteGroup packet = DeleteGroup.builder().requestId(requestId).groupId(GroupId.of(group))
 			.publicKey(publicKey).signature(new byte[GroupKey.SIGNATURE_SIZE]).build();
 
-		assertThrows(IllegalArgumentException.class, () -> new DeleteGroupEncoder().encode(context, packet));
+		assertThrows(IllegalArgumentException.class, () -> new DeleteGroupEncoder().encode(packet, Unpooled.buffer()));
 	}
 
 	@Property(tries = 30)

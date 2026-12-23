@@ -80,13 +80,13 @@ public class ChainHeadsIntegrityTest extends BaseCodecTest<ChainHeads> {
 	@Property(tries = 5)
 	public void encoderRefusesTooManyHeads(@ForAll("chainIds") ChainId chainId,
 		@ForAll @IntRange(min = ChainCodecs.MAX_HEADS_PER_PACKET + 1, max = 2 * ChainCodecs.MAX_HEADS_PER_PACKET)
-		int count, @Mocked ChannelHandlerContext context) {
+		int count) {
 
 		final Map<WriterId, Head> heads = IntStream.range(0, count).boxed()
 			.collect(Collectors.toMap(ChainHeadsIntegrityTest::writerOf, index -> new Head(index, index)));
 		final ChainHeads packet = ChainHeads.builder().chainId(chainId).heads(heads).build();
 
-		assertThrows(IllegalArgumentException.class, () -> new ChainHeadsEncoder().encode(context, packet));
+		assertThrows(IllegalArgumentException.class, () -> new ChainHeadsEncoder().encode(packet, Unpooled.buffer()));
 	}
 
 	@Property(tries = 30)

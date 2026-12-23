@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
-import io.netty.channel.ChannelHandlerContext;
-import java.util.Optional;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.packet.EntryRefused;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -33,14 +30,11 @@ public class EntryRefusedEncoder extends AbstractMessageToByteEncoder<EntryRefus
 
 	/* [chain id 32 bytes][writer 32 bytes][seq u64][admission u8] */
 	@Override
-	public Optional<ByteBuf> encode(final ChannelHandlerContext ctx, final EntryRefused packet) throws Exception {
-		final ByteBuf out = Unpooled.buffer();
-
+	public void encode(final EntryRefused packet, final ByteBuf out) throws Exception {
 		ChainCodecs.writeChainId(out, packet.getChainId());
 		ChainCodecs.writeWriter(out, packet.getWriter());
 		out.writeLong(packet.getSeq());
 		out.writeByte(packet.getAdmission().ordinal());
-		return Optional.of(out);
 	}
 
 	@Override

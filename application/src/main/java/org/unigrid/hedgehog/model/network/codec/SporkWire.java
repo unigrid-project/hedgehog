@@ -45,9 +45,10 @@ public final class SporkWire {
 	@SneakyThrows
 	public static byte[] encode(GridSpork spork) {
 		final PublishSpork packet = PublishSpork.builder().gridSpork(spork).build();
-		final ByteBuf out = Codecs.ENCODER.encode(null, packet).orElseThrow();
+		final ByteBuf out = Unpooled.buffer();
 
 		try {
+			Codecs.ENCODER.encode(packet, out);
 			return ByteBufUtil.getBytes(out);
 		} finally {
 			out.release();
