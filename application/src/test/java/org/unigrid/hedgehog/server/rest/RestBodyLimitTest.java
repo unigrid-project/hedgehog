@@ -138,8 +138,9 @@ public class RestBodyLimitTest extends BaseRestClientTest {
 		return line.toString(StandardCharsets.US_ASCII).trim();
 	}
 
-	/* Headers up to the blank line, then as many body bytes as they announce, then whether the connection ends */
-	private static Answer answerOf(final InputStream in) throws IOException {
+	/* Headers up to the blank line, then as many body bytes as they announce, then whether the connection ends, which
+	   is waited for only where it should: one that stays open for the next request says nothing until the patience ends */
+	private static Answer answerOf(final InputStream in, final boolean ends) throws IOException {
 		final String status = readLine(in);
 		final Map<String, String> headers = new HashMap<>();
 
@@ -152,7 +153,7 @@ public class RestBodyLimitTest extends BaseRestClientTest {
 		final int length = Integer.parseInt(headers.getOrDefault("content-length", "0"));
 		final String body = new String(in.readNBytes(length), StandardCharsets.UTF_8);
 
-		return new Answer(status, headers, body, isClosed(in));
+		return new Answer(status, headers, body, ends && isClosed(in));
 	}
 
 	private static boolean isClosed(final InputStream in) {
@@ -165,15 +166,21 @@ public class RestBodyLimitTest extends BaseRestClientTest {
 		}
 	}
 
-	@SneakyThrows
 	private Answer answerTo(final String request, final List<String> headers, final Consumer<OutputStream> body) {
+		return answerTo(request, headers, body, true);
+	}
+
+	@SneakyThrows
+	private Answer answerTo(final String request, final List<String> headers, final Consumer<OutputStream> body,
+		final boolean ends) {
+
 		try (SSLSocket socket = connect()) {
 			final OutputStream out = socket.getOutputStream();
 
 			out.write(head(request, headers));
 			out.flush();
 			body.accept(out);
-			return answerOf(socket.getInputStream());
+			return answerOf(socket.getInputStream(), ends);
 		} catch (SocketTimeoutException ex) {
 			return new Answer("no answer", Map.of(), "", false);
 		}
@@ -241,7 +248,8 @@ public class RestBodyLimitTest extends BaseRestClientTest {
 
 	@Example
 	public void shouldLetABodyAtTheLimitReachTheResource() {
-		final Answer answer = answerTo("Content-Length: " + LIMIT, out -> sendLength(out, Math.toIntExact(LIMIT)));
+		final Answer answer = answerTo("POST " + SUBMIT, List.of(bearer(), JSON, "Content-Length: " + LIMIT),
+			out -> sendLength(out, Math.toIntExact(LIMIT)), false);
 
 		assertThat(answer.status(), startsWith("HTTP/1.1 " + Status.REQUEST_ENTITY_TOO_LARGE.getStatusCode()));
 		assertThat(answer.body(), containsString("A request is at most 4096 bytes"));
