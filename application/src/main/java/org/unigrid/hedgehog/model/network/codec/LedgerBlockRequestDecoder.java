@@ -25,6 +25,7 @@ import org.unigrid.hedgehog.ledger.WireCodec;
 import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.LedgerBlockRequest;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 
 public class LedgerBlockRequestDecoder extends AbstractReplayingDecoder<LedgerBlockRequest>
 	implements PacketDecoder<LedgerBlockRequest> {
@@ -34,7 +35,7 @@ public class LedgerBlockRequestDecoder extends AbstractReplayingDecoder<LedgerBl
 		throws Exception {
 
 		final long requestId = in.readLong();
-		final byte[] bytes = LedgerCodecs.readFixed(in, WireCodec.REQUEST_SIZE);
+		final byte[] bytes = ByteBufUtils.readFixed(in, WireCodec.REQUEST_SIZE);
 
 		return Optional.of(LedgerBlockRequest.builder().requestId(requestId)
 			.request(WireCodec.decodeBlockRequest(bytes)).build());

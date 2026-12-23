@@ -18,8 +18,6 @@
 
 package org.unigrid.hedgehog.model.network.codec;
 
-import io.netty.buffer.ByteBuf;
-import io.netty.buffer.ByteBufUtil;
 import org.unigrid.hedgehog.ledger.BlockBatch;
 import org.unigrid.hedgehog.ledger.BlockCodec;
 
@@ -31,25 +29,5 @@ public final class LedgerCodecs {
 
 	private LedgerCodecs() {
 		/* Static helpers only */
-	}
-
-	public static void writeBytes(final ByteBuf out, final byte[] bytes) {
-		out.writeInt(bytes.length);
-		out.writeBytes(bytes);
-	}
-
-	public static byte[] readBytes(final ByteBuf in, final int max) {
-		final int length = in.readInt();
-
-		if (length < 0 || length > max) {
-			throw new IllegalArgumentException("Invalid byte array length " + length + ", at most " + max);
-		}
-
-		return readFixed(in, length);
-	}
-
-	/* Slicing first makes a forged length fail on the bytes actually present, before anything is allocated */
-	public static byte[] readFixed(final ByteBuf in, final int size) {
-		return ByteBufUtil.getBytes(in.readSlice(size));
 	}
 }

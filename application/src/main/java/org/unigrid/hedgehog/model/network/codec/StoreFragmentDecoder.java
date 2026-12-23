@@ -21,16 +21,19 @@ package org.unigrid.hedgehog.model.network.codec;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.Optional;
+import org.unigrid.hedgehog.model.Network;
 import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.StoreFragment;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 
 public class StoreFragmentDecoder extends AbstractReplayingDecoder<StoreFragment>
 	implements PacketDecoder<StoreFragment> {
 
 	@Override
 	public Optional<StoreFragment> typedDecode(final ChannelHandlerContext ctx, final ByteBuf in) throws Exception {
-		return Optional.of(StoreFragment.builder().requestId(in.readLong()).fragment(StorageCodecs.readBytes(in))
+		return Optional.of(StoreFragment.builder().requestId(in.readLong())
+			.fragment(ByteBufUtils.readBytes(in, Network.MAX_DATA_SIZE))
 			.build());
 	}
 

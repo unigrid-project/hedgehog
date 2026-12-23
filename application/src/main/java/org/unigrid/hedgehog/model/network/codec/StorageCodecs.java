@@ -19,58 +19,36 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.ByteBufUtil;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import org.unigrid.hedgehog.model.Network;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 import org.unigrid.hedgehog.model.storage.GroupId;
 
 public final class StorageCodecs {
 	public static final int MAX_GROUPS_PER_PACKET = 4096;
 	public static final int MAX_INDEX = 0xFF;
-	private static final String TOO_MANY_GROUPS = "At most " + MAX_GROUPS_PER_PACKET + " groups fit in one packet";
 
 	private StorageCodecs() {
 		/* Static helpers only */
 	}
 
-	public static void writeBytes(final ByteBuf out, final byte[] bytes) {
-		out.writeInt(bytes.length);
-		out.writeBytes(bytes);
-	}
-
 	public static void writeBytes(final ByteBuf out, final byte[] bytes, final int size) {
 		requireSize(bytes.length, size);
-		writeBytes(out, bytes);
-	}
-
-	public static byte[] readBytes(final ByteBuf in) {
-		final int length = in.readInt();
-
-		if (length < 0 || length > Network.MAX_DATA_SIZE) {
-			throw new IllegalArgumentException("Invalid byte array length " + length);
-		}
-
-		return copyOut(in, length);
+		ByteBufUtils.writeBytes(out, bytes);
 	}
 
 	public static byte[] readBytes(final ByteBuf in, final int size) {
 		final int length = in.readInt();
 
 		requireSize(length, size);
-		return copyOut(in, length);
+		return ByteBufUtils.readFixed(in, length);
 	}
 
 	private static void requireSize(final int length, final int size) {
 		if (length != size) {
 			throw new IllegalArgumentException("Expected " + size + " bytes but found " + length);
 		}
-	}
-
-	/* Slicing first makes a forged length fail on the bytes actually present, before anything is allocated */
-	private static byte[] copyOut(final ByteBuf in, final int length) {
-		return ByteBufUtil.getBytes(in.readSlice(length));
 	}
 
 	public static void writeIndex(final ByteBuf out, final int index) {
@@ -86,35 +64,16 @@ public final class StorageCodecs {
 	}
 
 	public static GroupId readGroupId(final ByteBuf in) {
-		final byte[] id = new byte[GroupId.SIZE];
-		in.readBytes(id);
-		return GroupId.of(id);
-	}
-
-	public static void writeCount(final ByteBuf out, final int count) {
-		if (count > MAX_GROUPS_PER_PACKET) {
-			throw new IllegalArgumentException(TOO_MANY_GROUPS);
-		}
-
-		out.writeShort(count);
-	}
-
-	public static int readCount(final ByteBuf in) {
-		final int count = in.readUnsignedShort();
-
-		if (count > MAX_GROUPS_PER_PACKET) {
-			throw new IllegalArgumentException(TOO_MANY_GROUPS);
-		}
-
-		return count;
+		return GroupId.of(ByteBufUtils.readFixed(in, GroupId.SIZE));
 	}
 
 	public static void writeGroupIds(final ByteBuf out, final List<GroupId> groupIds) {
-		writeCount(out, groupIds.size());
+		ByteBufUtils.writeCount(out, groupIds.size(), MAX_GROUPS_PER_PACKET);
 		groupIds.forEach(id -> writeGroupId(out, id));
 	}
 
 	public static List<GroupId> readGroupIds(final ByteBuf in) {
-		return IntStream.range(0, readCount(in)).mapToObj(i -> readGroupId(in)).collect(Collectors.toList());
+		return IntStream.range(0, ByteBufUtils.readCount(in, MAX_GROUPS_PER_PACKET))
+			.mapToObj(i -> readGroupId(in)).collect(Collectors.toList());
 	}
 }

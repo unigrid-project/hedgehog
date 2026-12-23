@@ -30,6 +30,7 @@ import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.PendingRequests;
 import org.unigrid.hedgehog.model.network.packet.LedgerBlockBatch;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 
 public class LedgerBlockBatchDecoder extends AbstractReplayingDecoder<LedgerBlockBatch>
 	implements PacketDecoder<LedgerBlockBatch> {
@@ -62,7 +63,7 @@ public class LedgerBlockBatchDecoder extends AbstractReplayingDecoder<LedgerBloc
 			return Optional.empty();
 		}
 
-		final byte[] bytes = LedgerCodecs.readBytes(in, LedgerCodecs.MAX_BATCH_SIZE);
+		final byte[] bytes = ByteBufUtils.readBytes(in, LedgerCodecs.MAX_BATCH_SIZE);
 
 		return Optional.of(LedgerBlockBatch.builder().requestId(requestId)
 			.batch(WireCodec.decodeBlockBatch(bytes)).build());

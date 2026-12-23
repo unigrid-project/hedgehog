@@ -23,6 +23,7 @@ import io.netty.channel.ChannelHandler.Sharable;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.packet.FragmentStatus;
 import org.unigrid.hedgehog.model.network.Packet;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 import org.unigrid.hedgehog.model.storage.DeleteProof;
 
 @Sharable
@@ -38,7 +39,7 @@ public class FragmentStatusEncoder extends AbstractMessageToByteEncoder<Fragment
 	@Override
 	public void encode(final FragmentStatus packet, final ByteBuf out) throws Exception {
 		out.writeLong(packet.getRequestId());
-		StorageCodecs.writeCount(out, packet.getEntries().size());
+		ByteBufUtils.writeCount(out, packet.getEntries().size(), StorageCodecs.MAX_GROUPS_PER_PACKET);
 
 		for (final FragmentStatus.Entry entry : packet.getEntries()) {
 			StorageCodecs.writeGroupId(out, entry.getGroupId());

@@ -47,7 +47,6 @@ import org.unigrid.hedgehog.proxy.chain.WriterId;
 public class FrameDecoder extends LengthFieldBasedFrameDecoder {
 	public static final int MAGIC = 0xBABE;
 	public static final AttributeKey<Integer> PACKET_SIZE_KEY = AttributeKey.valueOf("PACKET_SIZE");
-	private static final int HEADER_SIZE = 8;
 
 	private record BodySize(int least, int most) {
 		private static BodySize exactly(final int size) {
@@ -161,8 +160,8 @@ public class FrameDecoder extends LengthFieldBasedFrameDecoder {
 	private FrameDecoder(final int maxFrameBytes, final Map<Packet.Type, BodySize> bodySizes,
 		final Set<Packet.Type> unreadTypes) {
 
-		super(maxFrameBytes, 4, 4, 0, HEADER_SIZE);
-		this.maxBodyBytes = maxFrameBytes - HEADER_SIZE;
+		super(maxFrameBytes, 4, 4, 0, ChainCodecs.FRAME_HEADER_BYTES);
+		this.maxBodyBytes = maxFrameBytes - ChainCodecs.FRAME_HEADER_BYTES;
 		this.bodySizes = bodySizes;
 		this.unreadTypes = unreadTypes;
 	}
@@ -197,7 +196,7 @@ public class FrameDecoder extends LengthFieldBasedFrameDecoder {
 		}
 
 		/* A read can end inside the header, and reading on would fail the decoder and close the stream */
-		if (in.readableBytes() < HEADER_SIZE) {
+		if (in.readableBytes() < ChainCodecs.FRAME_HEADER_BYTES) {
 			return null;
 		}
 

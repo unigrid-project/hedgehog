@@ -25,13 +25,14 @@ import org.unigrid.hedgehog.ledger.WireCodec;
 import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.LedgerHeartbeat;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 
 public class LedgerHeartbeatDecoder extends AbstractReplayingDecoder<LedgerHeartbeat>
 	implements PacketDecoder<LedgerHeartbeat> {
 
 	@Override
 	public Optional<LedgerHeartbeat> typedDecode(final ChannelHandlerContext ctx, final ByteBuf in) throws Exception {
-		final byte[] bytes = LedgerCodecs.readFixed(in, WireCodec.HEARTBEAT_SIZE);
+		final byte[] bytes = ByteBufUtils.readFixed(in, WireCodec.HEARTBEAT_SIZE);
 
 		return Optional.of(LedgerHeartbeat.builder().heartbeat(WireCodec.decodeHeartbeat(bytes)).build());
 	}

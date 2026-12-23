@@ -19,13 +19,13 @@
 package org.unigrid.hedgehog.model.network.codec;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.ByteBufUtil;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import org.unigrid.hedgehog.model.network.packet.ChainEntry;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 import org.unigrid.hedgehog.proxy.chain.ChainId;
 import org.unigrid.hedgehog.proxy.chain.Entry;
 import org.unigrid.hedgehog.proxy.chain.EntryCodec;
@@ -99,30 +99,12 @@ public final class ChainCodecs {
 		return count < MAX_ENTRIES_PER_PACKET && bytes + encodedBytes(entry) <= MAX_FRAME_BYTES;
 	}
 
-	public static void writeCount(final ByteBuf out, final int count, final int max) {
-		requireAtMost(count, max);
-		out.writeShort(count);
-	}
-
-	public static int readCount(final ByteBuf in, final int max) {
-		final int count = in.readUnsignedShort();
-
-		requireAtMost(count, max);
-		return count;
-	}
-
-	private static void requireAtMost(final int count, final int max) {
-		if (count > max) {
-			throw new IllegalArgumentException("At most " + max + " items fit in one packet, found " + count);
-		}
-	}
-
 	public static void writeChainId(final ByteBuf out, final ChainId chainId) {
 		out.writeBytes(chainId.bytes());
 	}
 
 	public static ChainId readChainId(final ByteBuf in) {
-		return new ChainId(ByteBufUtil.getBytes(in.readSlice(ChainId.SIZE)));
+		return new ChainId(ByteBufUtils.readFixed(in, ChainId.SIZE));
 	}
 
 	public static void writeWriter(final ByteBuf out, final WriterId writer) {
@@ -130,19 +112,19 @@ public final class ChainCodecs {
 	}
 
 	public static WriterId readWriter(final ByteBuf in) {
-		return new WriterId(ByteBufUtil.getBytes(in.readSlice(WriterId.SIZE)));
+		return new WriterId(ByteBufUtils.readFixed(in, WriterId.SIZE));
 	}
 
 	public static void writeEntries(final ByteBuf out, final List<Entry> entries) {
-		writeCount(out, entries.size(), MAX_ENTRIES_PER_PACKET);
+		ByteBufUtils.writeCount(out, entries.size(), MAX_ENTRIES_PER_PACKET);
 		requireWithinFrame(ENTRIES_FRAME_OVERHEAD + entries.stream().mapToLong(ChainCodecs::encodedBytes).sum());
-		entries.forEach(entry -> StorageCodecs.writeBytes(out, EntryCodec.encode(entry)));
+		entries.forEach(entry -> ByteBufUtils.writeBytes(out, EntryCodec.encode(entry)));
 	}
 
 	/* The running size is checked after each entry, so a packet built to outgrow the frame limit holds at most one
 	   entry more than the limit in memory before it is refused */
 	public static List<Entry> readEntries(final ByteBuf in) {
-		final int count = readCount(in, MAX_ENTRIES_PER_PACKET);
+		final int count = ByteBufUtils.readCount(in, MAX_ENTRIES_PER_PACKET);
 		final int start = in.readerIndex();
 		final List<Entry> entries = new ArrayList<>();
 
@@ -160,16 +142,9 @@ public final class ChainCodecs {
 		}
 	}
 
-	/* The length is checked before the slice, so a forged one allocates nothing */
 	private static Entry readEntry(final ByteBuf in) {
-		final int length = in.readInt();
-
-		if (length < 0 || length > MAX_ENTRY_BYTES) {
-			throw new IllegalArgumentException("Invalid entry length " + length);
-		}
-
 		try {
-			return EntryCodec.decode(ByteBufUtil.getBytes(in.readSlice(length)), MAX_ENTRY_BYTES);
+			return EntryCodec.decode(ByteBufUtils.readBytes(in, MAX_ENTRY_BYTES), MAX_ENTRY_BYTES);
 		} catch (InvalidEntryException ex) {
 			throw new IllegalArgumentException(ex.getMessage(), ex);
 		}
@@ -178,7 +153,7 @@ public final class ChainCodecs {
 	/* Each head goes with the stamp of its entry and whether that entry ended its feed, so that a feed started after
 	   it ends where the writer ended it and is forgotten in time */
 	public static void writeHeads(final ByteBuf out, final Map<WriterId, Head> heads) {
-		writeCount(out, heads.size(), MAX_HEADS_PER_PACKET);
+		ByteBufUtils.writeCount(out, heads.size(), MAX_HEADS_PER_PACKET);
 
 		heads.forEach((writer, head) -> {
 			writeWriter(out, writer);
@@ -188,7 +163,7 @@ public final class ChainCodecs {
 	}
 
 	public static Map<WriterId, Head> readHeads(final ByteBuf in) {
-		final int count = readCount(in, MAX_HEADS_PER_PACKET);
+		final int count = ByteBufUtils.readCount(in, MAX_HEADS_PER_PACKET);
 		final Map<WriterId, Head> heads = new HashMap<>();
 
 		for (int i = 0; i < count; i++) {

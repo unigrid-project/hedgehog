@@ -25,6 +25,7 @@ import org.unigrid.hedgehog.ledger.WireCodec;
 import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.LedgerStatus;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 
 public class LedgerStatusDecoder extends AbstractReplayingDecoder<LedgerStatus>
 	implements PacketDecoder<LedgerStatus> {
@@ -32,7 +33,7 @@ public class LedgerStatusDecoder extends AbstractReplayingDecoder<LedgerStatus>
 	@Override
 	public Optional<LedgerStatus> typedDecode(final ChannelHandlerContext ctx, final ByteBuf in) throws Exception {
 		return Optional.of(LedgerStatus.builder()
-			.status(WireCodec.decodeStatus(LedgerCodecs.readFixed(in, WireCodec.STATUS_SIZE))).build());
+			.status(WireCodec.decodeStatus(ByteBufUtils.readFixed(in, WireCodec.STATUS_SIZE))).build());
 	}
 
 	@Override

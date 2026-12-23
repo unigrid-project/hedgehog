@@ -23,6 +23,7 @@ import io.netty.channel.ChannelHandler.Sharable;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.packet.FragmentReply;
 import org.unigrid.hedgehog.model.network.Packet;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 
 @Sharable
 public class FragmentReplyEncoder extends AbstractMessageToByteEncoder<FragmentReply>
@@ -33,7 +34,7 @@ public class FragmentReplyEncoder extends AbstractMessageToByteEncoder<FragmentR
 	public void encode(final FragmentReply packet, final ByteBuf out) throws Exception {
 		out.writeLong(packet.getRequestId());
 		out.writeByte(packet.getStatus().ordinal());
-		StorageCodecs.writeBytes(out, packet.getFragment());
+		ByteBufUtils.writeBytes(out, packet.getFragment());
 	}
 
 	@Override

@@ -19,6 +19,7 @@
 package org.unigrid.hedgehog.model.network.util;
 
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufUtil;
 import io.netty.handler.codec.CorruptedFrameException;
 import io.netty.util.CharsetUtil;
 
@@ -41,5 +42,43 @@ public class ByteBufUtils {
 	public static void writeNullTerminatedString(String src, ByteBuf dest) {
 		dest.writeBytes(src.getBytes(CharsetUtil.UTF_8));
 		dest.writeZero(1); /* Null terminate */
+	}
+
+	public static void writeBytes(ByteBuf dest, byte[] bytes) {
+		dest.writeInt(bytes.length);
+		dest.writeBytes(bytes);
+	}
+
+	public static byte[] readBytes(ByteBuf src, int max) {
+		final int length = src.readInt();
+
+		if (length < 0 || length > max) {
+			throw new IllegalArgumentException("Invalid byte array length " + length + ", at most " + max);
+		}
+
+		return readFixed(src, length);
+	}
+
+	/* Slicing first makes a forged length fail on the bytes actually present, before anything is allocated */
+	public static byte[] readFixed(ByteBuf src, int size) {
+		return ByteBufUtil.getBytes(src.readSlice(size));
+	}
+
+	public static void writeCount(ByteBuf dest, int count, int max) {
+		requireAtMost(count, max);
+		dest.writeShort(count);
+	}
+
+	public static int readCount(ByteBuf src, int max) {
+		final int count = src.readUnsignedShort();
+
+		requireAtMost(count, max);
+		return count;
+	}
+
+	private static void requireAtMost(int count, int max) {
+		if (count > max) {
+			throw new IllegalArgumentException("At most " + max + " items fit in one packet, found " + count);
+		}
 	}
 }

@@ -27,6 +27,7 @@ import java.util.stream.IntStream;
 import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.packet.FragmentStatus;
 import org.unigrid.hedgehog.model.network.Packet;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 import org.unigrid.hedgehog.model.storage.DeleteProof;
 import org.unigrid.hedgehog.model.storage.GroupId;
 import org.unigrid.hedgehog.model.storage.GroupKey;
@@ -56,7 +57,8 @@ public class FragmentStatusDecoder extends AbstractReplayingDecoder<FragmentStat
 	@Override
 	public Optional<FragmentStatus> typedDecode(final ChannelHandlerContext ctx, final ByteBuf in) throws Exception {
 		final long requestId = in.readLong();
-		final List<FragmentStatus.Entry> entries = IntStream.range(0, StorageCodecs.readCount(in))
+		final List<FragmentStatus.Entry> entries = IntStream
+			.range(0, ByteBufUtils.readCount(in, StorageCodecs.MAX_GROUPS_PER_PACKET))
 			.mapToObj(i -> readEntry(in)).collect(Collectors.toList());
 
 		return Optional.of(FragmentStatus.builder().requestId(requestId).entries(entries).build());

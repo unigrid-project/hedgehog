@@ -25,6 +25,7 @@ import org.unigrid.hedgehog.ledger.WireCodec;
 import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.LedgerTransaction;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 
 public class LedgerTransactionDecoder extends AbstractReplayingDecoder<LedgerTransaction>
 	implements PacketDecoder<LedgerTransaction> {
@@ -33,7 +34,7 @@ public class LedgerTransactionDecoder extends AbstractReplayingDecoder<LedgerTra
 	public Optional<LedgerTransaction> typedDecode(final ChannelHandlerContext ctx, final ByteBuf in)
 		throws Exception {
 
-		final byte[] bytes = LedgerCodecs.readBytes(in, LedgerCodecs.MAX_TRANSACTION_SIZE);
+		final byte[] bytes = ByteBufUtils.readBytes(in, LedgerCodecs.MAX_TRANSACTION_SIZE);
 
 		return Optional.of(LedgerTransaction.builder().transaction(WireCodec.decodeTransaction(bytes)).build());
 	}

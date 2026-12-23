@@ -51,6 +51,7 @@ import org.unigrid.hedgehog.model.network.packet.HasFragment;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.StorageAck;
 import org.unigrid.hedgehog.model.network.packet.StoreFragment;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 import org.unigrid.hedgehog.model.storage.DeleteProof;
 import org.unigrid.hedgehog.model.storage.GroupId;
 import org.unigrid.hedgehog.model.storage.StorageStatus;
@@ -293,12 +294,14 @@ public class StoragePacketIntegrityTest extends BaseCodecTest<Packet> {
 
 	@Property(tries = 30)
 	public void readBytesRefusesNegativeLengths(@ForAll @Negative int length) {
-		assertThrows(IllegalArgumentException.class, () -> StorageCodecs.readBytes(Unpooled.buffer().writeInt(length)));
+		assertThrows(IllegalArgumentException.class, () -> ByteBufUtils.readBytes(Unpooled.buffer().writeInt(length),
+			Network.MAX_DATA_SIZE));
 	}
 
 	@Property(tries = 30)
 	public void readBytesRefusesOversizedLengths(@ForAll @IntRange(min = Network.MAX_DATA_SIZE + 1) int length) {
-		assertThrows(IllegalArgumentException.class, () -> StorageCodecs.readBytes(Unpooled.buffer().writeInt(length)));
+		assertThrows(IllegalArgumentException.class, () -> ByteBufUtils.readBytes(Unpooled.buffer().writeInt(length),
+			Network.MAX_DATA_SIZE));
 	}
 
 	@Property(tries = 30)
@@ -308,7 +311,7 @@ public class StoragePacketIntegrityTest extends BaseCodecTest<Packet> {
 		final int length = (int) Math.min((long) data.length + excess, Network.MAX_DATA_SIZE);
 		final ByteBuf in = Unpooled.buffer().writeInt(length).writeBytes(data);
 
-		assertThrows(IndexOutOfBoundsException.class, () -> StorageCodecs.readBytes(in));
+		assertThrows(IndexOutOfBoundsException.class, () -> ByteBufUtils.readBytes(in, Network.MAX_DATA_SIZE));
 	}
 
 	@Property

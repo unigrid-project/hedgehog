@@ -23,6 +23,7 @@ import io.netty.channel.ChannelHandler.Sharable;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.packet.FetchEntries;
 import org.unigrid.hedgehog.model.network.Packet;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 
 @Sharable
 public class FetchEntriesEncoder extends AbstractMessageToByteEncoder<FetchEntries>
@@ -35,7 +36,7 @@ public class FetchEntriesEncoder extends AbstractMessageToByteEncoder<FetchEntri
 	@Override
 	public void encode(final FetchEntries packet, final ByteBuf out) throws Exception {
 		ChainCodecs.writeChainId(out, packet.getChainId());
-		ChainCodecs.writeCount(out, packet.getRanges().size(), ChainCodecs.MAX_HEADS_PER_PACKET);
+		ByteBufUtils.writeCount(out, packet.getRanges().size(), ChainCodecs.MAX_HEADS_PER_PACKET);
 
 		for (final FetchEntries.Range range : packet.getRanges()) {
 			ChainCodecs.writeWriter(out, range.writer());

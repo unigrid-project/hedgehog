@@ -27,6 +27,7 @@ import java.util.stream.IntStream;
 import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.packet.FetchEntries;
 import org.unigrid.hedgehog.model.network.Packet;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 import org.unigrid.hedgehog.proxy.chain.ChainId;
 import org.unigrid.hedgehog.proxy.chain.WriterId;
 
@@ -43,7 +44,7 @@ public class FetchEntriesDecoder extends AbstractReplayingDecoder<FetchEntries>
 	@Override
 	public Optional<FetchEntries> typedDecode(final ChannelHandlerContext ctx, final ByteBuf in) throws Exception {
 		final ChainId chainId = ChainCodecs.readChainId(in);
-		final List<FetchEntries.Range> ranges = IntStream.range(0, ChainCodecs.readCount(in,
+		final List<FetchEntries.Range> ranges = IntStream.range(0, ByteBufUtils.readCount(in,
 			ChainCodecs.MAX_HEADS_PER_PACKET)).mapToObj(i -> readRange(in)).collect(Collectors.toList());
 
 		return Optional.of(FetchEntries.builder().chainId(chainId).ranges(ranges).build());

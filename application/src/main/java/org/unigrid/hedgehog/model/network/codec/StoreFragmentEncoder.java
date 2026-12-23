@@ -23,6 +23,7 @@ import io.netty.channel.ChannelHandler.Sharable;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.StoreFragment;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 
 @Sharable
 public class StoreFragmentEncoder extends AbstractMessageToByteEncoder<StoreFragment>
@@ -32,7 +33,7 @@ public class StoreFragmentEncoder extends AbstractMessageToByteEncoder<StoreFrag
 	@Override
 	public void encode(final StoreFragment packet, final ByteBuf out) throws Exception {
 		out.writeLong(packet.getRequestId());
-		StorageCodecs.writeBytes(out, packet.getFragment());
+		ByteBufUtils.writeBytes(out, packet.getFragment());
 	}
 
 	@Override

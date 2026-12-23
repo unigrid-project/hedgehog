@@ -25,6 +25,7 @@ import org.unigrid.hedgehog.ledger.WireCodec;
 import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.LedgerConsensus;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 
 public class LedgerConsensusDecoder extends AbstractReplayingDecoder<LedgerConsensus>
 	implements PacketDecoder<LedgerConsensus> {
@@ -32,7 +33,7 @@ public class LedgerConsensusDecoder extends AbstractReplayingDecoder<LedgerConse
 	@Override
 	public Optional<LedgerConsensus> typedDecode(final ChannelHandlerContext ctx, final ByteBuf in) throws Exception {
 		return Optional.of(LedgerConsensus.builder()
-			.message(WireCodec.decodeMessage(LedgerCodecs.readBytes(in, WireCodec.MAX_MESSAGE_SIZE))).build());
+			.message(WireCodec.decodeMessage(ByteBufUtils.readBytes(in, WireCodec.MAX_MESSAGE_SIZE))).build());
 	}
 
 	@Override

@@ -24,6 +24,7 @@ import org.unigrid.hedgehog.ledger.WireCodec;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.LedgerBlockBatch;
+import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 
 @Sharable
 public class LedgerBlockBatchEncoder extends AbstractMessageToByteEncoder<LedgerBlockBatch>
@@ -33,7 +34,7 @@ public class LedgerBlockBatchEncoder extends AbstractMessageToByteEncoder<Ledger
 	@Override
 	public void encode(final LedgerBlockBatch packet, final ByteBuf out) throws Exception {
 		out.writeLong(packet.getRequestId());
-		LedgerCodecs.writeBytes(out, WireCodec.encode(packet.getBatch()));
+		ByteBufUtils.writeBytes(out, WireCodec.encode(packet.getBatch()));
 	}
 
 	@Override
