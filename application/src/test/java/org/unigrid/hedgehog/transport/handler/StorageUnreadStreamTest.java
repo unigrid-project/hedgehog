@@ -61,6 +61,8 @@ public class StorageUnreadStreamTest {
 	private static final int FRAGMENT_BYTES = 64 * 1024;
 	private static final int MOST_WAITING_BYTES = 4 * 1024 * 1024;
 	private static final int REQUESTS = 1000;
+	private static final int SMALL_REQUESTS = 30_000;
+	private static final int MOST_WAITING_ANSWERS = 10_000;
 	private static final GroupId GROUP = GroupId.of(new byte[GroupId.SIZE]);
 
 	private static int asked;
@@ -149,6 +151,18 @@ public class StorageUnreadStreamTest {
 		assertThat(stream.pending(), greaterThan((long) FRAGMENT_BYTES));
 		assertThat(stream.pending(), lessThan((long) MOST_WAITING_BYTES + 2 * FRAGMENT_BYTES));
 		assertThat(stream.isOpen(), is(true));
+	}
+
+	/* An answer of a few bytes costs far more to hold than those bytes, so answers count by more than their size */
+	@Example
+	public void holdsFewSmallAnswersForAPeerThatDoesNotRead() {
+		final Unread stream = new Unread();
+
+		IntStream.range(0, SMALL_REQUESTS).forEach(id -> stream.pipeline().fireChannelRead(StoreFragment.builder()
+			.requestId(id).fragment(new byte[1]).build()));
+
+		assertThat(stream.unsafe().outboundBuffer().size(), greaterThan(1));
+		assertThat(stream.unsafe().outboundBuffer().size(), lessThan(MOST_WAITING_ANSWERS));
 	}
 
 	/* No request is worked on whose answer would be held back, and it is taken again once the peer has read */

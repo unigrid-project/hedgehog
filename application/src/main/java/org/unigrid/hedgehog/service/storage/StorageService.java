@@ -78,7 +78,8 @@ public class StorageService {
 		final List<Gridnode> gridnodes = directory.active();
 
 		try {
-			return Retrieval.open(new FingerprintKeys(fingerprint), parameters, gridnodes, new GroupFetcher(transport));
+			return Retrieval.open(new FingerprintKeys(fingerprint), parameters, gridnodes,
+				new GroupFetcher(transport));
 		} catch (FingerprintNotFoundException ex) {
 			requireEnough(gridnodes.stream().filter(transport::reaches).count(), parameters);
 			throw ex;

@@ -32,20 +32,24 @@ import org.unigrid.hedgehog.service.storage.FragmentKeeper;
    does read fetches many at once. */
 @Sharable
 public class StorageRequestChannelHandler<T extends Packet> extends AbstractInboundHandler<T> {
-	private static final int MOST_WAITING_BYTES = 4 * 1024 * 1024;
+	private static final int MOST_HELD_BYTES = 4 * 1024 * 1024;
 
 	private final BiFunction<FragmentKeeper, T, ? extends Packet> answer;
 
-	public StorageRequestChannelHandler(Class<T> requestType, BiFunction<FragmentKeeper, T, ? extends Packet> answer) {
+	public StorageRequestChannelHandler(Class<T> requestType,
+		BiFunction<FragmentKeeper, T, ? extends Packet> answer) {
+
 		super(requestType);
 		this.answer = answer;
 	}
 
 	@Override
 	public void typedChannelRead(ChannelHandlerContext ctx, T request) {
-		if (PeerActivityHandler.waitingOf(ctx.channel()) < MOST_WAITING_BYTES) {
-			CDIUtil.resolveAndRun(FragmentKeeper.class, keeper -> ctx.writeAndFlush(answer.apply(keeper, request))
-				.addListener(ChannelFutureListener.FIRE_EXCEPTION_ON_FAILURE));
+		if (PeerActivityHandler.heldFor(ctx.channel()) < MOST_HELD_BYTES) {
+			CDIUtil.resolveAndRun(FragmentKeeper.class, keeper -> {
+				ctx.writeAndFlush(answer.apply(keeper, request))
+					.addListener(ChannelFutureListener.FIRE_EXCEPTION_ON_FAILURE);
+			});
 		}
 	}
 }

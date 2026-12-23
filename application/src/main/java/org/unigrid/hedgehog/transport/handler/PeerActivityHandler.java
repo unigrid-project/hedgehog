@@ -48,7 +48,10 @@ import org.unigrid.hedgehog.model.network.packet.Ping;
 @Sharable
 public class PeerActivityHandler extends ChannelDuplexHandler {
 	public static final int PIECE_BYTES = 16 * 1024;
-	private static final AttributeKey<Deque<Piece>> LEAVING_KEY = AttributeKey.valueOf("LEAVING_PIECES");
+
+	/* What a piece takes in memory beside its bytes, roughly: its buffer, its promise and its place in the queues */
+	private static final int PIECE_OVERHEAD = 512;
+	private static final AttributeKey<Leaving> LEAVING_KEY = AttributeKey.valueOf("LEAVING_PIECES");
 
 	/* A piece that was handed on and is not out whole, held on to here for as long, so that what it tells of itself
 	   is its own: let go of by the stream alone, its buffer could be another piece by the time that it is asked */
@@ -58,27 +61,39 @@ public class PeerActivityHandler extends ChannelDuplexHandler {
 		private final int bytes;
 
 		private int out() {
-			return bytes - waiting();
+			return bytes - buffer.readableBytes();
+		}
+	}
+
+	/* The pieces in the order in which they leave, and what they take together, counted along as there can be many */
+	private static final class Leaving {
+		private final Deque<Piece> pieces = new ArrayDeque<>();
+		private long held;
+
+		private void add(Piece piece) {
+			pieces.add(piece);
+			held += piece.bytes + PIECE_OVERHEAD;
 		}
 
-		private int waiting() {
-			return buffer.readableBytes();
+		private void remove(Piece piece) {
+			pieces.remove(piece);
+			held -= piece.bytes + PIECE_OVERHEAD;
 		}
 	}
 
 	/* All that left the stream since it opened, to be asked on the event loop of the stream */
 	public static long takenOf(Channel stream) {
 		final long whole = Objects.requireNonNullElse(stream.attr(Ping.TAKEN_BYTES_KEY).get(), 0L);
-		final Optional<Piece> leaving = Optional.ofNullable(stream.attr(LEAVING_KEY).get()).map(Deque::peek);
+		final Optional<Piece> leaving = Optional.ofNullable(stream.attr(LEAVING_KEY).get())
+			.map(queue -> queue.pieces.peek());
 
 		return whole + leaving.map(Piece::out).orElse(0);
 	}
 
-	/* What was written to the stream and has not left it, to be asked on the event loop of the stream. A stream of a
-	   connection between nodes tells only that it takes no more, and not by how much. */
-	public static long waitingOf(Channel stream) {
-		return Optional.ofNullable(stream.attr(LEAVING_KEY).get()).stream().flatMap(Deque::stream)
-			.mapToLong(Piece::waiting).sum();
+	/* The memory that what was written to the stream and has not left it takes, to be asked on the event loop of the
+	   stream. A stream of a connection between nodes tells only that it takes no more, and not by how much. */
+	public static long heldFor(Channel stream) {
+		return Optional.ofNullable(stream.attr(LEAVING_KEY).get()).map(leaving -> leaving.held).orElse(0L);
 	}
 
 	@Override
@@ -117,7 +132,7 @@ public class PeerActivityHandler extends ChannelDuplexHandler {
 	}
 
 	private static void writeCounted(ChannelHandlerContext ctx, ByteBuf buffer, ChannelPromise promise) {
-		final Deque<Piece> leaving = leavingOf(ctx.channel());
+		final Leaving leaving = leavingOf(ctx.channel());
 		final Piece piece = new Piece(buffer.retain(), buffer.readableBytes());
 
 		/* Before the write, which a stream that takes the whole piece at once ends before it returns */
@@ -135,11 +150,11 @@ public class PeerActivityHandler extends ChannelDuplexHandler {
 		});
 	}
 
-	private static Deque<Piece> leavingOf(Channel stream) {
-		final Attribute<Deque<Piece>> leaving = stream.attr(LEAVING_KEY);
+	private static Leaving leavingOf(Channel stream) {
+		final Attribute<Leaving> leaving = stream.attr(LEAVING_KEY);
 
 		if (Objects.isNull(leaving.get())) {
-			leaving.set(new ArrayDeque<>());
+			leaving.set(new Leaving());
 		}
 
 		return leaving.get();
