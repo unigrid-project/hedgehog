@@ -24,7 +24,7 @@ import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.embedded.EmbeddedChannel;
-import java.util.ArrayList;
+import io.netty.handler.codec.CorruptedFrameException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -141,10 +141,7 @@ public class LedgerPacketIntegrityTest extends BaseCodecTest<Packet> {
 	private static List<Object> decode(final Packet.Type type, final ByteBuf body,
 		final ChannelHandlerContext context) throws Exception {
 
-		final List<Object> out = new ArrayList<>();
-
-		decoder(type).decode(context, body, out);
-		return out;
+		return decoder(type).decode(context, body).stream().map(Object.class::cast).toList();
 	}
 
 	private static ByteBuf lengthPrefixed(final Packet.Type type, final int length) {
@@ -158,7 +155,7 @@ public class LedgerPacketIntegrityTest extends BaseCodecTest<Packet> {
 			decode.call();
 		} catch (Exception thrown) {
 			assertThat(thrown, anyOf(instanceOf(IllegalArgumentException.class),
-				instanceOf(IndexOutOfBoundsException.class)));
+				instanceOf(IndexOutOfBoundsException.class), instanceOf(CorruptedFrameException.class)));
 		}
 	}
 

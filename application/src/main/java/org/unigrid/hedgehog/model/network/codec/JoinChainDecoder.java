@@ -21,13 +21,11 @@ package org.unigrid.hedgehog.model.network.codec;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.Optional;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.packet.JoinChain;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.proxy.chain.WriterId;
 
-public class JoinChainDecoder extends AbstractReplayingDecoder<JoinChain>
-	implements PacketDecoder<JoinChain> {
+public class JoinChainDecoder extends AbstractPacketDecoder<JoinChain> {
 
 	/* Only 0 and 1 are valid, so every request has exactly one encoding */
 	private static boolean readPresence(final ByteBuf in) {

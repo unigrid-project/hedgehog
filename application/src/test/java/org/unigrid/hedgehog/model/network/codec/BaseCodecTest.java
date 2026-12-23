@@ -21,9 +21,7 @@ package org.unigrid.hedgehog.model.network.codec;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
-import java.util.ArrayList;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.unigrid.hedgehog.jqwik.*;
@@ -69,8 +67,7 @@ public class BaseCodecTest<T> extends BaseMockedWeldTest {
 			? FrameDecoder.forChainStream() : new FrameDecoder();
 		encodedData = (ByteBuf) frameDecoder.decode(context, encodedData);
 
-		final List<Object> out = new ArrayList<>();
-		decoder.decode(context, encodedData, out);
+		final T decoded = decoder.decode(context, encodedData).orElseThrow();
 
 		assertThat("The decoder leaves bytes of the frame", encodedData.isReadable(), is(false));
 
@@ -79,6 +76,6 @@ public class BaseCodecTest<T> extends BaseMockedWeldTest {
 			sizes.get().getRight().setValue(encodedData.readerIndex());
 		}
 
-		return (T) out.get(0);
+		return decoded;
 	}
 }

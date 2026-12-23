@@ -22,13 +22,11 @@ import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.Optional;
 import org.unigrid.hedgehog.model.Network;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.StoreFragment;
 import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 
-public class StoreFragmentDecoder extends AbstractReplayingDecoder<StoreFragment>
-	implements PacketDecoder<StoreFragment> {
+public class StoreFragmentDecoder extends AbstractPacketDecoder<StoreFragment> {
 
 	@Override
 	public Optional<StoreFragment> typedDecode(final ChannelHandlerContext ctx, final ByteBuf in) throws Exception {

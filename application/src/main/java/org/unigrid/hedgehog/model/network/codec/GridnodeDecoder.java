@@ -27,12 +27,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.model.gridnode.Gridnode;
 import org.unigrid.hedgehog.model.gridnode.SealingKeyFile;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.PublishGridnode;
 
 @Slf4j
-public class GridnodeDecoder extends AbstractReplayingDecoder<PublishGridnode> implements PacketDecoder<PublishGridnode> {
+public class GridnodeDecoder extends AbstractPacketDecoder<PublishGridnode> {
 	public static final int ID_LENGTH = Signature.PUBLIC_KEY_HEX_SIZE * 2;
 	public static final int MAX_HOST_LENGTH = 255;
 	public static final int MAX_SIGNATURE_LENGTH = 150;

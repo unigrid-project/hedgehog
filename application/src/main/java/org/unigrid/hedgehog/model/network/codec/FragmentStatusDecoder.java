@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.packet.FragmentStatus;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
@@ -32,8 +31,7 @@ import org.unigrid.hedgehog.model.storage.DeleteProof;
 import org.unigrid.hedgehog.model.storage.GroupId;
 import org.unigrid.hedgehog.model.storage.GroupKey;
 
-public class FragmentStatusDecoder extends AbstractReplayingDecoder<FragmentStatus>
-	implements PacketDecoder<FragmentStatus> {
+public class FragmentStatusDecoder extends AbstractPacketDecoder<FragmentStatus> {
 
 	private static FragmentStatus.Entry readEntry(final ByteBuf in) {
 		final GroupId groupId = StorageCodecs.readGroupId(in);

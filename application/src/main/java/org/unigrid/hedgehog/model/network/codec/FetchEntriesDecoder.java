@@ -24,15 +24,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.packet.FetchEntries;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 import org.unigrid.hedgehog.proxy.chain.ChainId;
 import org.unigrid.hedgehog.proxy.chain.WriterId;
 
-public class FetchEntriesDecoder extends AbstractReplayingDecoder<FetchEntries>
-	implements PacketDecoder<FetchEntries> {
+public class FetchEntriesDecoder extends AbstractPacketDecoder<FetchEntries> {
 
 	private static FetchEntries.Range readRange(final ByteBuf in) {
 		final WriterId writer = ChainCodecs.readWriter(in);

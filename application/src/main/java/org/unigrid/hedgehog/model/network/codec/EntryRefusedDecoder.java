@@ -21,15 +21,13 @@ package org.unigrid.hedgehog.model.network.codec;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.Optional;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.packet.EntryRefused;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.proxy.chain.Admission;
 import org.unigrid.hedgehog.proxy.chain.ChainId;
 import org.unigrid.hedgehog.proxy.chain.WriterId;
 
-public class EntryRefusedDecoder extends AbstractReplayingDecoder<EntryRefused>
-	implements PacketDecoder<EntryRefused> {
+public class EntryRefusedDecoder extends AbstractPacketDecoder<EntryRefused> {
 
 	/* An admission has no safe default: a refusal this node cannot read must not pause or resume a writer */
 	private static Admission readAdmission(final ByteBuf in) {

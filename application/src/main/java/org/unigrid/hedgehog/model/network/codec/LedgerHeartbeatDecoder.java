@@ -22,13 +22,11 @@ import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.Optional;
 import org.unigrid.hedgehog.ledger.WireCodec;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.LedgerHeartbeat;
 import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 
-public class LedgerHeartbeatDecoder extends AbstractReplayingDecoder<LedgerHeartbeat>
-	implements PacketDecoder<LedgerHeartbeat> {
+public class LedgerHeartbeatDecoder extends AbstractPacketDecoder<LedgerHeartbeat> {
 
 	@Override
 	public Optional<LedgerHeartbeat> typedDecode(final ChannelHandlerContext ctx, final ByteBuf in) throws Exception {

@@ -22,13 +22,11 @@ import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.Optional;
 import org.unigrid.hedgehog.ledger.WireCodec;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.LedgerBlockRequest;
 import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 
-public class LedgerBlockRequestDecoder extends AbstractReplayingDecoder<LedgerBlockRequest>
-	implements PacketDecoder<LedgerBlockRequest> {
+public class LedgerBlockRequestDecoder extends AbstractPacketDecoder<LedgerBlockRequest> {
 
 	@Override
 	public Optional<LedgerBlockRequest> typedDecode(final ChannelHandlerContext ctx, final ByteBuf in)

@@ -21,13 +21,11 @@ package org.unigrid.hedgehog.model.network.codec;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.Optional;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.packet.LeaveChain;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.proxy.chain.ChainId;
 
-public class LeaveChainDecoder extends AbstractReplayingDecoder<LeaveChain>
-	implements PacketDecoder<LeaveChain> {
+public class LeaveChainDecoder extends AbstractPacketDecoder<LeaveChain> {
 
 	@Override
 	public Optional<LeaveChain> typedDecode(final ChannelHandlerContext ctx, final ByteBuf in) throws Exception {

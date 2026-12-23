@@ -42,7 +42,7 @@ import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.spork.ChunkDecoder;
 
 @Slf4j
-public abstract class AbstractGridSporkDecoder<T extends Packet> extends AbstractReplayingDecoder<T> {
+public abstract class AbstractGridSporkDecoder<T extends Packet> extends AbstractPacketDecoder<T> {
 
 	private final OptionalMap<GridSpork.Type, ChunkDecoder> decoders;
 	private final BiPredicate<Channel, GridSpork.Type> inTheLayoutOfThisRelease;

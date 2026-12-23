@@ -32,6 +32,7 @@ import net.jqwik.api.constraints.IntRange;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 import org.unigrid.hedgehog.model.network.Packet;
@@ -171,5 +172,21 @@ public class ExactFrameTest {
 
 		assertThrows(DecoderException.class, () -> channel.writeInbound(resized(pingFrame(42), 1)));
 		assertThrows(DecoderException.class, () -> channel.writeInbound(resized(pingFrame(42), -1)));
+	}
+
+	@Example
+	public void letsGoOfAFrameWhetherItIsTakenOrRefused() {
+		for (final int excess : List.of(0, 1, -1)) {
+			final EmbeddedChannel channel = pipeline();
+			final ByteBuf frame = resized(pingFrame(42), excess);
+
+			try {
+				channel.writeInbound(frame);
+			} catch (DecoderException ex) {
+				assertThat(excess, not(0));
+			}
+
+			assertThat(frame.refCnt(), is(0));
+		}
 	}
 }

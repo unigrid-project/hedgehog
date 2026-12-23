@@ -23,15 +23,12 @@ import io.netty.channel.ChannelHandler.Sharable;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 
-/* Decoders hand on the frames they do not own, all as the same buffer, which each of them keeps as what it has read
-   so far until the buffer is used up. A frame of a type no stage takes would stay there and run into the frames
-   after it, so it is used up and released at the end of the pipeline. */
+/* Releases a frame of a type that no decoder of the pipeline took */
 @Sharable
 public class UnclaimedFrameHandler extends ChannelInboundHandlerAdapter {
 	@Override
 	public void channelRead(final ChannelHandlerContext ctx, final Object message) {
 		if (message instanceof ByteBuf frame) {
-			frame.skipBytes(frame.readableBytes());
 			frame.release();
 		} else {
 			ctx.fireChannelRead(message);

@@ -24,13 +24,12 @@ import io.netty.channel.ChannelHandlerContext;
 import java.util.Optional;
 import java.util.function.BiPredicate;
 import lombok.NoArgsConstructor;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.PublishSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 
 @NoArgsConstructor
-public class PublishSporkDecoder extends AbstractGridSporkDecoder<PublishSpork> implements PacketDecoder<PublishSpork> {
+public class PublishSporkDecoder extends AbstractGridSporkDecoder<PublishSpork> {
 	public PublishSporkDecoder(final BiPredicate<Channel, GridSpork.Type> inTheLayoutOfThisRelease) {
 		super(inTheLayoutOfThisRelease);
 	}

@@ -21,11 +21,10 @@ package org.unigrid.hedgehog.model.network.codec;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.Optional;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.Ping;
 
-public class PingDecoder extends AbstractReplayingDecoder<Ping> implements PacketDecoder<Ping> {
+public class PingDecoder extends AbstractPacketDecoder<Ping> {
 	/*
 	    Packet format:
 	    R = Response flag ON/OFF

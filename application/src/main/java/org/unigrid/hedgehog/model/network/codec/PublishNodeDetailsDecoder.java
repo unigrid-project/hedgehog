@@ -26,11 +26,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.unigrid.hedgehog.model.network.Packet;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.packet.PublishNodeDetails;
 
-public class PublishNodeDetailsDecoder extends AbstractReplayingDecoder<PublishNodeDetails>
-	implements PacketDecoder<PublishNodeDetails> {
+public class PublishNodeDetailsDecoder extends AbstractPacketDecoder<PublishNodeDetails> {
 
 	/* The format is described by PublishNodeDetailsEncoder */
 	@Override

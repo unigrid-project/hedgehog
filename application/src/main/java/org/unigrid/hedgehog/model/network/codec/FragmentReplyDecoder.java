@@ -22,14 +22,12 @@ import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.Optional;
 import org.unigrid.hedgehog.model.Network;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.packet.FragmentReply;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 import org.unigrid.hedgehog.model.storage.StorageStatus;
 
-public class FragmentReplyDecoder extends AbstractReplayingDecoder<FragmentReply>
-	implements PacketDecoder<FragmentReply> {
+public class FragmentReplyDecoder extends AbstractPacketDecoder<FragmentReply> {
 
 	@Override
 	public Optional<FragmentReply> typedDecode(final ChannelHandlerContext ctx, final ByteBuf in) throws Exception {

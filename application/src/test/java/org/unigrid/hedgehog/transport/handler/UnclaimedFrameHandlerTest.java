@@ -31,8 +31,7 @@ import org.unigrid.hedgehog.model.network.codec.PingEncoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.Ping;
 
-/* A frame no stage of a pipeline takes is dropped whole, and the frame after it is read as if it had not been there.
-   Without that, decoders keep what they hand on and read it again as part of the next frame. */
+/* A frame no stage of a pipeline takes is dropped whole, and the frame after it is read as if it had not been there */
 public class UnclaimedFrameHandlerTest {
 	private static final long NANO_TIME = 42;
 	private static final int HEADER = 8;

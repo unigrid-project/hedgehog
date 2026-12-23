@@ -21,9 +21,10 @@ package org.unigrid.hedgehog.model.network.codec.api;
 import org.unigrid.hedgehog.model.network.chunk.TypedCodec;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
-import java.util.List;
+import java.util.Optional;
 import org.unigrid.hedgehog.model.network.Packet;
 
 public interface PacketDecoder<T> extends TypedCodec<Packet.Type> {
-	void decode(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) throws Exception;
+	/* Empty for a packet that the decoder leaves alone */
+	Optional<T> decode(ChannelHandlerContext ctx, ByteBuf in) throws Exception;
 }

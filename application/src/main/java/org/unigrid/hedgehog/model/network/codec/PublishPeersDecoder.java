@@ -24,12 +24,11 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.Optional;
 import org.unigrid.hedgehog.model.network.Node;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.PublishPeers;
 import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 
-public class PublishPeersDecoder extends AbstractReplayingDecoder<PublishPeers> implements PacketDecoder<PublishPeers> {
+public class PublishPeersDecoder extends AbstractPacketDecoder<PublishPeers> {
 	/* An honest peer sends its whole topology, so the entries past the cap are read past rather than refused */
 	public static final int MAX_PEERS = 1024;
 

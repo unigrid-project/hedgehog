@@ -26,14 +26,12 @@ import jakarta.enterprise.inject.spi.CDI;
 import java.util.Optional;
 import java.util.function.BiPredicate;
 import org.unigrid.hedgehog.ledger.WireCodec;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.PendingRequests;
 import org.unigrid.hedgehog.model.network.packet.LedgerBlockBatch;
 import org.unigrid.hedgehog.model.network.util.ByteBufUtils;
 
-public class LedgerBlockBatchDecoder extends AbstractReplayingDecoder<LedgerBlockBatch>
-	implements PacketDecoder<LedgerBlockBatch> {
+public class LedgerBlockBatchDecoder extends AbstractPacketDecoder<LedgerBlockBatch> {
 
 	private final BiPredicate<Channel, Long> awaited;
 

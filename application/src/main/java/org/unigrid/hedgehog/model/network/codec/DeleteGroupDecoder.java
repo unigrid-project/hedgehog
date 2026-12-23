@@ -21,13 +21,11 @@ package org.unigrid.hedgehog.model.network.codec;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.Optional;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.packet.DeleteGroup;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.storage.GroupKey;
 
-public class DeleteGroupDecoder extends AbstractReplayingDecoder<DeleteGroup>
-	implements PacketDecoder<DeleteGroup> {
+public class DeleteGroupDecoder extends AbstractPacketDecoder<DeleteGroup> {
 
 	@Override
 	public Optional<DeleteGroup> typedDecode(final ChannelHandlerContext ctx, final ByteBuf in) throws Exception {

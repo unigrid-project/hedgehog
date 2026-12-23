@@ -21,12 +21,10 @@ package org.unigrid.hedgehog.model.network.codec;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.Optional;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.packet.HasFragment;
 import org.unigrid.hedgehog.model.network.Packet;
 
-public class HasFragmentDecoder extends AbstractReplayingDecoder<HasFragment>
-	implements PacketDecoder<HasFragment> {
+public class HasFragmentDecoder extends AbstractPacketDecoder<HasFragment> {
 
 	@Override
 	public Optional<HasFragment> typedDecode(final ChannelHandlerContext ctx, final ByteBuf in) throws Exception {

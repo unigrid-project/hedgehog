@@ -21,12 +21,10 @@ package org.unigrid.hedgehog.model.network.codec;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.Optional;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.packet.ChainEntry;
 import org.unigrid.hedgehog.model.network.Packet;
 
-public class ChainEntryDecoder extends AbstractReplayingDecoder<ChainEntry>
-	implements PacketDecoder<ChainEntry> {
+public class ChainEntryDecoder extends AbstractPacketDecoder<ChainEntry> {
 
 	@Override
 	public Optional<ChainEntry> typedDecode(final ChannelHandlerContext ctx, final ByteBuf in) throws Exception {

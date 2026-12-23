@@ -21,13 +21,11 @@ package org.unigrid.hedgehog.model.network.codec;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.Optional;
-import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.model.network.packet.StorageAck;
 import org.unigrid.hedgehog.model.storage.StorageStatus;
 
-public class StorageAckDecoder extends AbstractReplayingDecoder<StorageAck>
-	implements PacketDecoder<StorageAck> {
+public class StorageAckDecoder extends AbstractPacketDecoder<StorageAck> {
 
 	@Override
 	public Optional<StorageAck> typedDecode(final ChannelHandlerContext ctx, final ByteBuf in) throws Exception {
