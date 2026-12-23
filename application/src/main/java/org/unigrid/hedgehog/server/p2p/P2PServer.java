@@ -87,7 +87,6 @@ public class P2PServer extends AbstractServer {
 		final boolean preview = Network.hasPreview(protocols);
 		final QuicSslContext context = serverContext(protocols);
 		log.atDebug().log("adding channels");
-		// TODO: Add support for ChannelCollector
 		final ChannelHandler codec = new QuicServerCodecBuilder()
 			.sslContext(context)
 			.tokenHandler(encryptedTokenHandler)

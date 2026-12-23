@@ -21,12 +21,10 @@ package org.unigrid.hedgehog.model.network.codec;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.Optional;
-import org.unigrid.hedgehog.model.network.channel.ChannelCodec;
 import org.unigrid.hedgehog.model.network.codec.api.PacketDecoder;
 import org.unigrid.hedgehog.model.network.packet.Hello;
 import org.unigrid.hedgehog.model.network.Packet;
 
-@ChannelCodec(priority = 1)
 public class HelloDecoder extends AbstractReplayingDecoder<Hello> implements PacketDecoder<Hello> {
 	/*
 	    Packet format:

@@ -111,7 +111,6 @@ public class P2PClient extends ConnectionContainer {
 			.connect().get(Network.CONNECTION_TIMEOUT_MS, TimeUnit.MILLISECONDS);
 
 		// We create new stream so we can support bidirectional communication (in case we expect a response)
-		// TODO: Add support for ChannelCollector
 		final QuicStreamChannel main = quicChannel.createStream(QuicStreamType.BIDIRECTIONAL,
 			new RegisterQuicChannelInitializer(() -> handlers(ledger, preview),
 				() -> schedulers(ledger, preview), RegisterQuicChannelInitializer.Type.CLIENT)

@@ -23,13 +23,11 @@ import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandler.Sharable;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.Optional;
-import org.unigrid.hedgehog.model.network.channel.ChannelCodec;
 import org.unigrid.hedgehog.model.network.codec.api.PacketEncoder;
 import org.unigrid.hedgehog.model.network.packet.Hello;
 import org.unigrid.hedgehog.model.network.Packet;
 
 @Sharable
-@ChannelCodec(priority = 0)
 public class HelloEncoder extends AbstractMessageToByteEncoder<Hello> implements PacketEncoder<Hello> {
 	/*
 	    Packet format:
