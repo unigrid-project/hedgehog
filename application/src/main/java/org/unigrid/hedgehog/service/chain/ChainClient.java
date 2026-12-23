@@ -153,12 +153,7 @@ public final class ChainClient {
 	}
 
 	private static Executor joinThreads() {
-		return Executors.newCachedThreadPool(body -> {
-			final Thread thread = new Thread(body, "chain-client-join");
-
-			thread.setDaemon(true);
-			return thread;
-		});
+		return Executors.newCachedThreadPool(Thread.ofPlatform().daemon().name("chain-client-join").factory());
 	}
 
 	/* The chain to write on for a session whose exit is to be in the country, in any for none. A country keeps the

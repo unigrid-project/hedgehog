@@ -184,7 +184,8 @@ public class ChainExit implements ChainDrain {
 
 		this(host, settings, sealingKey, System::currentTimeMillis, new SecureRandom(),
 			ExitContexts.production(announcedLocal(sealingKey, announced)),
-			Executors.newSingleThreadScheduledExecutor(ChainExit::daemonThread));
+			Executors.newSingleThreadScheduledExecutor(
+				Thread.ofPlatform().daemon().name("chain-exit").factory()));
 	}
 
 	ChainExit(final ChainHost host, final ProxySettingsSource settings, final SealingKey sealingKey,
@@ -219,13 +220,6 @@ public class ChainExit implements ChainDrain {
 		}
 
 		return local;
-	}
-
-	private static Thread daemonThread(final Runnable body) {
-		final Thread thread = new Thread(body, "chain-exit");
-
-		thread.setDaemon(true);
-		return thread;
 	}
 
 	@PostConstruct

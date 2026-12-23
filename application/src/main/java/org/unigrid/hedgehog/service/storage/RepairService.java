@@ -47,15 +47,9 @@ public class RepairService {
 
 	@PostConstruct
 	private void start() {
-		executor = Executors.newSingleThreadScheduledExecutor(RepairService::daemon);
+		executor = Executors.newSingleThreadScheduledExecutor(
+			Thread.ofPlatform().daemon().name(THREAD_NAME).factory());
 		executor.scheduleWithFixedDelay(this::tick, CHECK_MINUTES, CHECK_MINUTES, TimeUnit.MINUTES);
-	}
-
-	private static Thread daemon(final Runnable task) {
-		final Thread thread = new Thread(task, THREAD_NAME);
-
-		thread.setDaemon(true);
-		return thread;
 	}
 
 	/* A scheduled task that throws is never run again, so nothing may escape a round */

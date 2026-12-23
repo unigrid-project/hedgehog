@@ -21,7 +21,6 @@ package org.unigrid.hedgehog.service.ledger;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
-import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import org.unigrid.hedgehog.ledger.Scheduler;
@@ -36,20 +35,11 @@ final class LedgerRuntime implements Serial, Scheduler, AutoCloseable {
 
 	LedgerRuntime(final String name) {
 		events = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(),
-			named(name + "-events"));
-		timers = new ScheduledThreadPoolExecutor(1, named(name + "-timers"));
+			Thread.ofPlatform().daemon().name(name + "-events").factory());
+		timers = new ScheduledThreadPoolExecutor(1, Thread.ofPlatform().daemon().name(name + "-timers").factory());
 		timers.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
 		events.prestartAllCoreThreads();
 		timers.prestartAllCoreThreads();
-	}
-
-	private static ThreadFactory named(final String name) {
-		return task -> {
-			final Thread thread = new Thread(task, name);
-
-			thread.setDaemon(true);
-			return thread;
-		};
 	}
 
 	@Override

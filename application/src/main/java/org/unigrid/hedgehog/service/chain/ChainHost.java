@@ -164,8 +164,10 @@ public class ChainHost implements ChainService {
 		final ChainTransport transport) {
 
 		this(settings, directory, transport, System::currentTimeMillis, new Draws(new Random(), new SecureRandom()),
-			Executors.newSingleThreadScheduledExecutor(body -> daemonThread(body, "chain-host")),
-			Executors.newSingleThreadExecutor(body -> daemonThread(body, "chain-delivery")));
+			Executors.newSingleThreadScheduledExecutor(
+				Thread.ofPlatform().daemon().name("chain-host").factory()),
+			Executors.newSingleThreadExecutor(
+				Thread.ofPlatform().daemon().name("chain-delivery").factory()));
 	}
 
 	/* Runs every delivery on the thread that asks for it, so that a post is flooded when it returns */
@@ -200,13 +202,6 @@ public class ChainHost implements ChainService {
 
 		/* Last, as the stem calls back into the host */
 		this.stems = new Stem(new StemPort(), () -> hosting, clock);
-	}
-
-	/* A daemon, so a host that is never stopped still lets the process end */
-	private static Thread daemonThread(final Runnable body, final String name) {
-		final Thread thread = new Thread(body, name);
-		thread.setDaemon(true);
-		return thread;
 	}
 
 	@PostConstruct

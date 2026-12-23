@@ -57,12 +57,8 @@ public class SporkDatabaseProducer {
 	   disk with a save that held it. */
 	private final Object saving = new Object();
 
-	private final ScheduledExecutorService saver = Executors.newSingleThreadScheduledExecutor(task -> {
-		final Thread thread = new Thread(task, "spork-database-saver");
-
-		thread.setDaemon(true);
-		return thread;
-	});
+	private final ScheduledExecutorService saver = Executors.newSingleThreadScheduledExecutor(
+		Thread.ofPlatform().daemon().name("spork-database-saver").factory());
 
 	private Path path() {
 		return applicationDirectory.getUserDataDir().resolve(SporkDatabase.SPORK_DB_FILE);

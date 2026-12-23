@@ -87,12 +87,8 @@ public class TunnelProducer {
 	   that starts with the first session, so a node needs no disposer to end, and a session that ends takes its
 	   deadline out of the queue rather than staying reachable until the deadline would have run. */
 	static ScheduledThreadPoolExecutor scheduler() {
-		final ScheduledThreadPoolExecutor scheduler = new ScheduledThreadPoolExecutor(1, body -> {
-			final Thread thread = new Thread(body, "chain-client");
-
-			thread.setDaemon(true);
-			return thread;
-		});
+		final ScheduledThreadPoolExecutor scheduler = new ScheduledThreadPoolExecutor(1,
+			Thread.ofPlatform().daemon().name("chain-client").factory());
 
 		scheduler.setRemoveOnCancelPolicy(true);
 		return scheduler;
