@@ -148,6 +148,10 @@
 								<destFile>target/jacoco.exec</destFile>
 								<propertyName>surefireArgLine</propertyName>
 								<append>true</append>
+								<!-- The report covers the project alone, and the libraries take far longer to instrument -->
+								<includes>
+									<include>org.unigrid.*</include>
+								</includes>
 							</configuration>
 						</execution>
 						<execution>
