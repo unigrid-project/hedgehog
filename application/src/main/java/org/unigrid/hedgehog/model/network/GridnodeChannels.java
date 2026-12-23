@@ -19,8 +19,6 @@
 package org.unigrid.hedgehog.model.network;
 
 import io.netty.channel.Channel;
-import java.net.URISyntaxException;
-import java.net.UnknownHostException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -28,10 +26,12 @@ import lombok.RequiredArgsConstructor;
 import org.unigrid.hedgehog.model.gridnode.Gridnode;
 
 /* The streams this node holds to a gridnode: those of the link of the topology node at the gridnode's address, the
-   main stream and the one chain traffic has to itself */
+   main stream and the one chain traffic has to itself. A gridnode that announces a name has none until the name is
+   looked up, which no caller waits for. */
 @RequiredArgsConstructor
 public class GridnodeChannels {
 	private final Supplier<Set<Node>> nodes;
+	private final AnnouncedNodes announced = new AnnouncedNodes();
 
 	public Optional<Channel> of(final Gridnode target) {
 		return connectionOf(target).map(Connection::getChannel);
@@ -47,16 +47,10 @@ public class GridnodeChannels {
 			return Optional.empty();
 		}
 
-		try {
-			final Node wanted = Node.fromAddress(target.getHostName());
-
-			return Optional.of(wanted).filter(GridnodeChannels::isResolved)
-				.flatMap(node -> nodes.get().stream().filter(GridnodeChannels::isResolved)
-					.filter(node::equals).findFirst())
-				.flatMap(GridnodeChannels::linkOf);
-		} catch (URISyntaxException | UnknownHostException | IllegalArgumentException ex) {
-			return Optional.empty();
-		}
+		return announced.at(target.getHostName())
+			.flatMap(wanted -> nodes.get().stream().filter(GridnodeChannels::isResolved).filter(wanted::equals)
+				.findFirst())
+			.flatMap(GridnodeChannels::linkOf);
 	}
 
 	/* Node.equals compares resolved addresses and throws on a node without one; the topology set is shared with

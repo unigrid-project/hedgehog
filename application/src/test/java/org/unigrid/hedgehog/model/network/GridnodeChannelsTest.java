@@ -20,6 +20,7 @@ package org.unigrid.hedgehog.model.network;
 
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.util.AbstractSet;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -27,7 +28,11 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
+import mockit.Invocation;
+import mockit.Mock;
+import mockit.MockUp;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
@@ -36,13 +41,18 @@ import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.Size;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import org.unigrid.hedgehog.model.gridnode.Gridnode;
 
 public class GridnodeChannelsTest {
 	private static final String ADDRESS = "10.0.0.1:52883";
 	private static final String OTHER_ADDRESS = "10.0.0.2:52883";
+	private static final Duration PATIENCE = Duration.ofSeconds(30);
 	private static final Gridnode TARGET = Gridnode.builder().id("a").hostName(ADDRESS).build();
 
 	private static Optional<?> streamTo(final Gridnode gridnode, final Node... nodes) {
@@ -144,8 +154,27 @@ public class GridnodeChannelsTest {
 		assertThat(streamTo(at("[0:0:0:0:0:0:0:1]:52883"), node), equalTo(Optional.of(channel)));
 		assertThat(streamTo(at("[::1]:52883"), node), equalTo(Optional.of(channel)));
 		assertThat(streamTo(at("[::2]:52883"), node), equalTo(Optional.empty()));
-		assertThat(streamTo(at("localhost:52883"), NodeConnections.connected("127.0.0.1:52883", channel)),
-			equalTo(Optional.of(channel)));
+	}
+
+	/* A stranger chooses the name, and its name server when the lookup ends */
+	@Example
+	public void looksUpANameOnAThreadOfItsOwn() {
+		final EmbeddedChannel channel = new EmbeddedChannel();
+		final Node node = NodeConnections.connected("127.0.0.1:52883", channel);
+		final GridnodeChannels channels = new GridnodeChannels(() -> Set.of(node));
+		final Set<Thread> lookingUp = ConcurrentHashMap.newKeySet();
+
+		new MockUp<Node>() {
+			@Mock
+			Node fromAddress(final Invocation invocation, final String address) {
+				lookingUp.add(Thread.currentThread());
+				return invocation.proceed();
+			}
+		};
+
+		await().pollInSameThread().atMost(PATIENCE).until(() -> channels.of(at("localhost:52883")).equals(Optional.of(channel)));
+		assertThat(lookingUp, hasSize(1));
+		assertThat(lookingUp, not(hasItem(Thread.currentThread())));
 	}
 
 	@Example

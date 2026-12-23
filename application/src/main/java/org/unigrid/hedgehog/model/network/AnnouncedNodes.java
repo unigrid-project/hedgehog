@@ -1,0 +1,123 @@
+/*
+    Unigrid Hedgehog
+    Copyright © 2021-2026 Stiftelsen The Unigrid Foundation
+
+    Stiftelsen The Unigrid Foundation (org. nr: 802482-2408)
+
+    This program is free software: you can redistribute it and/or modify it under the terms of the
+    addended GNU Affero General Public License as published by the The Unigrid Foundation and
+    the Free Software Foundation, version 3 of the License (see COPYING and COPYING.addendum).
+
+    This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+    even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU Affero General Public License and the addendum for more details.
+
+    You should have received an addended copy of the GNU Affero General Public License with this program.
+    If not, see <http://www.gnu.org/licenses/> and <https://github.com/unigrid-project/hedgehog>.
+ */
+
+package org.unigrid.hedgehog.model.network;
+
+import io.netty.util.concurrent.DefaultThreadFactory;
+import java.net.URISyntaxException;
+import java.net.UnknownHostException;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
+import org.unigrid.hedgehog.model.geo.HostLiteral;
+
+/* The nodes at the addresses that gridnodes announce. Whoever announces an address chooses it, and the lookup of a name
+   takes as long as its name server likes, so a name is looked up on a thread kept for that and is no node until the
+   answer is there. The answer is kept for a while, and stays in use while the name is looked up again. */
+final class AnnouncedNodes {
+	static final Duration KEPT = Duration.ofMinutes(1);
+	static final int MAX_NAMES = 1024;
+	private static final int LOOKUP_THREADS = 4;
+	private static final int LOOKUP_IDLE_SECONDS = 10;
+
+	private final Map<String, Answer> answers = new LinkedHashMap<>(16, 0.75f, true) {
+		@Override
+		protected boolean removeEldestEntry(final Map.Entry<String, Answer> eldest) {
+			return size() > MAX_NAMES;
+		}
+	};
+
+	private final Executor lookups;
+	private final LongSupplier nanoClock;
+
+	private static final class Answer {
+		private Optional<Node> node = Optional.empty();
+		private boolean awaited;
+		private boolean known;
+		private long since;
+	}
+
+	AnnouncedNodes() {
+		this(threads(), System::nanoTime);
+	}
+
+	AnnouncedNodes(final Executor lookups, final LongSupplier nanoClock) {
+		this.lookups = lookups;
+		this.nanoClock = nanoClock;
+	}
+
+	/* No thread starts before there is a name to look up, and none stays without one */
+	private static Executor threads() {
+		final ThreadPoolExecutor threads = new ThreadPoolExecutor(LOOKUP_THREADS, LOOKUP_THREADS,
+			LOOKUP_IDLE_SECONDS, TimeUnit.SECONDS, new ArrayBlockingQueue<>(MAX_NAMES),
+			new DefaultThreadFactory("gridnode-lookup", true));
+
+		threads.allowCoreThreadTimeOut(true);
+		return threads;
+	}
+
+	Optional<Node> at(final String address) {
+		return HostLiteral.of(address).isPresent() ? resolved(address) : lookedUp(address);
+	}
+
+	private synchronized Optional<Node> lookedUp(final String address) {
+		final Answer answer = answers.computeIfAbsent(address, name -> new Answer());
+
+		if (!answer.awaited && !isRecent(answer)) {
+			answer.awaited = lookUp(address, answer);
+		}
+
+		return answer.node;
+	}
+
+	private boolean isRecent(final Answer answer) {
+		return answer.known && nanoClock.getAsLong() - answer.since < KEPT.toNanos();
+	}
+
+	/* False when more names wait than there is room for, and the next one to ask for this one tries again */
+	private boolean lookUp(final String address, final Answer answer) {
+		try {
+			lookups.execute(() -> settle(answer, resolved(address)));
+			return true;
+		} catch (RejectedExecutionException ex) {
+			return false;
+		}
+	}
+
+	private synchronized void settle(final Answer answer, final Optional<Node> node) {
+		answer.node = node;
+		answer.awaited = false;
+		answer.known = true;
+		answer.since = nanoClock.getAsLong();
+	}
+
+	private static Optional<Node> resolved(final String address) {
+		try {
+			return Optional.of(Node.fromAddress(address)).filter(node -> !node.getAddress().isUnresolved());
+		} catch (URISyntaxException | UnknownHostException | IllegalArgumentException ex) {
+			return Optional.empty();
+		}
+	}
+}
