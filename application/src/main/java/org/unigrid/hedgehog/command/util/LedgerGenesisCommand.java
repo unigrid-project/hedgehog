@@ -22,12 +22,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HexFormat;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.regex.Pattern;
-import org.unigrid.hedgehog.ledger.AccountKey;
-import org.unigrid.hedgehog.ledger.Ed25519;
 import org.unigrid.hedgehog.ledger.LedgerGenesis;
 import org.unigrid.hedgehog.ledger.ValidatorSet;
 import org.unigrid.hedgehog.model.bootstrap.SnapshotDigest;
@@ -45,7 +40,6 @@ import picocli.CommandLine.Spec;
 		+ " compare."
 )
 public class LedgerGenesisCommand implements Runnable {
-	private static final Pattern KEY = Pattern.compile("\\p{XDigit}{" + AccountKey.SIZE * 2 + "}");
 	private static final HexFormat HEX = HexFormat.of();
 
 	@Parameters(index = "0", paramLabel = "<snapshot>",
@@ -110,25 +104,8 @@ public class LedgerGenesisCommand implements Runnable {
 				+ ValidatorSet.MAX_SIZE + " keys");
 		}
 
-		final Set<AccountKey> keys = new LinkedHashSet<>();
-
-		for (final String key : validators) {
-			if (!KEY.matcher(key).matches()) {
-				throw new ParameterException(spec.commandLine(), "--validator must be " + AccountKey.SIZE * 2
-					+ " hexadecimal characters");
-			}
-
-			if (!Ed25519.isPublicKey(AccountKey.fromHex(key))) {
-				throw new ParameterException(spec.commandLine(), "--validator " + key
-					+ " is not an Ed25519 public key");
-			}
-
-			if (!keys.add(AccountKey.fromHex(key))) {
-				throw new ParameterException(spec.commandLine(), "--validator repeats an earlier key");
-			}
-		}
-
-		return new ValidatorSet(List.copyOf(keys));
+		return GenesisFile.validatorsOf(validators, index -> "--validator key " + (index + 1),
+			problem -> new ParameterException(spec.commandLine(), problem));
 	}
 
 	private LedgerGenesis read(ValidatorSet set) {

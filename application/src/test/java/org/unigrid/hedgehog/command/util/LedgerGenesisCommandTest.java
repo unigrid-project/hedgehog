@@ -29,6 +29,7 @@ import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,7 @@ import org.unigrid.hedgehog.Hedgehog;
 import org.unigrid.hedgehog.command.HedgehogCli;
 import org.unigrid.hedgehog.ledger.AccountKey;
 import org.unigrid.hedgehog.ledger.LedgerGenesis;
+import org.unigrid.hedgehog.ledger.ValidatorSet;
 import org.unigrid.hedgehog.model.bootstrap.AddressSnapshots;
 import org.unigrid.hedgehog.model.bootstrap.SnapshotDigest;
 import org.unigrid.hedgehog.model.bootstrap.SnapshotReader;
@@ -137,7 +139,7 @@ public class LedgerGenesisCommandTest {
 				"--validator", "xyz");
 
 			assertThat(result.exitCode(), equalTo(2));
-			assertThat(result.err(), containsString("--validator must be 64 hexadecimal characters"));
+			assertThat(result.err(), containsString("--validator key 1 must be 64 hexadecimal characters"));
 			result.assertNoStackTrace();
 			assertThat(result.out(), emptyString());
 		}
@@ -151,9 +153,24 @@ public class LedgerGenesisCommandTest {
 				"--validator", VALIDATOR, "--validator", NO_POINT);
 
 			assertThat(result.exitCode(), equalTo(2));
-			assertThat(result.err(), containsString("--validator " + NO_POINT + " is not an Ed25519 public key"));
+			assertThat(result.err(), containsString("--validator key 2 is not an Ed25519 public key"));
 			result.assertNoStackTrace();
 			assertThat(result.out(), emptyString());
+		}
+	}
+
+	@Example
+	@SneakyThrows
+	public void shouldRefuseMoreValidatorsThanASetHolds() {
+		final String[] options = Collections.nCopies(ValidatorSet.MAX_SIZE + 1, List.of("--validator", VALIDATOR))
+			.stream().flatMap(List::stream).toArray(String[]::new);
+
+		try (FileSystem fs = Jimfs.newFileSystem(Configuration.unix())) {
+			final HedgehogCli.Result result = run(fs, fs.getPath(SNAPSHOT), ROUND_MILLIS, options);
+
+			assertThat(result.exitCode(), equalTo(2));
+			assertThat(result.err(), containsString("--validator takes at most " + ValidatorSet.MAX_SIZE + " keys"));
+			result.assertNoStackTrace();
 		}
 	}
 
@@ -165,7 +182,7 @@ public class LedgerGenesisCommandTest {
 				"--validator", VALIDATOR, "--validator", VALIDATOR);
 
 			assertThat(result.exitCode(), equalTo(2));
-			assertThat(result.err(), containsString("--validator repeats an earlier key"));
+			assertThat(result.err(), containsString("--validator key 2 repeats an earlier key"));
 			result.assertNoStackTrace();
 			assertThat(result.out(), emptyString());
 		}

@@ -36,12 +36,15 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -83,6 +86,7 @@ public final class GenesisFile {
 	private static final String SNAPSHOT_TOTAL = "snapshotTotal";
 	private static final Set<String> FIELDS = Set.of(TIME, ROUND_MILLIS, VALIDATORS, SNAPSHOT_HASH, SNAPSHOT_TOTAL);
 	private static final HexFormat HEX = HexFormat.of();
+	private static final Pattern KEY = Pattern.compile("\\p{XDigit}{" + 2 * AccountKey.SIZE + "}");
 	private static final Pattern CONTROL = Pattern.compile("\\p{Cntrl}");
 	private static final ObjectMapper JSON = JsonMapper.builder()
 		.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -171,6 +175,35 @@ public final class GenesisFile {
 			+ location.getColumnNr() + ")";
 	}
 
+	/* The validators that the keys name, in that order. The command that makes a genesis file holds what it is given to
+	   the same rules, so that it writes none that a node refuses. A label tells which key is meant without showing it.
+	   A validator stays for good, and a key that is no public key would have every node check signatures against it
+	   for as long as the chain runs. */
+	public static ValidatorSet validatorsOf(List<String> keys, IntFunction<String> label,
+		Function<String, RuntimeException> refusal) {
+
+		final Set<AccountKey> validators = new LinkedHashSet<>();
+
+		for (int index = 0; index < keys.size(); index++) {
+			if (!KEY.matcher(keys.get(index)).matches()) {
+				throw refusal.apply(label.apply(index) + " must be " + 2 * AccountKey.SIZE
+					+ " hexadecimal characters");
+			}
+
+			final AccountKey key = AccountKey.fromHex(keys.get(index));
+
+			if (!Ed25519.isPublicKey(key)) {
+				throw refusal.apply(label.apply(index) + " is not an Ed25519 public key");
+			}
+
+			if (!validators.add(key)) {
+				throw refusal.apply(label.apply(index) + " repeats an earlier key");
+			}
+		}
+
+		return new ValidatorSet(List.copyOf(validators));
+	}
+
 	private static IllegalArgumentException refused(String origin, String problem) {
 		return new IllegalArgumentException("The ledger genesis " + origin + ": " + problem);
 	}
@@ -225,29 +258,10 @@ public final class GenesisFile {
 					+ " keys");
 			}
 
-			final Set<AccountKey> keys = new LinkedHashSet<>();
+			final List<String> keys = new ArrayList<>();
 
-			for (int index = 0; index < list.size(); index++) {
-				final String label = VALIDATORS + "[" + index + "]";
-
-				if (!keys.add(validator(label, list.get(index)))) {
-					throw refused("'" + label + "' repeats an earlier key");
-				}
-			}
-
-			return new ValidatorSet(List.copyOf(keys));
-		}
-
-		/* A validator stays for good, and a key that is no public key would have every node check signatures against
-		   it for as long as the chain runs */
-		private AccountKey validator(String label, JsonNode node) {
-			final AccountKey key = new AccountKey(bytes(label, node, AccountKey.SIZE));
-
-			if (!Ed25519.isPublicKey(key)) {
-				throw refused("'" + label + "' is not an Ed25519 public key");
-			}
-
-			return key;
+			list.forEach(node -> keys.add(StringUtils.defaultString(node.textValue())));
+			return validatorsOf(keys, index -> "'" + VALIDATORS + "[" + index + "]'", this::refused);
 		}
 
 		private byte[] bytes(String label, JsonNode node, int size) {
