@@ -43,6 +43,7 @@ import static org.unigrid.hedgehog.command.cli.ledger.LedgerCommandFixtures.ID;
 import static org.unigrid.hedgehog.command.cli.ledger.LedgerCommandFixtures.SEED;
 import static org.unigrid.hedgehog.command.cli.ledger.LedgerCommandFixtures.UNREADABLE;
 import static org.unigrid.hedgehog.command.cli.ledger.LedgerCommandFixtures.runAgainst;
+import org.unigrid.hedgehog.command.ExitCode;
 import org.unigrid.hedgehog.command.cli.ledger.LedgerCommandFixtures.Outcome;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Request;
 import org.unigrid.hedgehog.jqwik.MockitHook;
@@ -279,6 +280,19 @@ public class LedgerSigningCommandsTest {
 			for (final String odd : List.of("zz", "1", "11".repeat(63), "11".repeat(65))) {
 				assertEndsWithOneLine(run(FakeLedgerNode.LOCAL, info(odd, 7L, List.of()), accepted(), command),
 					UNREADABLE + "the chain id is not 128 hex characters");
+			}
+		}
+	}
+
+	@Example
+	public void takesNoChainOptionThatIsNoChainId() {
+		for (final Command command : commands()) {
+			for (final String odd : List.of("", "1", "zz".repeat(64), "1".repeat(127), "11".repeat(65))) {
+				final Outcome outcome = run(FakeLedgerNode.LOCAL, accepted(), command, "--chain", odd);
+
+				assertThat(outcome.cli().exitCode(), equalTo(ExitCode.UNUSABLE));
+				assertThat(outcome.cli().err(), containsString("--chain is not a chain id of 128 hex characters"));
+				outcome.cli().assertNoStackTrace();
 			}
 		}
 	}

@@ -63,6 +63,11 @@ public final class LedgerText {
 		return address(isAccount(lowerCase) ? lowerCase : text);
 	}
 
+	/* An address as a person types it, where only one of the given kind will do */
+	public static <T extends Address> Optional<T> typed(final String text, final Class<T> kind) {
+		return typed(text).filter(kind::isInstance).map(kind::cast);
+	}
+
 	public static String text(final Address address) {
 		return switch (address) {
 			case AccountKey account -> account.toString();

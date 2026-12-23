@@ -116,16 +116,12 @@ public class LedgerClaimCommand implements Callable<Integer> {
 	}
 
 	private LegacyAddress legacyAddress() {
-		return LedgerText.typed(address)
-			.filter(LegacyAddress.class::isInstance)
-			.map(LegacyAddress.class::cast)
+		return LedgerText.typed(address, LegacyAddress.class)
 			.orElseThrow(() -> refused("--address is not a legacy address"));
 	}
 
 	private AccountKey recipient() {
-		return LedgerText.typed(to)
-			.filter(AccountKey.class::isInstance)
-			.map(AccountKey.class::cast)
+		return LedgerText.typed(to, AccountKey.class)
 			.orElseThrow(() -> refused("--to is not a ledger account"));
 	}
 

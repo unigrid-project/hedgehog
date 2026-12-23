@@ -97,9 +97,7 @@ public class LedgerVoteCommand implements Callable<Integer> {
 	}
 
 	private AccountKey requestedCandidate() {
-		return LedgerText.typed(candidate)
-			.filter(AccountKey.class::isInstance)
-			.map(AccountKey.class::cast)
+		return LedgerText.typed(candidate, AccountKey.class)
 			.orElseThrow(() -> refused("--candidate is not a ledger account"));
 	}
 

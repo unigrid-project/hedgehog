@@ -18,7 +18,6 @@
 
 package org.unigrid.hedgehog.command.cli.ledger;
 
-import java.util.HexFormat;
 import java.util.Optional;
 import org.unigrid.hedgehog.model.option.RestOptions;
 import org.unigrid.hedgehog.command.util.RestClientCommand;
@@ -31,8 +30,6 @@ import picocli.CommandLine.ParameterException;
    meant, can only be told by the chain id the person names. It is left out only where the node is on this machine,
    since anything else could be any node that answers, and could choose what is signed. */
 final class ChainOption {
-	private static final int HEX_LENGTH = 2 * Digests.HASH_SIZE;
-
 	@Option(names = "--chain", paramLabel = "<hex>",
 		description = "The chain id of the node, as `cli ledger info` shows it; guards against a node that is not "
 			+ "the one meant. Required when the node is not on this machine."
@@ -45,18 +42,8 @@ final class ChainOption {
 			return Optional.empty();
 		}
 
-		try {
-			final byte[] parsed = HexFormat.of().parseHex(chain);
-
-			if (parsed.length == Digests.HASH_SIZE) {
-				return Optional.of(parsed);
-			}
-		} catch (IllegalArgumentException ex) {
-			/* Refused below, in the same words as a wrong length */
-		}
-
-		throw new ParameterException(spec.commandLine(),
-			"--chain is not a chain id of " + HEX_LENGTH + " hex characters");
+		return Optional.of(LedgerClient.chainIdIn(chain).orElseThrow(() -> new ParameterException(spec.commandLine(),
+			"--chain is not a chain id of " + 2 * Digests.HASH_SIZE + " hex characters")));
 	}
 
 	private static void requireWhenRemote(CommandSpec spec) {

@@ -31,11 +31,9 @@ import java.util.List;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
-import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.unigrid.hedgehog.client.rest.ResponseOddityException;
 import org.unigrid.hedgehog.client.rest.RestClient;
 import org.unigrid.hedgehog.command.ExitCode;
-import org.unigrid.hedgehog.model.option.RestOptions;
 import org.unigrid.hedgehog.command.util.RestClientCommand;
 import org.unigrid.hedgehog.ledger.Digests;
 import org.unigrid.hedgehog.ledger.LedgerDriver;
@@ -116,17 +114,10 @@ final class LedgerClient implements AutoCloseable {
 	static int session(final Session work) {
 		try (LedgerClient ledger = connect()) {
 			return work.run(ledger);
-		} catch (Refused | IOException ex) {
-			return failed(RestClientCommand.describe(ex));
-		} catch (ProcessingException ex) {
-			return failed("Could not reach the node at %s:%d: %s".formatted(RestOptions.getHost(),
-				RestOptions.getPort(), ExceptionUtils.getRootCauseMessage(ex)));
+		} catch (Refused | IOException | ProcessingException ex) {
+			System.err.println(printable(RestClientCommand.describe(ex)));
+			return ExitCode.FAILED;
 		}
-	}
-
-	private static int failed(final String reason) {
-		System.err.println(printable(reason));
-		return ExitCode.FAILED;
 	}
 
 	/* The words of a node are shown as they are, but a control character in them, which could move the cursor or
@@ -144,7 +135,8 @@ final class LedgerClient implements AutoCloseable {
 			throw new Refused(LedgerDriver.NOT_RUNNING);
 		}
 
-		final byte[] chainId = parsedChainId(info.chainId());
+		final byte[] chainId = chainIdIn(info.chainId()).orElseThrow(() -> Refused.unreadable("the chain id is not "
+			+ 2 * Digests.HASH_SIZE + " hex characters"));
 
 		if (expected.isPresent() && !Arrays.equals(expected.get(), chainId)) {
 			throw new Refused("The node is on chain " + HEX.formatHex(chainId) + ", not on "
@@ -154,18 +146,13 @@ final class LedgerClient implements AutoCloseable {
 		return chainId;
 	}
 
-	private static byte[] parsedChainId(final String hex) throws Refused {
+	/* The chain id that a text holds, whoever wrote it */
+	static Optional<byte[]> chainIdIn(final String hex) {
 		try {
-			final byte[] chainId = HEX.parseHex(hex);
-
-			if (chainId.length == Digests.HASH_SIZE) {
-				return chainId;
-			}
+			return Optional.of(HEX.parseHex(hex)).filter(chainId -> chainId.length == Digests.HASH_SIZE);
 		} catch (IllegalArgumentException ex) {
-			/* Refused below, in the same words as a wrong length */
+			return Optional.empty();
 		}
-
-		throw Refused.unreadable("the chain id is not " + 2 * Digests.HASH_SIZE + " hex characters");
 	}
 
 	/* Whoever answers for the node may leave out what a command needs, and then there is nothing to sign */
