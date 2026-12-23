@@ -20,6 +20,7 @@ package org.unigrid.hedgehog.client.p2p;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
@@ -40,14 +41,11 @@ public class P2PClientTest extends BaseServerTest {
 		QuickShutdown.fake();
 	}
 
-	/* Each on a thread of its own, as every client waits for its event loop to end */
-	@SneakyThrows
+	/* Each on a thread of its own, as every client waits for its event loop to end. One that fails to close fails the
+	   test when it is joined. */
 	private static void closeTogether(List<P2PClient> clients) {
-		final List<Thread> closing = clients.stream().map(client -> Thread.ofPlatform().start(client::close)).toList();
-
-		for (final Thread close : closing) {
-			close.join();
-		}
+		clients.stream().map(client -> CompletableFuture.runAsync(client::close, Thread.ofPlatform()::start)).toList()
+			.forEach(CompletableFuture::join);
 	}
 
 	@SneakyThrows
