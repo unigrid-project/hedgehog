@@ -24,7 +24,6 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.random.RandomGenerator;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
@@ -38,14 +37,8 @@ public final class GroupChoice {
 		/* Static helpers only */
 	}
 
-	/* Never the group of the node itself, which hosts the chains of that group and joins none of them as a client */
-	public static OptionalInt group(ShardGroups groups, Optional<String> country,
-		Function<String, Optional<String>> countryOf, OptionalInt own, RandomGenerator random) {
-
-		return group(groups, country, countryOf, own.stream().boxed().collect(Collectors.toSet()), random);
-	}
-
-	/* Empty when no group that is not passed over has a member in the country, or when there are no groups */
+	/* Empty when no group that is not passed over has a member in the country, or when there are no groups. The group of
+	   the node itself is passed over, as the node hosts the chains of that group and joins none of them as a client. */
 	public static OptionalInt group(ShardGroups groups, Optional<String> country,
 		Function<String, Optional<String>> countryOf, Set<Integer> passedOver, RandomGenerator random) {
 

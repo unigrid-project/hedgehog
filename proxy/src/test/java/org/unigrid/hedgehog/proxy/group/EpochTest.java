@@ -35,8 +35,8 @@ public class EpochTest {
 		@ForAll @LongRange(min = 60, max = 0xFFFF_FFFFL) long periodSeconds) {
 		final Epoch epoch = Epoch.at(epochMillis, periodSeconds);
 
-		assertThat(epoch.startMillis(periodSeconds), lessThanOrEqualTo(epochMillis));
-		assertThat(epoch.next().startMillis(periodSeconds), greaterThan(epochMillis));
+		assertThat(epoch.number() * periodSeconds * 1000, lessThanOrEqualTo(epochMillis));
+		assertThat(epoch.next().number() * periodSeconds * 1000, greaterThan(epochMillis));
 	}
 
 	@Property(tries = 100)
@@ -51,14 +51,14 @@ public class EpochTest {
 		assertThat(Epoch.at(3_599_999, 3600), equalTo(new Epoch(0)));
 		assertThat(Epoch.at(3_600_000, 3600), equalTo(new Epoch(1)));
 		assertThat(Epoch.at(1_750_000_000_000L, 3600), equalTo(new Epoch(486_111)));
-		assertThat(new Epoch(486_111).startMillis(3600), is(1_749_999_600_000L));
+		assertThat(Epoch.at(1_749_999_600_000L, 3600), equalTo(new Epoch(486_111)));
+		assertThat(Epoch.at(1_749_999_599_999L, 3600), equalTo(new Epoch(486_110)));
 	}
 
 	@Example
 	public void shouldFollowOnTheEpochRightAfter() {
 		assertThat(new Epoch(0).next(), equalTo(new Epoch(1)));
 		assertThat(new Epoch(486_111).next(), equalTo(new Epoch(486_112)));
-		assertThat(new Epoch(486_112).startMillis(3600) - new Epoch(486_111).startMillis(3600), is(3_600_000L));
 	}
 
 	@Example
@@ -71,7 +71,6 @@ public class EpochTest {
 	public void shouldRefuseAPeriodOutsideTheSporkBounds() {
 		Expect.assertThrows(IllegalArgumentException.class, () -> Epoch.at(0, 59));
 		Expect.assertThrows(IllegalArgumentException.class, () -> Epoch.at(0, 0x1_0000_0000L));
-		Expect.assertThrows(IllegalArgumentException.class, () -> new Epoch(3).startMillis(0));
 	}
 
 	@Example
@@ -80,14 +79,6 @@ public class EpochTest {
 		assertThat(Epoch.at(60_000, 60), equalTo(new Epoch(1)));
 		assertThat(Epoch.at(0xFFFF_FFFFL * 1000 - 1, 0xFFFF_FFFFL), equalTo(new Epoch(0)));
 		assertThat(Epoch.at(0xFFFF_FFFFL * 1000, 0xFFFF_FFFFL), equalTo(new Epoch(1)));
-		assertThat(new Epoch(1).startMillis(60), is(60_000L));
-		assertThat(new Epoch(1).startMillis(0xFFFF_FFFFL), is(0xFFFF_FFFFL * 1000));
-	}
-
-	@Example
-	public void shouldRefuseTheStartOfAnEpochOutsideTheSporkBounds() {
-		Expect.assertThrows(IllegalArgumentException.class, () -> new Epoch(1).startMillis(59));
-		Expect.assertThrows(IllegalArgumentException.class, () -> new Epoch(1).startMillis(0x1_0000_0000L));
 	}
 
 	@Example
@@ -99,6 +90,5 @@ public class EpochTest {
 	@Example
 	public void shouldRefuseAnEpochThatDoesNotFitALong() {
 		Expect.assertThrows(IllegalArgumentException.class, () -> new Epoch(Long.MAX_VALUE).next());
-		Expect.assertThrows(ArithmeticException.class, () -> new Epoch(Long.MAX_VALUE).startMillis(60));
 	}
 }

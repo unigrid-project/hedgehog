@@ -48,6 +48,10 @@ public class StemEmbargoTest {
 		return ChainFleet.entries(ChainFleet.key(writer), CHAIN, count, NOW);
 	}
 
+	private static List<Entry> due(final StemEmbargo embargo, final long now) {
+		return embargo.waited(now).stream().map(StemEmbargo.Due::entry).toList();
+	}
+
 	/* When each entry was first handed back, stepping the clock a tenth of a second at a time */
 	private static Map<Entry, Long> firstDue(final StemEmbargo embargo, final long until) {
 		final Map<Entry, Long> due = new HashMap<>();
@@ -55,7 +59,7 @@ public class StemEmbargoTest {
 		for (long now = NOW; now <= until; now += 100) {
 			final long at = now;
 
-			embargo.due(now).forEach(entry -> due.putIfAbsent(entry, at - NOW));
+			due(embargo, now).forEach(entry -> due.putIfAbsent(entry, at - NOW));
 		}
 
 		return due;
@@ -70,9 +74,9 @@ public class StemEmbargoTest {
 		entries.forEach(entry -> embargo.sent(entry, SUCCESSOR));
 		assertThat(embargo.holdsOwn(entries.get(0)), is(false));
 		assertThat(embargo.release(entries.get(1)), is(true));
-		assertThat(embargo.due(NOW + StemEmbargo.RELAY_MILLIS - 1), is(empty()));
-		assertThat(embargo.due(LONG_AFTER), is(List.of(entries.get(0), entries.get(2))));
-		assertThat(embargo.due(LONG_AFTER), is(empty()));
+		assertThat(due(embargo, NOW + StemEmbargo.RELAY_MILLIS - 1), is(empty()));
+		assertThat(due(embargo, LONG_AFTER), is(List.of(entries.get(0), entries.get(2))));
+		assertThat(due(embargo, LONG_AFTER), is(empty()));
 		assertThat(embargo.bytes(), is(0L));
 		assertThat(embargo.holdsAnyOf(entries.get(0).header().writer()), is(false));
 	}
@@ -114,13 +118,13 @@ public class StemEmbargoTest {
 		assertThat(embargo.bytes(), is(3L * entries.get(0).size()));
 		assertThat(embargo.ownBytes(), is(3L * entries.get(0).size()));
 		assertThat(embargo.relayedBytes(), is(0L));
-		assertThat(embargo.due(NOW + StemEmbargo.OWN_MILLIS - 1), is(empty()));
-		assertThat(embargo.due(LONG_AFTER), is(entries));
+		assertThat(due(embargo, NOW + StemEmbargo.OWN_MILLIS - 1), is(empty()));
+		assertThat(due(embargo, LONG_AFTER), is(entries));
 		assertThat(embargo.from(writer, 1), is(entries.subList(1, 3)));
 		entries.forEach(embargo::release);
 		assertThat(embargo.holdsAnyOf(writer), is(false));
 		assertThat(embargo.bytes(), is(0L));
-		assertThat(embargo.due(LONG_AFTER * 2), is(empty()));
+		assertThat(due(embargo, LONG_AFTER * 2), is(empty()));
 	}
 
 	@Example

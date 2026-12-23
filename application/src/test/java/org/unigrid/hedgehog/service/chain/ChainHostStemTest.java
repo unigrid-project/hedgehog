@@ -1567,8 +1567,13 @@ public class ChainHostStemTest {
 		postStem(fleet, own.get(1));
 		stem(fleet, RELAY, "gn-3", relayed.subList(1, 2));
 
-		assertThat(hosted(fleet, EXIT).getEmbargo().wasSent(own.get(1)), is(false));
-		assertThat(hosted(fleet, RELAY).getEmbargo().wasSent(relayed.get(1)), is(false));
+		for (final String peer : OTHERS) {
+			assertThat(hosted(fleet, RELAY).getEmbargo().wasSentTo(relayed.get(1), fleet.stream(RELAY, peer)), is(false));
+		}
+
+		for (final String peer : List.of("gn-0", "gn-1", "gn-2", "gn-3")) {
+			assertThat(hosted(fleet, EXIT).getEmbargo().wasSentTo(own.get(1), fleet.stream(EXIT, peer)), is(false));
+		}
 
 		Optional<String> moved = Optional.empty();
 

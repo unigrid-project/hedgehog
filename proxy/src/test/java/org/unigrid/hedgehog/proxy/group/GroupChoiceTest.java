@@ -81,11 +81,11 @@ public class GroupChoiceTest {
 	}
 
 	private static Map<Integer, Long> drawn(final ShardGroups groups, final Optional<String> country,
-		final Function<String, Optional<String>> countryOf, final OptionalInt own) {
+		final Function<String, Optional<String>> countryOf, final Set<Integer> passedOver) {
 
 		final Random random = new Random(1);
 
-		return IntStream.range(0, DRAWS).mapToObj(draw -> GroupChoice.group(groups, country, countryOf, own, random)
+		return IntStream.range(0, DRAWS).mapToObj(draw -> GroupChoice.group(groups, country, countryOf, passedOver, random)
 			.orElseThrow()).collect(Collectors.groupingBy(group -> group, Collectors.counting()));
 	}
 
@@ -103,7 +103,7 @@ public class GroupChoiceTest {
 			.get(Math.floorMod(member.hashCode(), 3)));
 
 		for (int own = 0; own < groups.groupCount(); own++) {
-			final OptionalInt chosen = GroupChoice.group(groups, country, countryOf, OptionalInt.of(own), random);
+			final OptionalInt chosen = GroupChoice.group(groups, country, countryOf, Set.of(own), random);
 
 			assertThat(chosen, not(equalTo(OptionalInt.of(own))));
 			assertThat(chosen.isPresent() || groups.groupCount() == 1 || country.isPresent(), is(true));
@@ -117,11 +117,11 @@ public class GroupChoiceTest {
 		final Random random = new Random(1);
 
 		assertThat(groups.groupCount(), is(3));
-		assertThat(GroupChoice.group(groups, SWEDEN, countryOf, OptionalInt.empty(), random),
+		assertThat(GroupChoice.group(groups, SWEDEN, countryOf, Set.of(), random),
 			equalTo(OptionalInt.of(1)));
-		assertThat(GroupChoice.group(groups, SWEDEN, countryOf, OptionalInt.of(1), random),
+		assertThat(GroupChoice.group(groups, SWEDEN, countryOf, Set.of(1), random),
 			equalTo(OptionalInt.empty()));
-		assertThat(GroupChoice.group(groups, Optional.of("DK"), countryOf, OptionalInt.empty(), random),
+		assertThat(GroupChoice.group(groups, Optional.of("DK"), countryOf, Set.of(), random),
 			equalTo(OptionalInt.empty()));
 	}
 
@@ -129,7 +129,7 @@ public class GroupChoiceTest {
 	@Example
 	public void weightsFollowMembersInTheCountry() {
 		final ShardGroups groups = groups(24, 6);
-		final Map<Integer, Long> drawn = drawn(groups, SWEDEN, swedes(groups, 3, 2, 1, 0), OptionalInt.empty());
+		final Map<Integer, Long> drawn = drawn(groups, SWEDEN, swedes(groups, 3, 2, 1, 0), Set.of());
 
 		assertThat(groups.groupCount(), is(4));
 		assertThat(share(drawn, 0), closeTo(3.0 / 6, TOLERANCE));
@@ -142,7 +142,7 @@ public class GroupChoiceTest {
 	@Example
 	public void noCountryWeightsByGroupSize() {
 		final ShardGroups groups = groups(5, 2);
-		final Map<Integer, Long> drawn = drawn(groups, Optional.empty(), UNASKED, OptionalInt.empty());
+		final Map<Integer, Long> drawn = drawn(groups, Optional.empty(), UNASKED, Set.of());
 
 		assertThat(List.of(groups.members(0).size(), groups.members(1).size()), equalTo(List.of(3, 2)));
 		assertThat(share(drawn, 0), closeTo(3.0 / 5, TOLERANCE));

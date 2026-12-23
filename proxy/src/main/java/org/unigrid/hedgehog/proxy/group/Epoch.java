@@ -37,10 +37,6 @@ public record Epoch(long number) {
 		return new Epoch(Math.floorDiv(epochMillis, periodMillis(periodSeconds)));
 	}
 
-	public long startMillis(long periodSeconds) {
-		return Math.multiplyExact(number, periodMillis(periodSeconds));
-	}
-
 	public Epoch next() {
 		return new Epoch(number + 1);
 	}

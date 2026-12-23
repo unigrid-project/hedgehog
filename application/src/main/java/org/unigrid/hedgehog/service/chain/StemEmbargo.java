@@ -181,13 +181,6 @@ final class StemEmbargo {
 			&& waiting.getValue().waiting().last() == Try.MISSED).map(Map.Entry::getKey).toList();
 	}
 
-	/* Whether a held entry was ever passed to any successor */
-	synchronized boolean wasSent(final Entry entry) {
-		final Held waiting = held.get(entry);
-
-		return waiting != null && !waiting.sentTo().isEmpty();
-	}
-
 	/* Whether a held entry was ever passed to the given stream */
 	synchronized boolean wasSentTo(final Entry entry, final Channel stream) {
 		final Held waiting = held.get(entry);
@@ -217,14 +210,10 @@ final class StemEmbargo {
 			&& entry.header().seq() >= seq).sorted(BY_SEQ).toList();
 	}
 
-	/* What waited past its deadline, in the order it was held, for the member to flood */
-	synchronized List<Entry> due(final long now) {
-		return waited(now).stream().map(Due::entry).toList();
-	}
-
-	/* The same, with what each waited for. What the member relays and passed on, or holds as its route is the stream
-	   it came in on, is let go, to be flooded. The rest waits again, with one more deadline missed where it was last
-	   tried while it never left: its own until they come back, and what never left until it leaves. */
+	/* What waited past its deadline, in the order it was held, for the member to flood, with what each waited for.
+	   What the member relays and passed on, or holds as its route is the stream it came in on, is let go, to be
+	   flooded. The rest waits again, with one more deadline missed where it was last tried while it never left: its
+	   own until they come back, and what never left until it leaves. */
 	synchronized List<Due> waited(final long now) {
 		final List<Due> due = new ArrayList<>();
 
