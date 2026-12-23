@@ -19,7 +19,6 @@
 package org.unigrid.hedgehog.server;
 
 import jakarta.inject.Inject;
-import java.util.ArrayList;
 import java.util.List;
 import mockit.Expectations;
 import mockit.Mocked;
@@ -84,6 +83,11 @@ public class BaseServerTest extends BaseMockedWeldTest {
 		return false;
 	}
 
+	/* Whether the servers answer commands too, which only a class that sends them any asks for */
+	protected boolean runsRest() {
+		return false;
+	}
+
 	/* Faked rather than recorded each try: the threads of the servers read the switch whenever they take, send or act
 	   on a spork, and a read from one of them while a try records its expectations can take the recorded answer */
 	@BeforeContainer
@@ -108,8 +112,13 @@ public class BaseServerTest extends BaseMockedWeldTest {
 		}
 	}
 
-	private static void mockProperties(TestServer server) {
-		TestServer.mockProperties(server);
+	private void mockProperties(TestServer server) {
+		TestServer.mockPeerProperties(server);
+
+		if (runsRest()) {
+			TestServer.mockRestProperties(server);
+		}
+
 		TestServer.mockSocksProperties(server);
 	}
 }

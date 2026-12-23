@@ -120,6 +120,11 @@ public class BoardMintNetworkTest extends BaseServerTest {
 		return true;
 	}
 
+	@Override
+	protected boolean runsRest() {
+		return true;
+	}
+
 	/* The release leaves the preview off, whatever the base of the server tests turns on */
 	@BeforeTry
 	void runAsTheRelease() {

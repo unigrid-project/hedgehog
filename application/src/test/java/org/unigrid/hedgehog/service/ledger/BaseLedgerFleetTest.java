@@ -48,6 +48,11 @@ public abstract class BaseLedgerFleetTest extends BaseServerTest {
 	}
 
 	@Override
+	protected boolean runsRest() {
+		return true;
+	}
+
+	@Override
 	protected boolean runsLedger() {
 		return true;
 	}

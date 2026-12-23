@@ -25,6 +25,11 @@ import net.jqwik.api.Property;
 import net.jqwik.api.ForAll;
 
 public class ServerTest extends BaseServerTest {
+	@Override
+	protected boolean runsRest() {
+		return true;
+	}
+
 	@Property(tries = 5)
 	public boolean shoulBeAbleTodStartMultipleIndependentServers(@ForAll("provideTestServers") List<TestServer> servers) {
 		final Set<Integer> ports = new HashSet<>();

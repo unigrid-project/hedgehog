@@ -53,9 +53,19 @@ public class TestServer {
 
 	/* A server of the tests has no seeds: the mocked NetOptions.isSeeds() gives false, so Network.getSeeds() gives none */
 	public static void mockProperties(TestServer server) {
-		mockOptions();
+		mockPeerProperties(server);
+		mockRestProperties(server);
+	}
 
+	/* The server that the other nodes talk to and nothing else, as starting the one for commands costs a class of many
+	   servers more than everything it tests */
+	public static void mockPeerProperties(TestServer server) {
+		mockNetOptions();
 		CDIUtil.instantiate(server.getP2p());
+	}
+
+	public static void mockRestProperties(TestServer server) {
+		mockRestOptions();
 		CDIUtil.instantiate(server.getRest());
 	}
 
@@ -75,14 +85,15 @@ public class TestServer {
 	/* Only for tests that mock Network. Where it is not mocked, recording Network.getSeeds() runs it and so records the
 	   NetOptions.isSeeds() it calls, which then hands out the seeds where a boolean is expected. */
 	public static void mockProperties() {
-		mockOptions();
+		mockNetOptions();
+		mockRestOptions();
 
 		new Expectations() {{
 			Network.getSeeds(); result = new String[] { "127.0.200.1", "127.0.200.2", "127.0.200.3" };
 		}};
 	}
 
-	private static void mockOptions() {
+	private static void mockNetOptions() {
 		new Expectations() {{
 			/* Each call moves the finder on. Asking for the port after the last one would leave it to be handed to
 			   the next caller as well, and a host that lets a port be bound twice, once to an address and once to
@@ -90,6 +101,11 @@ public class TestServer {
 			NetOptions.getHost(); result = "localhost";
 			NetOptions.getPort(); result = FreePortFinder.findFreeLocalPort();
 			NetOptions.getMaxInbound(); result = ConnectionLimiter.MAX_IN_ALL; minTimes = 0;
+		}};
+	}
+
+	private static void mockRestOptions() {
+		new Expectations() {{
 			RestOptions.getHost(); result = "localhost";
 			RestOptions.getPort(); result = FreePortFinder.findFreeLocalPort();
 		}};
