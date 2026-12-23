@@ -33,8 +33,12 @@ import picocli.CommandLine.ParameterException;
 public final class OptionsCli {
 	public static final int MAX_PORT = 65535;
 
+	/* One line for all the tries of a test, as making the model of every command takes much longer than a parse.
+	   Picocli puts the options back to what they were at first before it parses again. */
+	private static final CommandLine LINE = new CommandLine(Hedgehog.class);
+
 	public static void parse(List<String> command, String... options) {
-		new CommandLine(Hedgehog.class).parseArgs(Stream.concat(command.stream(), Stream.of(options))
+		LINE.parseArgs(Stream.concat(command.stream(), Stream.of(options))
 			.toArray(String[]::new)
 		);
 	}
