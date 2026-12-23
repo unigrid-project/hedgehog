@@ -62,8 +62,13 @@ public class WeldHook implements AroundContainerHook, AroundPropertyHook {
 	   take longer than Awaitility's default of ten seconds. */
 	private static final Duration AWAIT_TIMEOUT = Duration.ofMinutes(1);
 
+	/* What the tests wait for mostly happens within a few milliseconds, and some of them wait hundreds of times */
+	private static final Duration POLL = Duration.ofMillis(20);
+
 	static {
 		Awaitility.setDefaultTimeout(AWAIT_TIMEOUT);
+		Awaitility.setDefaultPollDelay(POLL);
+		Awaitility.setDefaultPollInterval(POLL);
 	}
 
 	private boolean findScan(Class<?> clazz) {
