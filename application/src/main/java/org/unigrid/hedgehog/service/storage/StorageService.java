@@ -47,11 +47,8 @@ public class StorageService {
 	public Fingerprint store(final InputStream input) throws IOException, StorageException {
 		final StorageSpork.SporkData parameters = parameters();
 		final List<Gridnode> gridnodes = directory.active();
-		final int required = parameters.layout().guaranteedFragments();
 
-		if (gridnodes.size() < required) {
-			throw new InsufficientGridnodesException(required, gridnodes.size());
-		}
+		requireEnough(gridnodes.size(), parameters);
 
 		final Fingerprint fingerprint = Fingerprint.generate(random);
 
@@ -73,10 +70,29 @@ public class StorageService {
 		locate(fingerprint).withdraw(distributor(), System.currentTimeMillis());
 	}
 
-	/* A delete only needs the manifest, so a file whose data is already lost can still be removed */
+	/* A delete only needs the manifest, so a file whose data is already lost can still be removed. A manifest is
+	   missing only when enough gridnodes were asked for it: a node that has just started knows or reaches few, and a
+	   file called missing then is one its owner forgets while the network keeps it. */
 	private Retrieval locate(final Fingerprint fingerprint) throws StorageException {
-		return Retrieval.open(new FingerprintKeys(fingerprint), parameters(), directory.active(),
-			new GroupFetcher(transport));
+		final StorageSpork.SporkData parameters = parameters();
+		final List<Gridnode> gridnodes = directory.active();
+
+		try {
+			return Retrieval.open(new FingerprintKeys(fingerprint), parameters, gridnodes, new GroupFetcher(transport));
+		} catch (FingerprintNotFoundException ex) {
+			requireEnough(gridnodes.stream().filter(transport::reaches).count(), parameters);
+			throw ex;
+		}
+	}
+
+	private static void requireEnough(final long gridnodes, final StorageSpork.SporkData parameters)
+		throws InsufficientGridnodesException {
+
+		final int required = parameters.layout().guaranteedFragments();
+
+		if (gridnodes < required) {
+			throw new InsufficientGridnodesException(required, gridnodes);
+		}
 	}
 
 	private StorageSpork.SporkData parameters() throws StorageDisabledException {

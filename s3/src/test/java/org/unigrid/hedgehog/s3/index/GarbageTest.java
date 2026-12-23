@@ -23,11 +23,13 @@ import java.time.Instant;
 import java.util.List;
 import net.jqwik.api.Example;
 import org.unigrid.hedgehog.s3.spi.BlobId;
+import org.unigrid.hedgehog.s3.spi.BlobUnavailableException;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
+import static org.unigrid.hedgehog.s3.jqwik.Expect.assertThrows;
 
 public class GarbageTest {
 	private static final String BUCKET = "bucket";
@@ -66,6 +68,29 @@ public class GarbageTest {
 			namespace.maintain();
 			assertThat(blobs.deletions(), not(hasItem(BLOB)));
 			clock.advance(config.getGrace().plusSeconds(1));
+			namespace.maintain();
+			assertThat(blobs.deletions(), hasItem(BLOB));
+		}
+	}
+
+	@Example
+	public void keepsABlobQueuedUntilItsDeleteGoesThrough() throws Exception {
+		final MutableClock clock = new MutableClock();
+		final NamespaceConfig config = TreeTest.CONFIG.toBuilder().clock(clock).build();
+		final FlakyBlobStore blobs = new FlakyBlobStore();
+
+		try (FileSystem files = PosixFiles.create();
+			Namespace namespace = Namespace.open(files.getPath("/namespace"), blobs, config)) {
+
+			namespace.createBucket(Bucket.builder().name(BUCKET).created(Instant.EPOCH).build());
+			putAndDelete(namespace, clock.instant());
+			clock.advance(config.getGrace().plusSeconds(1));
+
+			blobs.setRefusingDeletes(true);
+			assertThrows(BlobUnavailableException.class, namespace::maintain);
+			assertThat(blobs.deletions(), not(hasItem(BLOB)));
+
+			blobs.setRefusingDeletes(false);
 			namespace.maintain();
 			assertThat(blobs.deletions(), hasItem(BLOB));
 		}

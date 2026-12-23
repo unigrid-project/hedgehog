@@ -21,6 +21,7 @@ package org.unigrid.hedgehog.service.storage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 import net.jqwik.api.Arbitrary;
@@ -39,6 +40,7 @@ import org.unigrid.hedgehog.model.storage.Fingerprint;
 import org.unigrid.hedgehog.model.storage.FingerprintKeys;
 import org.unigrid.hedgehog.model.storage.GroupKey;
 import org.unigrid.hedgehog.model.storage.StorageLayout;
+import org.unigrid.hedgehog.model.storage.placement.TopologyGridnodeDirectory;
 import org.unigrid.hedgehog.s3.spi.Blob;
 import org.unigrid.hedgehog.s3.spi.BlobId;
 import org.unigrid.hedgehog.s3.spi.BlobNotFoundException;
@@ -123,6 +125,31 @@ public class StorageBlobStoreTest {
 		assertThrows(BlobUnavailableException.class, () -> store(disabled, new byte[1]));
 		assertThrows(BlobUnavailableException.class, () -> disabled.open(new BlobId(Fingerprint
 			.generate(new SeededSecureRandom(seed)).encode())));
+	}
+
+	/* "Not found" would let whoever deletes the blob forget it while the network still holds it */
+	@Property(tries = 20)
+	public void doesNotCallABlobGoneWhileTooFewGridnodesCanBeReached(
+		@ForAll("scenarios") final Tuple2<StorageSpork.SporkData, byte[]> scenario, @ForAll final long seed)
+		throws Exception {
+
+		final StorageFleet fleet = fleet(scenario.get1());
+		final BlobStore store = store(fleet, seed);
+		final BlobId id = store(store, scenario.get2());
+		final BlobStore newcomer = new StorageBlobStore(new StorageService(
+			new TopologyGridnodeDirectory(List::of, () -> "client"), fleet.getTransport(), fleet::spork,
+			new SeededSecureRandom(seed), Duration.ZERO));
+
+		assertThrows(BlobUnavailableException.class, () -> newcomer.open(id));
+		assertThrows(BlobUnavailableException.class, () -> newcomer.delete(id));
+
+		fleet.getGridnodes().forEach(gridnode -> fleet.getTransport().offline(gridnode.getId()));
+		assertThrows(BlobUnavailableException.class, () -> store.open(id));
+		assertThrows(BlobUnavailableException.class, () -> store.delete(id));
+
+		fleet.getGridnodes().forEach(gridnode -> fleet.getTransport().online(gridnode.getId()));
+		store.delete(id);
+		assertThrows(BlobNotFoundException.class, () -> store.open(id));
 	}
 
 	@Property(tries = 20)

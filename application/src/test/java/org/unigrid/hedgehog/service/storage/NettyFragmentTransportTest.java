@@ -34,6 +34,7 @@ import java.util.function.Function;
 import lombok.SneakyThrows;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
+import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.From;
 import net.jqwik.api.Property;
@@ -178,6 +179,15 @@ public class NettyFragmentTransportTest {
 			.publicKey(publicKey).timestamp(timestamp).signature(signature).build()));
 		pending.complete(channel, ack);
 		assertThat(deleted.join(), sameInstance(ack));
+	}
+
+	@Example
+	public void reachesItselfAndTheGridnodesItIsConnectedTo() {
+		final Node connected = nodeWith(new EmbeddedChannel(), TARGET);
+
+		assertThat(remote(Set.of(connected), new PendingRequests()).reaches(TARGET), is(true));
+		assertThat(remote(Set.of(), new PendingRequests()).reaches(TARGET), is(false));
+		assertThat(remote(Set.of(), new PendingRequests()).reaches(SELF), is(true));
 	}
 
 	/* A gridnode that dialed this node, and that this node did not dial back, is reached on the stream it opened */

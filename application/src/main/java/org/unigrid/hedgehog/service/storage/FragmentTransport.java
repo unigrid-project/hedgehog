@@ -27,6 +27,9 @@ import org.unigrid.hedgehog.model.network.packet.StorageAck;
 import org.unigrid.hedgehog.model.storage.GroupId;
 
 public interface FragmentTransport {
+	/* Whether a request to it can go out now, not whether it will be answered */
+	boolean reaches(Gridnode target);
+
 	CompletableFuture<StorageAck> store(Gridnode target, byte[] fragment);
 
 	CompletableFuture<FragmentReply> fetch(Gridnode target, GroupId groupId);

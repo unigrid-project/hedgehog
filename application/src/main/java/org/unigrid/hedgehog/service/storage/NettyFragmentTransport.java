@@ -61,6 +61,11 @@ public class NettyFragmentTransport implements FragmentTransport {
 	}
 
 	@Override
+	public boolean reaches(final Gridnode target) {
+		return isSelf(target) || channels.of(target).isPresent();
+	}
+
+	@Override
 	public CompletableFuture<StorageAck> store(final Gridnode target, final byte[] fragment) {
 		final StoreFragment request = StoreFragment.builder().requestId(pending.nextRequestId()).fragment(fragment)
 			.build();

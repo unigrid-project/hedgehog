@@ -175,6 +175,11 @@ public class StorageResourceTest extends BaseRestClientTest {
 		private final Supplier<RuntimeException> failure;
 
 		@Override
+		public boolean reaches(final Gridnode target) {
+			throw failure.get();
+		}
+
+		@Override
 		public CompletableFuture<StorageAck> store(final Gridnode target, final byte[] fragment) {
 			throw failure.get();
 		}
@@ -202,6 +207,11 @@ public class StorageResourceTest extends BaseRestClientTest {
 	private static final class SlowTransport implements FragmentTransport {
 		private final FragmentTransport inner;
 		private final Executor later = CompletableFuture.delayedExecutor(SLOW_REPLY.toMillis(), TimeUnit.MILLISECONDS);
+
+		@Override
+		public boolean reaches(final Gridnode target) {
+			return inner.reaches(target);
+		}
 
 		@Override
 		public CompletableFuture<StorageAck> store(final Gridnode target, final byte[] fragment) {
@@ -630,7 +640,7 @@ public class StorageResourceTest extends BaseRestClientTest {
 	@SneakyThrows
 	@Property(tries = 10)
 	public void reportsUnknownFingerprintsAsMissing(@ForAll("unknownFingerprints") final String encoded) {
-		sporkDatabase.setStorageSpork(new StorageSpork());
+		wireFleet(StorageTestData.parameters());
 
 		assertThat(Status.fromStatusCode(client.getWithHeaders(URL, fingerprint(encoded)).getStatus()),
 			equalTo(Status.NOT_FOUND));
@@ -652,11 +662,15 @@ public class StorageResourceTest extends BaseRestClientTest {
 
 	@Property(tries = 5)
 	public void isUnavailableWithTooFewGridnodes(@ForAll @Size(max = 64) final byte[] file,
-		@ForAll @IntRange(max = 4) final int gridnodes) {
+		@ForAll("unknownFingerprints") final String encoded, @ForAll @IntRange(max = 4) final int gridnodes) {
 
 		wireFleet(new StorageFleet(StorageTestData.parameters(), gridnodes));
 
 		assertThat(assertThrows(ResponseOddityException.class, () -> client.post(URL,
 			Entity.entity(file, MediaType.APPLICATION_OCTET_STREAM))).getMessage(), startsWith("503 "));
+		assertThat(assertThrows(ResponseOddityException.class,
+			() -> client.getWithHeaders(URL, fingerprint(encoded))).getMessage(), startsWith("503 "));
+		assertThat(assertThrows(ResponseOddityException.class,
+			() -> client.deleteWithHeaders(URL, fingerprint(encoded))).getMessage(), startsWith("503 "));
 	}
 }

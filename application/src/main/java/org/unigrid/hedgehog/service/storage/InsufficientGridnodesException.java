@@ -19,7 +19,7 @@
 package org.unigrid.hedgehog.service.storage;
 
 public class InsufficientGridnodesException extends StorageException {
-	public InsufficientGridnodesException(final int required, final int available) {
-		super("Storage needs " + required + " active gridnodes but only " + available + " are known");
+	public InsufficientGridnodesException(final int required, final long available) {
+		super("Storage needs " + required + " active gridnodes but only " + available + " can be used");
 	}
 }

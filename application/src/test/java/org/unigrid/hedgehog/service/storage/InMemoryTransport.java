@@ -79,6 +79,11 @@ public class InMemoryTransport implements FragmentTransport {
 	}
 
 	@Override
+	public boolean reaches(Gridnode target) {
+		return isOnline(target.getId());
+	}
+
+	@Override
 	public CompletableFuture<StorageAck> store(Gridnode target, byte[] fragment) {
 		sent.add(fragment.clone());
 		return call(target, keeper -> StorageAck.builder().status(discarding.contains(target.getId())
