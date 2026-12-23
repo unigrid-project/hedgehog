@@ -20,9 +20,21 @@ package org.unigrid.hedgehog.ledger;
 
 import java.util.List;
 import java.util.stream.IntStream;
+import net.jqwik.api.Arbitraries;
+import net.jqwik.api.Arbitrary;
+import net.jqwik.api.Combinators;
 import net.jqwik.api.Example;
+import net.jqwik.api.ForAll;
+import net.jqwik.api.From;
+import net.jqwik.api.Property;
+import net.jqwik.api.Provide;
+import net.jqwik.api.Tuple;
+import net.jqwik.api.Tuple.Tuple3;
+import net.jqwik.api.constraints.IntRange;
+import net.jqwik.api.constraints.Size;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.*;
 
@@ -118,6 +130,49 @@ public class MempoolTransferTest {
 		assertThat(mempool.admit(better, state), is(true));
 		assertThat(mempool.admit(send(state, 4, 1, 3, 0), state), is(false));
 		assertThat(mempool.peek(10), equalTo(List.of(dear, better)));
+	}
+
+	/* A transfer whose own earlier ones all wait can go in a block once it is taken, so a full pool never makes room for
+	   it by dropping one of those */
+	@Property(tries = 200)
+	public void shouldNotDropWhatATransferItTakesWaitsFor(@ForAll @IntRange(min = 1, max = 5) int places,
+		@ForAll @Size(max = 25) List<@From("sends") Tuple3<Integer, Integer, Integer>> sends) {
+
+		final LedgerState state = fundedBy(3);
+		final Mempool mempool = new Mempool(places);
+
+		for (Tuple3<Integer, Integer, Integer> send : sends) {
+			final Transfer transfer = send(state, send.get1(), 1, send.get2(), send.get3());
+			final long earlier = mempool.peek(places).stream().map(Transfer.class::cast)
+				.filter(waiting -> waiting.sender().equals(transfer.sender()) && waiting.nonce() < transfer.nonce())
+				.count();
+
+			if (mempool.admit(transfer, state) && earlier == transfer.nonce()) {
+				assertThat(mempool.proposable(places, state), hasItem(transfer));
+			}
+		}
+	}
+
+	/* The sender, the fee and the nonce of a transfer */
+	@Provide
+	Arbitrary<Tuple3<Integer, Integer, Integer>> sends() {
+		return Combinators.combine(Arbitraries.integers().between(1, 3), Arbitraries.integers().between(1, 6),
+			Arbitraries.integers().between(0, 3)).as(Tuple::of);
+	}
+
+	@Example
+	public void shouldDropTheTransferOfAnotherSenderRatherThanOneThatTheNewcomerWaitsFor() {
+		final LedgerState state = fundedBy(2);
+		final Mempool mempool = new Mempool(2);
+		final Transfer zero = send(state, 1, 1, 4, 0);
+		final Transfer one = send(state, 1, 1, 6, 1);
+
+		mempool.admit(send(state, 2, 1, 5, 0), state);
+		mempool.admit(zero, state);
+
+		assertThat(mempool.admit(one, state), is(true));
+		assertThat(mempool.peek(10), equalTo(List.of(zero, one)));
+		assertThat(mempool.admit(send(state, 1, 1, 9, 2), state), is(false));
 	}
 
 	@Example

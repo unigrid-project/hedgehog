@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /* Two things wait here. The transactions that are to go into the next blocks, and the heartbeats that show
@@ -109,12 +110,14 @@ public final class Mempool {
 
 	/* A full pool drops its weakest transfer for a stronger newcomer. One that can be proposed is stronger than
 	   one that waits behind a gap in its nonces, which may never fill and pays no fee, however high it bids;
-	   between two of a kind the higher fee wins. The newest of equals goes, so what has waited longest stays. */
+	   between two of a kind the higher fee wins. The newest of equals goes, so what has waited longest stays. What the
+	   newcomer itself waits for is never dropped, as it could not go in a block without. */
 	private boolean makeRoomFor(Transfer newcomer, LedgerState state) {
 		final Set<Object> ready = proposableSlots(state);
 		final boolean newcomerReady = ready.contains(slotOf(newcomer));
 
-		return weakestTransfer(ready, slotOf(newcomer))
+		return weakestTransfer(ready, transfer -> !transfer.sender().equals(newcomer.sender())
+			|| transfer.nonce() > newcomer.nonce())
 			.filter(victim -> newcomerReady == ready.contains(slotOf(victim))
 				? newcomer.fee() > victim.fee() : newcomerReady)
 			.map(victim -> pending.remove(slotOf(victim)) != null).orElse(false);
@@ -124,17 +127,16 @@ public final class Mempool {
 	private boolean makeRoomForOther(LedgerState state) {
 		final Set<Object> ready = proposableSlots(state);
 
-		return weakestTransfer(ready, null).filter(victim -> !ready.contains(slotOf(victim)))
+		return weakestTransfer(ready, transfer -> !ready.contains(slotOf(transfer)))
 			.map(victim -> pending.remove(slotOf(victim)) != null).orElse(false);
 	}
 
-	private Optional<Transfer> weakestTransfer(Set<Object> ready, Object except) {
+	private Optional<Transfer> weakestTransfer(Set<Object> ready, Predicate<Transfer> droppable) {
 		final Comparator<Transfer> byStrength = Comparator.<Transfer, Boolean>comparing(
 			transfer -> ready.contains(slotOf(transfer))).thenComparingLong(Transfer::fee);
 
-		return pending.entrySet().stream().filter(entry -> entry.getValue() instanceof Transfer)
-			.filter(entry -> !entry.getKey().equals(except)).map(entry -> (Transfer) entry.getValue())
-			.reduce((first, second) -> byStrength.compare(first, second) < 0 ? first : second);
+		return pending.values().stream().filter(Transfer.class::isInstance).map(Transfer.class::cast)
+			.filter(droppable).reduce((first, second) -> byStrength.compare(first, second) < 0 ? first : second);
 	}
 
 	private Set<Object> proposableSlots(LedgerState state) {
