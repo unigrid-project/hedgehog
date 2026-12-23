@@ -192,7 +192,7 @@ public class BoardKeysReceptionTest {
 	public void shouldInstallTheChainOfWhatItStores() {
 		final BoardKeys held = later(chainOf(ADDING), 0, 1);
 
-		assertThat(BoardKeysAuthority.accept(held, database, pending, () -> true), is(true));
+		assertThat(BoardKeysAuthority.commit(held, database, pending), is(true));
 		assertThat(database.getBoardKeys(), sameInstance(held));
 		assertThat(active(), equalTo(Set.of(publicKeysOf(keys(0, 1, 2)))));
 	}

@@ -52,16 +52,9 @@ public final class BoardKeysAuthority {
 		+ " holds, which it keeps; a release with a new root, or an import of the chain of the board on each node,"
 		+ " mends a fork";
 
-	/* Whether the version was stored, and so should travel further. The source of the version is asked before the
-	   first signature is checked, as GridSpork.canReplace(GridSpork, BooleanSupplier) does. */
-	public static boolean accept(BoardKeys spork, SporkDatabase database, PendingSporks pendingSporks,
-		BooleanSupplier mayVerify) {
-
-		return mayAccept(spork, database, mayVerify) && commit(spork, database, pendingSporks);
-	}
-
 	/* Whether the version may take the place of the stored one, which is what checks cost and what the source of a
-	   version that came from a peer pays for */
+	   version that came from a peer pays for. The source is asked before the first signature is checked, as
+	   GridSpork.canReplace(GridSpork, BooleanSupplier) does. */
 	public static boolean mayAccept(BoardKeys spork, SporkDatabase database, BooleanSupplier mayVerify) {
 		if (!spork.canReplace(database.get(Type.BOARD_KEYS), mayVerify)) {
 			reportFork(spork, database.get(Type.BOARD_KEYS), mayVerify);

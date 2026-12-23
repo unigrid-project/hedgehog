@@ -284,7 +284,7 @@ public final class FakeSporkNode implements RestCommandFixture.Answer {
 		}
 
 		if (spork instanceof BoardKeys boardKeys) {
-			BoardKeysAuthority.accept(boardKeys, database, pending, () -> true);
+			BoardKeysAuthority.commit(boardKeys, database, pending);
 			return Response.ok().build();
 		}
 

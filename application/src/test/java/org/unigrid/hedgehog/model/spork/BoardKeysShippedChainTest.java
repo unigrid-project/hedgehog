@@ -107,10 +107,10 @@ public class BoardKeysShippedChainTest {
 
 		shipping(List.of(ADDING), true);
 		assertThat(fork.isTakenByTheNetwork(), is(false));
-		assertThat(BoardKeysAuthority.accept(fork, database, new PendingSporks(), () -> true), is(false));
+		assertThat(BoardKeysAuthority.mayAccept(fork, database, () -> true), is(false));
 		assertThrows(IllegalArgumentException.class, () -> SporkContent.validate(fork, null));
-		assertThat(BoardKeysAuthority.accept(signed(chainOf(ADDING, SWITCHING_OFF), key(1), key(2)), database,
-			new PendingSporks(), () -> true), is(true));
+		assertThat(BoardKeysAuthority.mayAccept(signed(chainOf(ADDING, SWITCHING_OFF), key(1), key(2)), database,
+			() -> true), is(true));
 	}
 
 	/* A node that holds no chain, as one that starts fresh, goes by the keys of the shipped chain and not by those built
