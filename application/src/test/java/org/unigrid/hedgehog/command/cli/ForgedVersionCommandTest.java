@@ -38,6 +38,7 @@ import org.unigrid.hedgehog.command.util.RestCommandFixture;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Result;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
+import org.unigrid.hedgehog.model.option.BoardKeyEnvironment;
 import org.unigrid.hedgehog.model.spork.BoardKeys;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
@@ -60,7 +61,7 @@ public class ForgedVersionCommandTest {
 	@BeforeTry
 	public void before() {
 		boardKeys = installTheBoardKeys();
-		SporkCommands.environmentKey(null);
+		BoardKeyEnvironment.isEmpty();
 	}
 
 	@AfterTry

@@ -45,6 +45,7 @@ import org.unigrid.hedgehog.command.util.RestCommandFixture.Result;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
+import org.unigrid.hedgehog.model.option.BoardKeyEnvironment;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.KeyChange;
@@ -75,7 +76,7 @@ public class BoardKeysCommandLineTest {
 	public void before() {
 		buildIn(keys(0, 1));
 		asReleased();
-		SporkCommands.environmentKey(null);
+		BoardKeyEnvironment.isEmpty();
 	}
 
 	@AfterTry

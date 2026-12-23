@@ -61,8 +61,6 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import lombok.SneakyThrows;
-import mockit.Mock;
-import mockit.MockUp;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
 import net.jqwik.api.lifecycle.BeforeTry;
@@ -72,6 +70,7 @@ import org.apache.commons.lang3.SerializationUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.unigrid.hedgehog.Hedgehog;
 import org.unigrid.hedgehog.command.HedgehogCli;
+import org.unigrid.hedgehog.model.option.BoardKeyEnvironment;
 import org.unigrid.hedgehog.model.option.BoardKeyOptions;
 import org.unigrid.hedgehog.model.option.OptionsCli;
 import org.unigrid.hedgehog.jqwik.MockitHook;
@@ -124,11 +123,7 @@ public class SporkDbCommandTest {
 	public void fakeTheBoard() {
 		locker = FREE;
 
-		new MockUp<BoardKeyOptions>() {
-			@Mock String environmentKey() {
-				return null;
-			}
-		};
+		BoardKeyEnvironment.isEmpty();
 
 		OptionsCli.parse(List.of("util"), BOARD);
 		BoardKeysRecordFixture.inMemory();

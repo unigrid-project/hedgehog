@@ -72,6 +72,7 @@ public class BaseRestClientTest extends BaseMockedWeldTest {
 	protected static final Signature PROPOSER = keyPair();
 	protected static final Signature COSIGNER = keyPair();
 	protected static final Signature STRANGER = keyPair();
+	private static final String[] NETWORK_KEYS = { PROPOSER.getPublicKey(), COSIGNER.getPublicKey() };
 
 	@SneakyThrows
 	protected static Signature keyPair() {
@@ -152,11 +153,14 @@ public class BaseRestClientTest extends BaseMockedWeldTest {
 	}
 
 	protected static void mockNetworkKeys() {
-		new MockUp<NetworkKey>() {
-			@Mock public /* static */ String[] getPublicKeys() {
-				return new String[] { PROPOSER.getPublicKey(), COSIGNER.getPublicKey() };
-			}
-		};
+		/* The fake is made only where it is not in place, as making one takes longer than most requests */
+		if (NetworkKey.getPublicKeys() != NETWORK_KEYS) {
+			new MockUp<NetworkKey>() {
+				@Mock public /* static */ String[] getPublicKeys() {
+					return NETWORK_KEYS;
+				}
+			};
+		}
 	}
 
 	@BeforeProperty

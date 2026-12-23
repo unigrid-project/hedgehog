@@ -40,7 +40,7 @@ import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import org.unigrid.hedgehog.client.rest.ResponseOddityException;
-import org.unigrid.hedgehog.model.option.BoardKeyOptions;
+import org.unigrid.hedgehog.model.option.BoardKeyEnvironment;
 import org.unigrid.hedgehog.command.util.FakeSporkNode;
 import org.unigrid.hedgehog.command.util.RestCommandFixture;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Answer;
@@ -64,6 +64,7 @@ public final class SporkCommands {
 	public static final Signature COSIGNER = keyPair();
 	public static final Signature STRANGER = keyPair();
 
+	private static final String[] BOARD = { PROPOSER.getPublicKey(), COSIGNER.getPublicKey() };
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 
 	@SneakyThrows
@@ -73,25 +74,21 @@ public final class SporkCommands {
 
 	/* The proposer and the co-signer are the board, built into the release, and the environment gives no key */
 	public static void fakeTheBoard() {
-		new MockUp<NetworkKey>() {
-			@Mock public String[] getPublicKeys() {
-				return new String[] { PROPOSER.getPublicKey(), COSIGNER.getPublicKey() };
-			}
+		/* The fake is made only where it is not in place, as making one takes longer than most tests that need it. The
+		   built-in keys are asked first, as the others are read from an option that no test may have parsed. */
+		if (NetworkKey.getBuiltInKeys() != BOARD || NetworkKey.getPublicKeys() != BOARD) {
+			new MockUp<NetworkKey>() {
+				@Mock public String[] getPublicKeys() {
+					return BOARD;
+				}
 
-			@Mock public String[] getBuiltInKeys() {
-				return getPublicKeys();
-			}
-		};
+				@Mock public String[] getBuiltInKeys() {
+					return BOARD;
+				}
+			};
+		}
 
-		environmentKey(null);
-	}
-
-	public static void environmentKey(String key) {
-		new MockUp<BoardKeyOptions>() {
-			@Mock String environmentKey() {
-				return key;
-			}
-		};
+		BoardKeyEnvironment.isEmpty();
 	}
 
 	@SneakyThrows

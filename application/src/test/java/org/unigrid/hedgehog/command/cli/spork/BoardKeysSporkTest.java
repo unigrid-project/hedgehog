@@ -56,6 +56,7 @@ import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.JsonConfiguration;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
+import org.unigrid.hedgehog.model.option.BoardKeyEnvironment;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.KeyChange;
 import org.unigrid.hedgehog.model.spork.MintSupply;
@@ -80,7 +81,7 @@ public class BoardKeysSporkTest {
 	@BeforeTry
 	public void before() {
 		buildIn(keys(0, 1));
-		SporkCommands.environmentKey(null);
+		BoardKeyEnvironment.isEmpty();
 	}
 
 	@AfterTry

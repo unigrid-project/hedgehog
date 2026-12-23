@@ -43,6 +43,7 @@ import org.unigrid.hedgehog.model.crypto.Signature;
 public final class BoardKeysFixture {
 	public static final List<Signature> KEYS = keys(8);
 
+	private static volatile String[] builtIn;
 	private static final AtomicReference<Instant> LAST_STAMP = new AtomicReference<>(Instant.EPOCH);
 
 	@SneakyThrows
@@ -80,13 +81,16 @@ public final class BoardKeysFixture {
 
 	/* The keys that NetworkKey answers as built into the release, for as long as the test runs */
 	public static void buildIn(List<Signature> keys) {
-		final String[] builtIn = publicKeysOf(keys);
+		builtIn = publicKeysOf(keys);
 
-		new MockUp<NetworkKey>() {
-			@Mock public String[] getBuiltInKeys() {
-				return builtIn;
-			}
-		};
+		/* The fake is made only where it is not in place, as making one takes longer than most tests that need it */
+		if (NetworkKey.getBuiltInKeys() != builtIn) {
+			new MockUp<NetworkKey>() {
+				@Mock public String[] getBuiltInKeys() {
+					return builtIn;
+				}
+			};
+		}
 	}
 
 	/* A release that ships the chain given, read as the release reads its resource, and that builds in the keys that

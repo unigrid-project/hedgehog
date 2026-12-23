@@ -38,6 +38,7 @@ import org.unigrid.hedgehog.command.util.RestCommandFixture.Result;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
+import org.unigrid.hedgehog.model.option.BoardKeyEnvironment;
 import org.unigrid.hedgehog.model.spork.KeyChange;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.chainOf;
@@ -65,7 +66,7 @@ public class BoardKeysRecordCommandTest {
 	@BeforeTry
 	public void before() {
 		buildIn(keys(0, 1));
-		SporkCommands.environmentKey(null);
+		BoardKeyEnvironment.isEmpty();
 		directory = Jimfs.newFileSystem(Configuration.unix()).getPath("/data");
 	}
 

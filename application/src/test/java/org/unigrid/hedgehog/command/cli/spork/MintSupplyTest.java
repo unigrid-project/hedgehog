@@ -62,6 +62,7 @@ import org.unigrid.hedgehog.command.util.RestCommandFixture.Request;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Result;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 import org.unigrid.hedgehog.jqwik.MockitHook;
+import org.unigrid.hedgehog.model.option.BoardKeyEnvironment;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.MintSupply.SporkData;
@@ -185,7 +186,7 @@ public class MintSupplyTest {
 	public void takesTheKeyFromTheEnvironment() {
 		final FakeSporkNode node = new FakeSporkNode();
 
-		SporkCommands.environmentKey(PROPOSER.getPrivateKey());
+		BoardKeyEnvironment.holds(PROPOSER.getPrivateKey());
 		proposed(RestCommandFixture.run(subcommand(new GridSporkSet(), "-D", "7", "--first-version", NAME), node),
 			node, Type.MINT_SUPPLY);
 

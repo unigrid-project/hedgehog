@@ -31,8 +31,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import lombok.SneakyThrows;
-import mockit.Mock;
-import mockit.MockUp;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
 import net.jqwik.api.lifecycle.AfterTry;
@@ -47,6 +45,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import org.unigrid.hedgehog.Hedgehog;
 import org.unigrid.hedgehog.command.HedgehogCli;
+import org.unigrid.hedgehog.model.option.BoardKeyEnvironment;
 import org.unigrid.hedgehog.model.option.BoardKeyOptions;
 import org.unigrid.hedgehog.model.option.OptionsCli;
 import org.unigrid.hedgehog.jqwik.MockitHook;
@@ -82,11 +81,7 @@ public class BoardKeysCommandTest {
 
 	@BeforeTry
 	public void before() {
-		new MockUp<BoardKeyOptions>() {
-			@Mock String environmentKey() {
-				return null;
-			}
-		};
+		BoardKeyEnvironment.isEmpty();
 
 		OptionsCli.parse(List.of("util"), BOARD);
 		BoardKeysRecordFixture.inMemory();

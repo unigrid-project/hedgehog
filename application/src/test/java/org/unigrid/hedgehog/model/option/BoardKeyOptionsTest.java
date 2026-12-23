@@ -76,11 +76,7 @@ public class BoardKeyOptionsTest {
 	}
 
 	private static void environment(String value) {
-		new MockUp<BoardKeyOptions>() {
-			@Mock String environmentKey() {
-				return value;
-			}
-		};
+		BoardKeyEnvironment.holds(value);
 	}
 
 	@BeforeTry

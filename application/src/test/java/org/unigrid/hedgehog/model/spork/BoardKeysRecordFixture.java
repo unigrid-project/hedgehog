@@ -30,6 +30,8 @@ import mockit.MockUp;
    who runs the tests, which may hold a record of a network */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BoardKeysRecordFixture {
+	private static volatile Path directory;
+
 	static {
 		/* JMockit calls the fakes reflectively, but a test run only opens the packages of the tests it selects */
 		BoardKeysRecordFixture.class.getModule().addOpens(BoardKeysRecordFixture.class.getPackageName(),
@@ -43,11 +45,16 @@ public final class BoardKeysRecordFixture {
 		return directory;
 	}
 
-	public static void keepIn(Path directory) {
-		new MockUp<BoardKeysRecord>() {
-			@Mock Path directory() {
-				return directory;
-			}
-		};
+	/* The fake is made only where it is not in place, as making one takes longer than most tests that need it */
+	public static void keepIn(Path path) {
+		directory = path;
+
+		if (BoardKeysRecord.directory() != path) {
+			new MockUp<BoardKeysRecord>() {
+				@Mock Path directory() {
+					return directory;
+				}
+			};
+		}
 	}
 }
