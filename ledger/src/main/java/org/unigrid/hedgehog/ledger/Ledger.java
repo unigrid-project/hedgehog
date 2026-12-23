@@ -148,7 +148,7 @@ public final class Ledger implements ConsensusApp {
 	}
 
 	private boolean isPlainlyQuiet(long blockTime) {
-		return state.pool() == 0 && mempool.size() == 0 && state.dueMints(blockTime).isEmpty();
+		return mempool.size() == 0 && state.dueMints(blockTime).isEmpty();
 	}
 
 	/* A block is never dated before the tip */

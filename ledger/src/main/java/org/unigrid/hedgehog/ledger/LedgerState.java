@@ -776,7 +776,7 @@ public final class LedgerState {
 
 	private Optional<String> contentRejection(Block block) {
 		final int count = block.getTransactions().size();
-		final boolean mayBeEmpty = mayBeEmpty(block);
+		final boolean mayBeEmpty = emptyBlockDueAt(block.getTime());
 
 		if (count > Block.MAX_TRANSACTIONS || (count == 0 && !mayBeEmpty)) {
 			return Optional.of("A block holds " + (mayBeEmpty ? 0 : 1) + " to " + Block.MAX_TRANSACTIONS
@@ -793,12 +793,6 @@ public final class LedgerState {
 	/* A block with nothing in it exists to pay out fees that wait, or to close a round that holds votes once its time
 	   is over, so a quiet chain holds back neither. The votes leave with the round, so that makes at most one empty
 	   block a round, and none on a quiet chain where nobody votes. */
-	private boolean mayBeEmpty(Block block) {
-		return emptyBlockDueAt(block.getTime());
-	}
-
-	/* A block of this time is due even with nothing in it, to pay out the fees that wait or to close a round that
-	   holds votes */
 	public boolean emptyBlockDueAt(long blockTime) {
 		return pool > 0 || closesRoundWithVotes(blockTime);
 	}

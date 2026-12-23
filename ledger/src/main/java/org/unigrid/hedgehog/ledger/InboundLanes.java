@@ -99,7 +99,7 @@ final class InboundLanes {
 	   that all peers share, and is refused. This runs on the thread of the caller and holds nothing up. */
 	void inbound(LedgerPeer from, Kind kind, int bytes, Admission admission, BooleanSupplier known, Runnable handler,
 		Runnable refused) {
-		final String peer = idOf(from);
+		final String peer = PeerView.idOf(from);
 		final long size = Math.max(1, bytes);
 		final boolean junk = admission == Admission.JUNK;
 
@@ -123,14 +123,6 @@ final class InboundLanes {
 
 			stopPosting();
 			throw e;
-		}
-	}
-
-	private static String idOf(LedgerPeer peer) {
-		try {
-			return peer.id();
-		} catch (RuntimeException e) {
-			return null;
 		}
 	}
 
