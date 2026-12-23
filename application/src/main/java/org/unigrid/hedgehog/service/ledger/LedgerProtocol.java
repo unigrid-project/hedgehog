@@ -19,12 +19,11 @@
 package org.unigrid.hedgehog.service.ledger;
 
 import io.netty.channel.Channel;
-import io.netty.incubator.codec.quic.QuicChannel;
 import io.netty.util.Attribute;
 import io.netty.util.AttributeKey;
 import java.util.Optional;
-import javax.net.ssl.SSLEngine;
 import org.unigrid.hedgehog.model.Network;
+import org.unigrid.hedgehog.model.network.PeerProtocol;
 
 /* The capability gate of the ledger. A node offers the ledger protocol, `Network.LEDGER_PROTOCOL`, first among the
    protocols of the handshake of a QUIC connection, and the other end settles on it only if it offers it too: a node of
@@ -48,19 +47,10 @@ public final class LedgerProtocol {
 		final Attribute<Boolean> settled = connection.attr(NEGOTIATED_KEY);
 
 		if (settled.get() == null) {
-			agreedOn(connection).ifPresent(protocol -> settled.set(Network.LEDGER_PROTOCOL.equals(protocol)));
+			PeerProtocol.agreedOn(connection).ifPresent(protocol -> settled.set(
+				Network.LEDGER_PROTOCOL.equals(protocol)));
 		}
 
 		return Boolean.TRUE.equals(settled.get());
-	}
-
-	/* The protocol that the handshake of a QUIC connection settled on, once it has */
-	public static Optional<String> agreedOn(final Channel connection) {
-		if (connection instanceof QuicChannel quic) {
-			return Optional.ofNullable(quic.sslEngine()).map(SSLEngine::getApplicationProtocol)
-				.filter(protocol -> !protocol.isEmpty());
-		}
-
-		return Optional.empty();
 	}
 }

@@ -25,6 +25,7 @@ import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.unigrid.hedgehog.model.Network;
+import org.unigrid.hedgehog.model.network.PeerProtocol;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.service.ledger.LedgerProtocol;
 
@@ -53,7 +54,7 @@ public final class SporkProtocol {
 		final Attribute<Boolean> settled = connection.attr(NEGOTIATED_KEY);
 
 		if (settled.get() == null) {
-			LedgerProtocol.agreedOn(connection).ifPresent(protocol -> settled.set(
+			PeerProtocol.agreedOn(connection).ifPresent(protocol -> settled.set(
 				Network.SPORK_PROTOCOL.equals(protocol) || Network.PROXY_PROTOCOL.equals(protocol)));
 		}
 

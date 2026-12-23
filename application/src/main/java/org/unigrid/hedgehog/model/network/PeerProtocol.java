@@ -36,9 +36,8 @@ public final class PeerProtocol {
 
 	/* For a stream or the QUIC connection it belongs to */
 	public static boolean speaksProxy(final Channel channel) {
-		return connectionOf(channel).map(QuicChannel::sslEngine).map(SSLEngine::getApplicationProtocol)
-			.filter(protocol -> Network.PROXY_PROTOCOL.equals(protocol)
-				|| Network.LEDGER_PROTOCOL.equals(protocol)).isPresent();
+		return agreedOn(channel).filter(protocol -> Network.PROXY_PROTOCOL.equals(protocol)
+			|| Network.LEDGER_PROTOCOL.equals(protocol)).isPresent();
 	}
 
 	/* The protocol that the connection settled on, for a stream or the QUIC connection it belongs to */
