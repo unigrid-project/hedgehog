@@ -287,7 +287,7 @@ public class SocksCommandTest {
 	@Example
 	public void shouldFailACommandTheTunnelThrowsOn() {
 		final EmbeddedChannel client = new EmbeddedChannel(new Socks5CommandRequestDecoder(),
-			new SocksCommandHandler((destination, country, listener) -> {
+			new SocksCommandHandler((StreamsOnly) (destination, country, listener) -> {
 				throw new IllegalStateException("The tunnel is down");
 			}));
 
@@ -302,7 +302,7 @@ public class SocksCommandTest {
 	public void shouldLogOnlyTheClassOfATunnelThatThrowsOnACommand() {
 		final Queue<SubstituteLoggingEvent> events = new ArrayDeque<>();
 		final EmbeddedChannel client = new EmbeddedChannel(new Socks5CommandRequestDecoder(),
-			new SocksCommandHandler((destination, country, listener) -> {
+			new SocksCommandHandler((StreamsOnly) (destination, country, listener) -> {
 				throw new IllegalStateException("The tunnel is down");
 			}, UdpBinder.NIO, new SubstituteLogger("socks", events, false)));
 
@@ -557,7 +557,7 @@ public class SocksCommandTest {
 
 	@Example
 	public void shouldOpenAStreamWhoseTunnelConnectsBeforeOpenReturns() {
-		final Tunnel eager = (destination, country, listener) -> {
+		final StreamsOnly eager = (destination, country, listener) -> {
 			final TunnelStream stream = tunnel.open(destination, country, listener);
 
 			listener.connected(BOUND);

@@ -64,14 +64,14 @@ public class SocksPacingTest {
 	}
 
 	private EmbeddedChannel client() {
-		return new EmbeddedChannel(new Socks5CommandRequestDecoder(), new SocksCommandHandler(this::open));
+		return new EmbeddedChannel(new Socks5CommandRequestDecoder(), new SocksCommandHandler((StreamsOnly) this::open));
 	}
 
 	/* A client whose writes are held back, as a socket that has not sent them yet would, so that a close that
 	   waits for them leaves it open */
 	private EmbeddedChannel heldClient() {
 		final EmbeddedChannel client = new EmbeddedChannel(new HeldWrites(), new Socks5CommandRequestDecoder(),
-			new SocksCommandHandler(this::open));
+			new SocksCommandHandler((StreamsOnly) this::open));
 
 		client.writeInbound(SocksCommandTest.request(Socks5CommandType.CONNECT, TARGET));
 		return client;
@@ -354,7 +354,7 @@ public class SocksPacingTest {
 	public void shouldPassEveryWritabilityChangeOnDownThePipeline() {
 		final List<Boolean> passed = new ArrayList<>();
 		final EmbeddedChannel client = new EmbeddedChannel(new Socks5CommandRequestDecoder(),
-			new SocksCommandHandler(this::open), new ChannelInboundHandlerAdapter() {
+			new SocksCommandHandler((StreamsOnly) this::open), new ChannelInboundHandlerAdapter() {
 				@Override
 				public void channelWritabilityChanged(ChannelHandlerContext ctx) {
 					passed.add(ctx.channel().isWritable());

@@ -16,36 +16,35 @@
     If not, see <http://www.gnu.org/licenses/> and <https://github.com/unigrid-project/hedgehog>.
  */
 
-package org.unigrid.hedgehog.proxy.socks;
+package org.unigrid.hedgehog.server.socks;
 
-import java.util.Objects;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import lombok.Getter;
 import org.unigrid.hedgehog.proxy.session.SocksAddress;
+import org.unigrid.hedgehog.proxy.socks.AssociationListener;
+import org.unigrid.hedgehog.proxy.socks.AssociationStream;
+import org.unigrid.hedgehog.proxy.socks.Tunnel;
+import org.unigrid.hedgehog.proxy.socks.TunnelFailure;
+import org.unigrid.hedgehog.proxy.socks.TunnelListener;
+import org.unigrid.hedgehog.proxy.socks.TunnelStream;
 
-/* Fails every stream and association before open or associate returns, so a caller must not assume it holds the
-   handle when failed is told; the handle it hands back takes nothing and ends nothing */
-final class RefusingTunnel implements Tunnel, TunnelStream, AssociationStream {
-	private final TunnelFailure failure;
-
-	RefusingTunnel(TunnelFailure failure) {
-		this.failure = Objects.requireNonNull(failure, "failure");
-	}
+/* Allows no stream, and keeps the country each was asked for in */
+@Getter
+final class RefusingTunnel implements Tunnel, TunnelStream {
+	private final List<Optional<String>> asked = new CopyOnWriteArrayList<>();
 
 	@Override
 	public TunnelStream open(SocksAddress destination, Optional<String> country, TunnelListener listener) {
-		listener.failed(failure);
+		asked.add(country);
+		listener.failed(TunnelFailure.NOT_ALLOWED);
 		return this;
 	}
 
 	@Override
 	public AssociationStream associate(Optional<String> country, AssociationListener listener) {
-		listener.failed(failure);
-		return this;
-	}
-
-	@Override
-	public boolean send(SocksAddress destination, byte[] bytes) {
-		return false;
+		throw new UnsupportedOperationException("No test asks for an association");
 	}
 
 	@Override

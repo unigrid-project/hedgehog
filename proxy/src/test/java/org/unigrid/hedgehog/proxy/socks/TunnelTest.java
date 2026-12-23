@@ -18,25 +18,17 @@
 
 package org.unigrid.hedgehog.proxy.socks;
 
-import io.netty.handler.codec.socksx.v5.Socks5AddressType;
 import io.netty.handler.codec.socksx.v5.Socks5CommandStatus;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.constraints.IntRange;
 import org.unigrid.hedgehog.proxy.Expect;
 import org.unigrid.hedgehog.proxy.session.CloseReason;
-import org.unigrid.hedgehog.proxy.session.SocksAddress;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 
 public class TunnelTest {
-	private static final SocksAddress TARGET = new SocksAddress(Socks5AddressType.DOMAIN, "example.org", 443);
-
 	@Example
 	public void shouldNameTheSocksReplyOfEveryFailure() {
 		assertThat(TunnelFailure.NOT_ALLOWED.status(), is(Socks5CommandStatus.FORBIDDEN));
@@ -58,11 +50,6 @@ public class TunnelTest {
 	public void shouldTakeTheFirstAndLastUnknownRepliesAsGeneralFailures() {
 		shouldTakeAnUnknownReplyAsAGeneralFailure(9);
 		shouldTakeAnUnknownReplyAsAGeneralFailure(255);
-	}
-
-	@Example
-	public void shouldRefuseToBuildARefusingTunnelWithoutAFailure() {
-		Expect.assertThrows(NullPointerException.class, () -> Tunnel.refusing(null));
 	}
 
 	@Example
@@ -98,103 +85,8 @@ public class TunnelTest {
 		Expect.assertThrows(NullPointerException.class, () -> TunnelFailure.of((CloseReason) null));
 	}
 
-	@Example
-	public void shouldFailEveryStreamOfARefusingTunnelAtOnceWithItsOwnFailure() {
-		for (TunnelFailure failure : TunnelFailure.values()) {
-			final List<String> heard = new ArrayList<>();
-			final TunnelStream stream = Tunnel.refusing(failure).open(TARGET, Optional.of("SE"), listenerOf(heard));
-
-			assertThat(heard, equalTo(List.of("failed " + failure)));
-			stream.write(new byte[] { 1 });
-			stream.setReadable(true);
-			stream.close();
-			assertThat(heard, equalTo(List.of("failed " + failure)));
-			assertThat(stream.isWritable(), is(false));
-		}
-	}
-
 	private static void pair(TunnelFailure failure, Socks5CommandStatus status) {
 		assertThat(failure.status(), is(status));
 		assertThat(TunnelFailure.of(status), is(failure));
-	}
-
-	private static TunnelListener listenerOf(List<String> heard) {
-		return new TunnelListener() {
-			@Override
-			public void connected(SocksAddress bound) {
-				heard.add("connected");
-			}
-
-			@Override
-			public void failed(TunnelFailure failure) {
-				heard.add("failed " + failure);
-			}
-
-			@Override
-			public void received(byte[] bytes) {
-				heard.add("received");
-			}
-
-			@Override
-			public void writabilityChanged(boolean writable) {
-				heard.add("writable " + writable);
-			}
-
-			@Override
-			public void closed() {
-				heard.add("closed");
-			}
-		};
-	}
-
-	/* What the front end heard once associate returned; the handle it got takes no datagram and the front end hears
-	   nothing more, whatever it does with it */
-	private static List<String> associated(Tunnel tunnel) {
-		final List<String> heard = new ArrayList<>();
-		final AssociationStream association = tunnel.associate(Optional.of("SE"), new AssociationListener() {
-			@Override
-			public void opened() {
-				heard.add("opened");
-			}
-
-			@Override
-			public void failed(TunnelFailure failure) {
-				heard.add("failed " + failure);
-			}
-
-			@Override
-			public void received(SocksAddress source, byte[] bytes) {
-				heard.add("received");
-			}
-
-			@Override
-			public void closed() {
-				heard.add("closed");
-			}
-		});
-		final List<String> told = List.copyOf(heard);
-
-		assertThat(association.send(TARGET, new byte[] { 1 }), is(false));
-		assertThat(association.send(TARGET, new byte[0]), is(false));
-		association.close();
-		association.close();
-		assertThat(heard, equalTo(told));
-		return told;
-	}
-
-	@Example
-	public void shouldFailEveryAssociationOfARefusingTunnelAtOnceWithItsOwnFailure() {
-		for (TunnelFailure failure : TunnelFailure.values()) {
-			assertThat(associated(Tunnel.refusing(failure)), equalTo(List.of("failed " + failure)));
-		}
-	}
-
-	@Example
-	public void shouldRefuseEveryAssociationOfATunnelThatRelaysNoDatagrams() {
-		final Tunnel streamsOnly = (destination, country, listener) -> {
-			throw new AssertionError("An association opened a stream");
-		};
-
-		assertThat(associated(streamsOnly), equalTo(List.of("failed COMMAND_UNSUPPORTED")));
 	}
 }
