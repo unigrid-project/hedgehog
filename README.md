@@ -30,13 +30,12 @@ __In development or planned:__
 </p>
 
 ## Documentation
-How the board makes a mint is described in [Minting](documentation/minting.md).
-
 The [wiki](https://github.com/unigrid-project/hedgehog/wiki) gives a short overview of each part:
 
 - [Architecture overview](https://github.com/unigrid-project/hedgehog/wiki/Architecture-overview)
 - [Peer-to-peer network protocol](https://github.com/unigrid-project/hedgehog/wiki/Peer-to-peer-network-protocol)
 - [Grid sporks](https://github.com/unigrid-project/hedgehog/wiki/Grid-sporks)
+- [Board instructions](https://github.com/unigrid-project/hedgehog/wiki/Board-instructions) and [Minting with the mint spork](https://github.com/unigrid-project/hedgehog/wiki/Minting-with-the-mint-spork)
 - [REST interface](https://github.com/unigrid-project/hedgehog/wiki/REST-interface)
 - [Network storage](https://github.com/unigrid-project/hedgehog/wiki/Network-storage) and [Erasure coding](https://github.com/unigrid-project/hedgehog/wiki/Erasure-coding)
 - [S3 endpoint](https://github.com/unigrid-project/hedgehog/wiki/S3-endpoint)
