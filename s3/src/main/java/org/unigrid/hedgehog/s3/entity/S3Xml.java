@@ -21,8 +21,10 @@ package org.unigrid.hedgehog.s3.entity;
 import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.UnmarshallerHandler;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.xml.XMLConstants;
@@ -83,6 +85,10 @@ public final class S3Xml {
 	@SneakyThrows(JAXBException.class)
 	private static JAXBContext context(final Class<?> type) {
 		return JAXBContext.newInstance(type);
+	}
+
+	public static <T> T read(final Class<T> type, final String document) throws IOException, MalformedXmlException {
+		return read(type, new ByteArrayInputStream(document.getBytes(StandardCharsets.UTF_8)));
 	}
 
 	public static <T> T read(final Class<T> type, final InputStream input) throws IOException, MalformedXmlException {

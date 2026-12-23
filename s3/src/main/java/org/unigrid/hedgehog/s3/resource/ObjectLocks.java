@@ -40,6 +40,7 @@ import org.unigrid.hedgehog.s3.entity.LegalHold;
 import org.unigrid.hedgehog.s3.entity.MalformedXmlException;
 import org.unigrid.hedgehog.s3.entity.ObjectLockConfiguration;
 import org.unigrid.hedgehog.s3.entity.ObjectLockRule;
+import org.unigrid.hedgehog.s3.entity.S3Xml;
 import org.unigrid.hedgehog.s3.entity.TimestampAdapter;
 import org.unigrid.hedgehog.s3.error.S3ErrorCode;
 import org.unigrid.hedgehog.s3.error.S3Exception;
@@ -90,7 +91,7 @@ final class ObjectLocks {
 
 		final String document = Requests.digestedXml(request);
 
-		validate(Requests.parse(ObjectLockConfiguration.class, document));
+		validate(S3Xml.read(ObjectLockConfiguration.class, document));
 		namespace.updateBucket(name, bucket -> {
 			if (!bucket.objectLock() && bucket.versioning() != Versioning.ENABLED) {
 				throw new S3Exception(S3ErrorCode.InvalidBucketState, "Versioning must be 'Enabled' on the "
@@ -191,7 +192,7 @@ final class ObjectLocks {
 		requireLock(Requests.bucket(namespace, bucket));
 
 		final Instant now = Requests.now(clock);
-		final Retention next = retention(Requests.parse(org.unigrid.hedgehog.s3.entity.Retention.class,
+		final Retention next = retention(S3Xml.read(org.unigrid.hedgehog.s3.entity.Retention.class,
 			Requests.digestedXml(request)), now);
 		final boolean bypass = bypassing(request);
 
@@ -209,7 +210,7 @@ final class ObjectLocks {
 
 		requireLock(Requests.bucket(namespace, bucket));
 
-		final boolean held = status(Requests.parse(LegalHold.class, Requests.digestedXml(request)).getStatus(),
+		final boolean held = status(S3Xml.read(LegalHold.class, Requests.digestedXml(request)).getStatus(),
 			new S3Exception(S3ErrorCode.MalformedXML));
 
 		return change(bucket, key, query, current -> current.toBuilder().legalHold(held).build());

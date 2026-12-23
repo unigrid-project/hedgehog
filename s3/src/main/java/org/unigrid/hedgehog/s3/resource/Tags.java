@@ -23,7 +23,6 @@ import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -132,9 +131,7 @@ final class Tags {
 
 	/* The tags a browser form upload keeps from its tagging field, which holds the document form */
 	static Map<String, String> field(final String document) throws IOException, MalformedXmlException {
-		return validate(collected(S3Xml.read(Tagging.class, new ByteArrayInputStream(document
-			.getBytes(StandardCharsets.UTF_8)))), MAX_OBJECT_TAGS
-		);
+		return validate(collected(S3Xml.read(Tagging.class, document)), MAX_OBJECT_TAGS);
 	}
 
 	static boolean replaced(final HttpHeaders headers) {

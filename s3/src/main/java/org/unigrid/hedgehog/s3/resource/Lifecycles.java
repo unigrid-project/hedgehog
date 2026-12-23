@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.util.Optional;
 import org.unigrid.hedgehog.s3.entity.LifecycleConfiguration;
 import org.unigrid.hedgehog.s3.entity.MalformedXmlException;
+import org.unigrid.hedgehog.s3.entity.S3Xml;
 import org.unigrid.hedgehog.s3.error.S3ErrorCode;
 import org.unigrid.hedgehog.s3.error.S3Exception;
 import org.unigrid.hedgehog.s3.index.Bucket;
@@ -51,7 +52,7 @@ final class Lifecycles {
 
 		final String document = Requests.digestedXml(request);
 
-		Lifecycle.rules(Requests.parse(LifecycleConfiguration.class, document));
+		Lifecycle.rules(S3Xml.read(LifecycleConfiguration.class, document));
 		namespace.updateBucket(name, bucket -> bucket.configured(Bucket.LIFECYCLE, document));
 		return Response.ok().build();
 	}

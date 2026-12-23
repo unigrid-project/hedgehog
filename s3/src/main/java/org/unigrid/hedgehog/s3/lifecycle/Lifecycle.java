@@ -18,9 +18,7 @@
 
 package org.unigrid.hedgehog.s3.lifecycle;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -76,9 +74,8 @@ public final class Lifecycle {
 	public static List<Rule> enabled(final Bucket bucket) throws IOException, MalformedXmlException {
 		final String document = bucket.configurations().get(Bucket.LIFECYCLE);
 
-		return Objects.isNull(document) ? List.of() : rules(S3Xml.read(LifecycleConfiguration.class,
-			new ByteArrayInputStream(document.getBytes(StandardCharsets.UTF_8)))).stream().filter(Rule::enabled)
-			.toList();
+		return Objects.isNull(document) ? List.of() : rules(S3Xml.read(LifecycleConfiguration.class, document))
+			.stream().filter(Rule::enabled).toList();
 	}
 
 	private static Rule rule(final LifecycleRule rule) {

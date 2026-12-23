@@ -34,6 +34,7 @@ import java.util.function.BiConsumer;
 import org.unigrid.hedgehog.s3.entity.CORSConfiguration;
 import org.unigrid.hedgehog.s3.entity.CORSRule;
 import org.unigrid.hedgehog.s3.entity.MalformedXmlException;
+import org.unigrid.hedgehog.s3.entity.S3Xml;
 import org.unigrid.hedgehog.s3.error.S3ErrorCode;
 import org.unigrid.hedgehog.s3.error.S3Exception;
 import org.unigrid.hedgehog.s3.index.Bucket;
@@ -189,7 +190,7 @@ final class Cors {
 
 		final String document = Requests.digestedXml(request);
 
-		validate(Requests.parse(CORSConfiguration.class, document));
+		validate(S3Xml.read(CORSConfiguration.class, document));
 		namespace.updateBucket(name, bucket -> bucket.configured(Bucket.CORS, document));
 		return Response.ok().build();
 	}

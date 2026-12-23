@@ -135,14 +135,10 @@ final class Requests {
 		return new String(body(request), StandardCharsets.UTF_8);
 	}
 
-	static <T> T parse(final Class<T> type, final String document) throws IOException, MalformedXmlException {
-		return S3Xml.read(type, new ByteArrayInputStream(document.getBytes(StandardCharsets.UTF_8)));
-	}
-
 	/* A configuration a bucket keeps was parsed before it was kept, so it parses again */
 	@SneakyThrows({IOException.class, MalformedXmlException.class})
 	static <T> T kept(final Class<T> type, final String document) {
-		return parse(type, document);
+		return S3Xml.read(type, document);
 	}
 
 	/* Whether the body comes with Content-MD5 or a checksum, in a header or a trailer */
