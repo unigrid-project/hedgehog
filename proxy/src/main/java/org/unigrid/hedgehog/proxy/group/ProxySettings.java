@@ -30,16 +30,16 @@ public record ProxySettings(int groupSize, long reorganizePeriodSeconds, int cha
 	public static final int UDP = 0x02;
 	public static final ProxySettings DEFAULTS = new ProxySettings(8, 3600, 4, 16, 32L * 1024 * 1024, 30, 16 * 1024,
 		300, CONNECT | UDP);
-
-	private static final int KNOWN_FLAGS = CONNECT | UDP;
-	private static final int MAX_UNSIGNED_SHORT = 0xFFFF;
-	private static final long MAX_UNSIGNED_INT = 0xFFFF_FFFFL;
-	private static final long MIN_ENTRY_BYTES = 1024;
-	private static final long MAX_ENTRY_BYTES = 1024 * 1024;
+	public static final int MAX_UNSIGNED_SHORT = 0xFFFF;
+	public static final long MAX_UNSIGNED_INT = 0xFFFF_FFFFL;
+	public static final long MIN_ENTRY_BYTES = 1024;
+	public static final long MAX_ENTRY_BYTES = 1024 * 1024;
 
 	/* An exit keeps room for what it relays, at least one of the largest entries, beside its own entries, so a chain
 	   of fewer than four of them can leave it no room for one of its own and stall its sessions */
-	private static final long MIN_LARGEST_ENTRIES = 4;
+	public static final long MIN_LARGEST_ENTRIES = 4;
+
+	private static final int KNOWN_FLAGS = CONNECT | UDP;
 
 	public ProxySettings {
 		requireBetween("groupSize", groupSize, 1, MAX_UNSIGNED_SHORT);
