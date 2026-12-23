@@ -24,7 +24,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import org.unigrid.hedgehog.model.gridnode.Gridnode;
 import org.unigrid.hedgehog.model.network.GridnodeChannels;
@@ -39,7 +39,6 @@ import org.unigrid.hedgehog.model.network.packet.HasFragment;
 import org.unigrid.hedgehog.model.network.packet.StorageAck;
 import org.unigrid.hedgehog.model.network.packet.StoreFragment;
 import org.unigrid.hedgehog.model.storage.GroupId;
-import org.unigrid.hedgehog.model.storage.StorageStatus;
 
 /* Topology never lists the node itself, so the local gridnode is answered by its own keeper in-process */
 public class NettyFragmentTransport implements FragmentTransport {
@@ -70,8 +69,7 @@ public class NettyFragmentTransport implements FragmentTransport {
 		final StoreFragment request = StoreFragment.builder().requestId(pending.nextRequestId()).fragment(fragment)
 			.build();
 
-		return route(target, request, StorageAck.class, keeper -> StorageAck.builder()
-			.requestId(request.getRequestId()).status(keeper.store(fragment)).build());
+		return route(target, request, StorageAck.class, StorageAnswers::store);
 	}
 
 	@Override
@@ -79,8 +77,7 @@ public class NettyFragmentTransport implements FragmentTransport {
 		final FetchFragment request = FetchFragment.builder().requestId(pending.nextRequestId()).groupId(groupId)
 			.build();
 
-		return route(target, request, FragmentReply.class,
-			keeper -> fetched(request.getRequestId(), keeper.fetch(groupId)));
+		return route(target, request, FragmentReply.class, StorageAnswers::fetch);
 	}
 
 	@Override
@@ -88,8 +85,7 @@ public class NettyFragmentTransport implements FragmentTransport {
 		final HasFragment request = HasFragment.builder().requestId(pending.nextRequestId()).groupIds(groupIds)
 			.build();
 
-		return route(target, request, FragmentStatus.class, keeper -> FragmentStatus.builder()
-			.requestId(request.getRequestId()).entries(keeper.census(groupIds)).build());
+		return route(target, request, FragmentStatus.class, StorageAnswers::has);
 	}
 
 	@Override
@@ -99,22 +95,14 @@ public class NettyFragmentTransport implements FragmentTransport {
 		final DeleteGroup request = DeleteGroup.builder().requestId(pending.nextRequestId()).groupId(groupId)
 			.publicKey(publicKey).timestamp(timestamp).signature(signature).build();
 
-		return route(target, request, StorageAck.class, keeper -> StorageAck.builder()
-			.requestId(request.getRequestId())
-			.status(keeper.delete(groupId, publicKey, timestamp, signature)).build());
+		return route(target, request, StorageAck.class, StorageAnswers::delete);
 	}
 
-	private static FragmentReply fetched(final long requestId, final Optional<byte[]> fragment) {
-		return FragmentReply.builder().requestId(requestId)
-			.status(fragment.isPresent() ? StorageStatus.OK : StorageStatus.NOT_FOUND)
-			.fragment(fragment.orElse(new byte[0])).build();
-	}
-
-	private <T extends Correlated> CompletableFuture<T> route(final Gridnode target, final Correlated request,
-		final Class<T> type, final Function<FragmentKeeper, T> answer) {
+	private <R extends Correlated, T extends Correlated> CompletableFuture<T> route(final Gridnode target,
+		final R request, final Class<T> type, final BiFunction<FragmentKeeper, R, T> answer) {
 
 		if (isSelf(target)) {
-			return CompletableFuture.supplyAsync(() -> answer.apply(localKeeper.get()), IN_PLACE);
+			return CompletableFuture.supplyAsync(() -> answer.apply(localKeeper.get(), request), IN_PLACE);
 		}
 
 		return send(target, request, type);

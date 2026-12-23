@@ -34,14 +34,16 @@ import org.unigrid.hedgehog.model.network.codec.StorageAckDecoder;
 import org.unigrid.hedgehog.model.network.codec.StorageAckEncoder;
 import org.unigrid.hedgehog.model.network.codec.StoreFragmentDecoder;
 import org.unigrid.hedgehog.model.network.codec.StoreFragmentEncoder;
-import org.unigrid.hedgehog.transport.handler.DeleteGroupChannelHandler;
-import org.unigrid.hedgehog.transport.handler.FetchFragmentChannelHandler;
-import org.unigrid.hedgehog.transport.handler.HasFragmentChannelHandler;
-import org.unigrid.hedgehog.transport.handler.StorageResponseChannelHandler;
-import org.unigrid.hedgehog.transport.handler.StoreFragmentChannelHandler;
+import org.unigrid.hedgehog.model.network.packet.DeleteGroup;
+import org.unigrid.hedgehog.model.network.packet.FetchFragment;
 import org.unigrid.hedgehog.model.network.packet.FragmentReply;
 import org.unigrid.hedgehog.model.network.packet.FragmentStatus;
+import org.unigrid.hedgehog.model.network.packet.HasFragment;
 import org.unigrid.hedgehog.model.network.packet.StorageAck;
+import org.unigrid.hedgehog.model.network.packet.StoreFragment;
+import org.unigrid.hedgehog.service.storage.StorageAnswers;
+import org.unigrid.hedgehog.transport.handler.StorageRequestChannelHandler;
+import org.unigrid.hedgehog.transport.handler.StorageResponseChannelHandler;
 
 public final class StoragePipeline {
 	private StoragePipeline() {
@@ -58,8 +60,10 @@ public final class StoragePipeline {
 			new FragmentStatusEncoder(), new FragmentStatusDecoder(),
 			new DeleteGroupEncoder(), new DeleteGroupDecoder(),
 			new StorageAckEncoder(), new StorageAckDecoder(),
-			new StoreFragmentChannelHandler(), new FetchFragmentChannelHandler(),
-			new HasFragmentChannelHandler(), new DeleteGroupChannelHandler(),
+			new StorageRequestChannelHandler<>(StoreFragment.class, StorageAnswers::store),
+			new StorageRequestChannelHandler<>(FetchFragment.class, StorageAnswers::fetch),
+			new StorageRequestChannelHandler<>(HasFragment.class, StorageAnswers::has),
+			new StorageRequestChannelHandler<>(DeleteGroup.class, StorageAnswers::delete),
 			new StorageResponseChannelHandler<>(StorageAck.class),
 			new StorageResponseChannelHandler<>(FragmentReply.class),
 			new StorageResponseChannelHandler<>(FragmentStatus.class));

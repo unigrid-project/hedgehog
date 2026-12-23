@@ -58,7 +58,11 @@ public class PeerActivityHandler extends ChannelDuplexHandler {
 		private final int bytes;
 
 		private int out() {
-			return bytes - buffer.readableBytes();
+			return bytes - waiting();
+		}
+
+		private int waiting() {
+			return buffer.readableBytes();
 		}
 	}
 
@@ -68,6 +72,13 @@ public class PeerActivityHandler extends ChannelDuplexHandler {
 		final Optional<Piece> leaving = Optional.ofNullable(stream.attr(LEAVING_KEY).get()).map(Deque::peek);
 
 		return whole + leaving.map(Piece::out).orElse(0);
+	}
+
+	/* What was written to the stream and has not left it, to be asked on the event loop of the stream. A stream of a
+	   connection between nodes tells only that it takes no more, and not by how much. */
+	public static long waitingOf(Channel stream) {
+		return Optional.ofNullable(stream.attr(LEAVING_KEY).get()).stream().flatMap(Deque::stream)
+			.mapToLong(Piece::waiting).sum();
 	}
 
 	@Override
