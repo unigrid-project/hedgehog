@@ -458,6 +458,12 @@
 					<forkCount>${system.numcores}</forkCount>
 					<systemPropertyVariables>
 						<testoutput.target>${project.build.directory}</testoutput.target>
+						<!-- Every test server makes two certificates, which takes most of its start with keys of 2048 bits -->
+						<io.netty.handler.ssl.util.selfSignedKeyStrength>1024</io.netty.handler.ssl.util.selfSignedKeyStrength>
+						<!-- And the key store that holds each key encrypts it in thousands of rounds, to be read back at once -->
+						<keystore.pkcs12.certPbeIterationCount>1</keystore.pkcs12.certPbeIterationCount>
+						<keystore.pkcs12.keyPbeIterationCount>1</keystore.pkcs12.keyPbeIterationCount>
+						<keystore.pkcs12.macIterationCount>1</keystore.pkcs12.macIterationCount>
 						<!-- Picocli takes the bash of a Windows runner for a terminal and colours what the tests read -->
 						<picocli.ansi>false</picocli.ansi>
 					</systemPropertyVariables>
