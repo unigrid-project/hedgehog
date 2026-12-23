@@ -33,7 +33,7 @@ import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.BeforeTry;
+import net.jqwik.api.lifecycle.BeforeContainer;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -77,8 +77,8 @@ public class SporkRecipientsTest {
 	}
 
 	/* The sporks of these tests are signed by no one, and stand for sporks that count */
-	@BeforeTry
-	public void countEverySpork() {
+	@BeforeContainer
+	private static void countEverySpork() {
 		new MockUp<GridSpork>() {
 			@Mock public boolean isCounting() {
 				return true;

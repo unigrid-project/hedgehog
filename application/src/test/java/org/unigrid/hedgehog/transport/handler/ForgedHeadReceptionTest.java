@@ -32,7 +32,7 @@ import mockit.Mock;
 import mockit.MockUp;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.BeforeTry;
+import net.jqwik.api.lifecycle.BeforeContainer;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.apache.commons.lang3.SerializationUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -73,8 +73,8 @@ public class ForgedHeadReceptionTest {
 		return new Signature();
 	}
 
-	@BeforeTry
-	public void fakeTheBoard() {
+	@BeforeContainer
+	private static void fakeTheBoard() {
 		new MockUp<NetworkKey>() {
 			@Mock public String[] getPublicKeys() {
 				return new String[] { FIRST.getPublicKey(), SECOND.getPublicKey() };

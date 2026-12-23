@@ -39,7 +39,7 @@ import mockit.Mock;
 import mockit.MockUp;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.BeforeTry;
+import net.jqwik.api.lifecycle.BeforeContainer;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -76,8 +76,8 @@ public class RegisterQuicChannelInitializerTest {
 	}
 
 	/* What the stream asks of the node once its schedules are set up is of no concern here, and there is none to ask */
-	@BeforeTry
-	public void withoutANode() {
+	@BeforeContainer
+	private static void withoutANode() {
 		new MockUp<CDIUtil>() {
 			@Mock void resolveAndRun(Class<?> type, Consumer<?> consumer) { }
 		};

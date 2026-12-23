@@ -47,6 +47,7 @@ import net.jqwik.api.Arbitrary;
 import mockit.Mock;
 import mockit.MockUp;
 import net.jqwik.api.Example;
+import net.jqwik.api.lifecycle.BeforeContainer;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
@@ -95,6 +96,8 @@ public class SporkLedgerAuthorityTest {
 	private static final int SECONDS_OF_AN_ENTRY = 100;
 	private static final long DUE_OF_AN_ENTRY = SECONDS_OF_AN_ENTRY * 1000L;
 	private static final long FAR_FUTURE = Long.MAX_VALUE;
+
+	private static volatile boolean counting;
 
 	/* One authority over a database the test fills in, a lag that says what the test tells it to, and the readiness
 	   and supply it is given. Every read of the database is counted. */
@@ -619,11 +622,7 @@ public class SporkLedgerAuthorityTest {
 	public void shouldDecideNothingByASporkThatDoesNotCount() {
 		final Rig rig = Rig.open();
 
-		new MockUp<GridSpork>() {
-			@Mock public boolean isCounting() {
-				return false;
-			}
-		};
+		counting = false;
 
 		assertThat(rig.authority.authorizes(claimOfKey(3)), is(false));
 		assertThat(rig.authority.leastNewAccountAmount(), is(0L));
@@ -631,13 +630,18 @@ public class SporkLedgerAuthorityTest {
 	}
 
 	/* The sporks of these tests are signed by no one, and stand for sporks that count */
-	@BeforeTry
-	public void countEverySpork() {
+	@BeforeContainer
+	private static void fakeWhetherSporksCount() {
 		new MockUp<GridSpork>() {
 			@Mock public boolean isCounting() {
-				return true;
+				return counting;
 			}
 		};
+	}
+
+	@BeforeTry
+	public void countEverySpork() {
+		counting = true;
 	}
 
 	@Example

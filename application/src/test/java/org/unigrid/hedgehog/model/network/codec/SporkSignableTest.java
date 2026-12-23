@@ -51,7 +51,7 @@ import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.ShortRange;
 import net.jqwik.api.lifecycle.BeforeProperty;
-import net.jqwik.api.lifecycle.BeforeTry;
+import net.jqwik.api.lifecycle.BeforeContainer;
 import org.apache.commons.lang3.SerializationUtils;
 import org.unigrid.hedgehog.model.Address;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
@@ -86,8 +86,8 @@ public class SporkSignableTest extends BaseCodecTest<PublishSpork> {
 		cosigner = new Signature();
 	}
 
-	@BeforeTry
-	public void mockNetworkKeys() {
+	@BeforeContainer
+	private static void mockNetworkKeys() {
 		new MockUp<NetworkKey>() {
 			@Mock public /* static */ String[] getPublicKeys() {
 				return new String[] { proposer.getPublicKey(), cosigner.getPublicKey() };
