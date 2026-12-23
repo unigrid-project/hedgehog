@@ -20,6 +20,7 @@ package org.unigrid.hedgehog.service.chain;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import lombok.extern.slf4j.Slf4j;
@@ -59,26 +60,19 @@ final class Listeners<T> {
 	}
 
 	/* Tells every listener, whatever one of them throws, and answers whether each of them returned. An Error is no
-	   failure to carry on from, so the first one is thrown, but only once the others were told. */
+	   failure to carry on from, so it is thrown, but only once the others were told. */
 	boolean tellEach(final Consumer<T> call) {
-		boolean returned = true;
-		Error first = null;
+		final AtomicBoolean returned = new AtomicBoolean(true);
 
-		for (final T listener : registered) {
+		Steps.runAll(registered.stream().map(listener -> (Runnable) () -> {
 			try {
 				call.accept(listener);
 			} catch (RuntimeException ex) {
 				log.warn("A chain listener failed with {}", ex.getClass().getName());
-				returned = false;
-			} catch (Error ex) {
-				first = first == null ? ex : first;
+				returned.set(false);
 			}
-		}
+		}).toList());
 
-		if (first != null) {
-			throw first;
-		}
-
-		return returned;
+		return returned.get();
 	}
 }

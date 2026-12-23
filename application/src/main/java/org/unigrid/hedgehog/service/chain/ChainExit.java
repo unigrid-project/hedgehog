@@ -312,25 +312,14 @@ public class ChainExit implements ChainDrain {
 
 	/* Ends the sessions this node relays on one chain and tells their clients why, each through its relay's own close,
 	   which lets go of the destination whatever becomes of the Close; the tick then forgets the relay and frees its
-	   place. A close that fails keeps no other from running, and the first Error is thrown once all of them ran. */
+	   place. A close that fails keeps no other from running, and an Error is thrown once all of them ran. */
 	public void closeChain(final ChainId chainId, final CloseReason reason) {
 		if (stopped) {
 			return;
 		}
 
-		Error first = null;
-
-		for (final Relayed relayed : relaysOn(chainId).toList()) {
-			try {
-				guarded(() -> relayed.relay().close(reason));
-			} catch (Error ex) {
-				first = first == null ? ex : first;
-			}
-		}
-
-		if (first != null) {
-			throw first;
-		}
+		Steps.runAll(relaysOn(chainId)
+			.map(relayed -> (Runnable) () -> guarded(() -> relayed.relay().close(reason))).toList());
 	}
 
 	/* A stopped exit runs no session, whatever its relays were left in */

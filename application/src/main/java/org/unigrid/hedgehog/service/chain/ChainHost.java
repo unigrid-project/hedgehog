@@ -537,43 +537,9 @@ public class ChainHost implements ChainService {
 
 		steps.add(() -> permitted.forEach((hosted, ofChain) -> full.addAll(takeIn.apply(hosted, ofChain))));
 		permitted.keySet().forEach(hosted -> steps.add(() -> drain(hosted)));
-		allOf(steps);
+		Steps.runAll(steps);
 
 		return packet.stream().filter(full::contains).map(entry -> EntryRefused.of(entry, Admission.FULL)).toList();
-	}
-
-	/* Runs every step, whatever an earlier one throws, and throws the first failure with the later ones on it. So the
-	   chains after one whose listener fails still get their entries passed on, and a failing drain does not hide the
-	   failure of the offers before it. */
-	private static void allOf(final List<Runnable> steps) {
-		Throwable first = null;
-
-		for (final Runnable step : steps) {
-			try {
-				step.run();
-			} catch (RuntimeException | Error ex) {
-				if (first == null) {
-					first = ex;
-				} else {
-					suppress(first, ex);
-				}
-			}
-		}
-
-		if (first instanceof RuntimeException failure) {
-			throw failure;
-		}
-
-		if (first instanceof Error failure) {
-			throw failure;
-		}
-	}
-
-	/* A preallocated exception can be thrown by two steps, and a throwable cannot suppress itself */
-	private static void suppress(final Throwable into, final Throwable failure) {
-		if (into != failure) {
-			into.addSuppressed(failure);
-		}
 	}
 
 	/* Entries a member passes on before any member floods them. Only a member of the group of a chain this node hosts

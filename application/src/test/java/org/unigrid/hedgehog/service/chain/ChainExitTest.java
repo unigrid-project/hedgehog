@@ -78,6 +78,7 @@ import static org.awaitility.Awaitility.await;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
@@ -2220,9 +2221,12 @@ public class ChainExitTest {
 		first.closeError = new StackOverflowError();
 		second.closeError = new StackOverflowError();
 
-		Expect.assertThrows(StackOverflowError.class, () -> rig.exit.closeChain(rig.fleet.chain(), CloseReason.DONE));
+		final StackOverflowError thrown = Expect.assertThrows(StackOverflowError.class,
+			() -> rig.exit.closeChain(rig.fleet.chain(), CloseReason.DONE));
+
 		rig.handOut();
 
+		assertThat(List.of(thrown, thrown.getSuppressed()[0]), containsInAnyOrder(first.closeError, second.closeError));
 		assertThat(List.of(first.closes.get(), second.closes.get()), everyItem(is(1)));
 		assertThat(caller.received, contains(CONNECTED, CONNECTED, DONE, DONE));
 	}
