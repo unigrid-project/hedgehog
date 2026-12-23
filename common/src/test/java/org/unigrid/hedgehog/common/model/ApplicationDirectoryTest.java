@@ -18,26 +18,21 @@
 
 package org.unigrid.hedgehog.common.model;
 
-import java.nio.file.Path;
-import java.util.List;
 import net.jqwik.api.Example;
 import org.apache.commons.lang3.SystemUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.everyItem;
 
 /* Only paths are made here, no directory */
 public class ApplicationDirectoryTest {
 	private static final String PROPERTIES = "project.name=Unigrid Hedgehog\nproject.version=1.2.3\n";
 
 	@Example
-	public void shouldPlaceEveryDirectoryUnderTheNameOfTheApplication() {
+	public void shouldPlaceItsDirectoryUnderTheNameOfTheApplication() {
 		final ApplicationDirectory directory = new ApplicationDirectory("author", "application");
-		final List<Path> paths = List.of(directory.getUserDataDir(), directory.getUserConfigDir(),
-			directory.getUserCacheDir(), directory.getUserLogDir());
 
-		assertThat(paths.stream().map(Path::toString).toList(), everyItem(containsString("application")));
+		assertThat(directory.getUserDataDir().toString(), containsString("application"));
 	}
 
 	@Example

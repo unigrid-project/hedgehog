@@ -154,14 +154,6 @@ public class ResignedSporkNetworkTest extends BaseMockedWeldTest {
 			@Mock public Path getUserDataDir() {
 				return directoryOf(((WeldContainer) CDI.current()).getId());
 			}
-
-			@Mock public Path getUserConfigDir() {
-				return getUserDataDir();
-			}
-
-			@Mock public Path getUserLogDir() {
-				return getUserDataDir();
-			}
 		};
 
 		for (int i = SIGNED; i <= EARLIER; i++) {

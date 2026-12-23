@@ -28,20 +28,8 @@ public class ApplicationDirectory {
 	@Getter private final String author;
 	@Getter private final String name;
 
-	public Path getUserCacheDir() {
-		return Paths.get(AppDirsFactory.getInstance().getUserCacheDir(name, null, author));
-	}
-
-	public Path getUserConfigDir() {
-		return Paths.get(AppDirsFactory.getInstance().getUserConfigDir(name, null, author, true));
-	}
-
 	public Path getUserDataDir() {
 		return Paths.get(AppDirsFactory.getInstance().getUserDataDir(name, null, author, true));
-	}
-
-	public Path getUserLogDir() {
-		return Paths.get(AppDirsFactory.getInstance().getUserLogDir(name, null, author));
 	}
 
 	public static ApplicationDirectory create() {

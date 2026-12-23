@@ -26,29 +26,15 @@ import mockit.MockUp;
 import org.unigrid.hedgehog.common.model.ApplicationDirectory;
 
 public class ApplicationDirectoryMockUp extends MockUp<ApplicationDirectory> {
-	private final Path userConfigDir;
 	private final Path userDataDir;
-	private final Path userLogDir;
 
 	@SneakyThrows
 	public ApplicationDirectoryMockUp() {
-		userConfigDir = Files.createTempDirectory("hhg-config-");
 		userDataDir = Files.createTempDirectory("hhg-data-");
-		userLogDir = Files.createTempDirectory("hhg.logs-");
-	}
-
-	@Mock
-	public Path getUserConfigDir() {
-		return userConfigDir;
 	}
 
 	@Mock
 	public Path getUserDataDir() {
 		return userDataDir;
-	}
-
-	@Mock
-	public Path getUserLogDir() {
-		return userLogDir;
 	}
 }

@@ -82,20 +82,8 @@ public class DaemonBusyPortTest {
 		};
 
 		new MockUp<ApplicationDirectory>() {
-			@Mock public Path getUserCacheDir() {
-				return FILES.getPath("/cache");
-			}
-
-			@Mock public Path getUserConfigDir() {
-				return FILES.getPath("/config");
-			}
-
 			@Mock public Path getUserDataDir() {
 				return FILES.getPath("/data");
-			}
-
-			@Mock public Path getUserLogDir() {
-				return FILES.getPath("/log");
 			}
 		};
 
