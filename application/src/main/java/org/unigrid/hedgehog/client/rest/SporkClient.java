@@ -128,7 +128,7 @@ public class SporkClient {
 				+ "keys signed, so nothing is signed on top of it");
 		}
 
-		if (stored.isPresent() && isAheadOfTheClock(stored.get().getTimeStamp())) {
+		if (stored.isPresent() && PendingSporks.isAheadOf(Instant.now(), stored.get())) {
 			throw new UntrustedSporkException("The " + type + " spork that the node holds is " + AHEAD
 				+ ", made at " + stored.get().getTimeStamp() + ", so nothing is signed on top of it");
 		}
@@ -195,17 +195,13 @@ public class SporkClient {
 		}
 
 		final Instant made = proposal.getTimeStamp();
-		final boolean isAhead = isAheadOfTheClock(made);
+		final boolean isAhead = PendingSporks.isAheadOf(Instant.now(), proposal);
 
 		if (isAhead || made.isBefore(Instant.now().minus(PendingSporks.LIFETIME))) {
 			throw new UntrustedSporkException("The " + type + " proposal that the node waits on was made at "
 				+ made + ", " + (isAhead ? AHEAD : "longer ago than a proposal waits")
 				+ ", so nothing is signed on top of it");
 		}
-	}
-
-	private static boolean isAheadOfTheClock(Instant stamp) {
-		return stamp.isAfter(Instant.now().plus(PendingSporks.LEEWAY));
 	}
 
 	public Response submit(GridSpork spork) throws ResponseOddityException {

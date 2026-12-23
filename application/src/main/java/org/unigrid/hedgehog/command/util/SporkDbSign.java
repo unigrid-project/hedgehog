@@ -148,7 +148,7 @@ public class SporkDbSign implements Runnable {
 	   handed over to co-sign may be of any age, as board members pass the file between them, which can take longer
 	   than a proposal waits on a node: the age is shown instead. */
 	private GridSpork notAhead(GridSpork spork) {
-		if (spork.getTimeStamp().isAfter(Instant.now().plus(PendingSporks.LEEWAY))) {
+		if (PendingSporks.isAheadOf(Instant.now(), spork)) {
 			throw refused("Nothing was signed: the " + spork.getType() + " spork is stamped at "
 				+ spork.getTimeStamp() + ", ahead of the clock of this machine");
 		}
