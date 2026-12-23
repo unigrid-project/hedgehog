@@ -98,7 +98,7 @@ public class BaseScheduleTest<S extends Schedulable, T extends Packet, H> extend
 		};
 	}
 
-	/* Connects a client to each server and waits until every one of them was scheduled so many times */
+	/* Connects a client to each server and waits until they were scheduled so many times each, taken together */
 	protected void schedulesEveryClient(List<TestServer> servers, int rounds) throws Exception {
 		final AtomicInteger invocations = new AtomicInteger();
 		final List<P2PClient> clients = new ArrayList<>();
@@ -117,7 +117,9 @@ public class BaseScheduleTest<S extends Schedulable, T extends Packet, H> extend
 				}
 			}));
 
-			await().atMost(PATIENCE).untilAtomic(invocations, greaterThanOrEqualTo(rounds * servers.size()));
+			await().atMost(PATIENCE).failFast("A connection closed while the runs were counted",
+				() -> clients.stream().anyMatch(client -> !client.getChannel().isActive()))
+				.untilAtomic(invocations, greaterThanOrEqualTo(rounds * servers.size()));
 
 			final long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
 
@@ -133,7 +135,8 @@ public class BaseScheduleTest<S extends Schedulable, T extends Packet, H> extend
 	   once it died with its connection and would hide why the property failed */
 	protected void close(List<P2PClient> clients) {
 		clients.forEach(P2PClient::closeDirty);
-		clients.forEach(client -> client.getGroup().ifPresent(group -> group.terminationFuture().awaitUninterruptibly()));
+		clients.forEach(client -> client.getGroup().ifPresent(group -> group.terminationFuture()
+			.awaitUninterruptibly(PATIENCE.toMillis())));
 		setScheduleCallback(Optional.empty());
 	}
 
