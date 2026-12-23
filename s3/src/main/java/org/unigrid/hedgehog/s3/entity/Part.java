@@ -44,19 +44,4 @@ public class Part {
 
 	@XmlElement(name = "Size")
 	private Long size;
-
-	@XmlElement(name = "ChecksumCRC32")
-	private String checksumCRC32;
-
-	@XmlElement(name = "ChecksumCRC32C")
-	private String checksumCRC32C;
-
-	@XmlElement(name = "ChecksumCRC64NVME")
-	private String checksumCRC64NVME;
-
-	@XmlElement(name = "ChecksumSHA1")
-	private String checksumSHA1;
-
-	@XmlElement(name = "ChecksumSHA256")
-	private String checksumSHA256;
 }

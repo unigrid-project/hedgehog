@@ -47,9 +47,6 @@ public class ObjectSummary {
 	@XmlElement(name = "ChecksumAlgorithm")
 	private List<String> checksumAlgorithms = new ArrayList<>();
 
-	@XmlElement(name = "ChecksumType")
-	private String checksumType;
-
 	@XmlElement(name = "Size")
 	private Long size;
 

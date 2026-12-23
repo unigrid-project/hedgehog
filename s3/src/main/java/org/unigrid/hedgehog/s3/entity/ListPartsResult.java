@@ -69,7 +69,4 @@ public class ListPartsResult {
 
 	@XmlElement(name = "ChecksumAlgorithm")
 	private String checksumAlgorithm;
-
-	@XmlElement(name = "ChecksumType")
-	private String checksumType;
 }

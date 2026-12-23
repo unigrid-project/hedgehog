@@ -69,7 +69,7 @@ public class ListBucketResultTest {
 	public void readsBackTheListingItWrote(@ForAll("keys") final String key,
 		@ForAll("timestamps") final Instant lastModified) throws JAXBException {
 		final ObjectSummary summary = new ObjectSummary(key, lastModified, "\"etag\"", List.of("CRC32", "SHA1"),
-			"COMPOSITE", 42L, "STANDARD", new Owner("owner-id", "Owner Name"));
+			42L, "STANDARD", new Owner("owner-id", "Owner Name"));
 		final ListBucketResult result = new ListBucketResult("photos", "2024/", "marker", "next-marker", 1000, "/",
 			true, "url", List.of(summary), List.of(new CommonPrefix("2024/01/")));
 
@@ -79,7 +79,7 @@ public class ListBucketResultTest {
 	@Example
 	public void writesFlatContentsAndCommonPrefixes() throws JAXBException {
 		final ObjectSummary summary = new ObjectSummary("2024/01/a.jpg", Instant.EPOCH, "\"etag\"",
-			List.of("CRC32"), null, 7L, "STANDARD", null);
+			List.of("CRC32"), 7L, "STANDARD", null);
 		final ListBucketResult result = new ListBucketResult("photos", "2024/", "marker", "next", 2, "/", false,
 			null, List.of(summary), List.of(new CommonPrefix("2024/02/")));
 		final String xml = marshal(result);

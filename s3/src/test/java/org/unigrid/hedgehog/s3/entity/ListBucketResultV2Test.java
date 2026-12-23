@@ -68,7 +68,7 @@ public class ListBucketResultV2Test {
 	public void readsBackTheListingItWrote(@ForAll("keys") final String key,
 		@ForAll("timestamps") final Instant lastModified) throws JAXBException {
 		final ObjectSummary summary = new ObjectSummary(key, lastModified, "\"etag\"", List.of("CRC32"),
-			"COMPOSITE", 42L, "STANDARD", new Owner("owner-id", "Owner Name"));
+			42L, "STANDARD", new Owner("owner-id", "Owner Name"));
 		final ListBucketResultV2 result = new ListBucketResultV2("photos", "2024/", 1000, "/", false, "url", 1,
 			"token", "next-token", "2024/", List.of(summary), List.of(new CommonPrefix("2024/01/")));
 
@@ -78,7 +78,7 @@ public class ListBucketResultV2Test {
 	@Example
 	public void writesTheVersionTwoListingShape() throws JAXBException {
 		final ObjectSummary summary = new ObjectSummary("2024/01/a.jpg", Instant.EPOCH, "\"etag\"",
-			List.of(), null, 7L, null, null);
+			List.of(), 7L, null, null);
 		final ListBucketResultV2 result = new ListBucketResultV2("photos", "2024/", 2, "/", true, "url", 1,
 			"token", "next-token", "2024/01/a.jpg", List.of(summary), List.of(new CommonPrefix("2024/02/")));
 

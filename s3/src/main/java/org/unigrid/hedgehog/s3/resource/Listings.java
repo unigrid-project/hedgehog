@@ -221,7 +221,7 @@ final class Listings {
 
 		return listing.entries().stream().map(version -> new ObjectSummary(encode.apply(version.key()),
 			version.lastModified(), Responses.quoted(version.etag()),
-			new ArrayList<>(version.checksums().keySet()), null, version.size(), STANDARD,
+			new ArrayList<>(version.checksums().keySet()), version.size(), STANDARD,
 			owned ? Responses.owner() : null)).toList();
 	}
 }

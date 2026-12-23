@@ -66,8 +66,7 @@ public class CopyResultTest {
 	@Property
 	public void readsBackTheCopyObjectResultItWrote(@ForAll("eTags") final String eTag,
 		@ForAll("timestamps") final Instant lastModified) throws JAXBException {
-		final CopyObjectResult result = new CopyObjectResult(eTag, lastModified, "crc32", "crc32c", "crc64",
-			"sha1", "sha256");
+		final CopyObjectResult result = new CopyObjectResult(eTag, lastModified);
 
 		assertThat(unmarshal(marshal(result), CopyObjectResult.class), equalTo(result));
 	}
@@ -75,35 +74,28 @@ public class CopyResultTest {
 	@Property
 	public void readsBackTheCopyPartResultItWrote(@ForAll("eTags") final String eTag,
 		@ForAll("timestamps") final Instant lastModified) throws JAXBException {
-		final CopyPartResult result = new CopyPartResult(eTag, lastModified, "crc32", "crc32c", "crc64",
-			"sha1", "sha256");
+		final CopyPartResult result = new CopyPartResult(eTag, lastModified);
 
 		assertThat(unmarshal(marshal(result), CopyPartResult.class), equalTo(result));
 	}
 
 	@Example
 	public void writesTheCopyObjectResultShape() throws JAXBException {
-		final CopyObjectResult result = new CopyObjectResult("\"etag\"", Instant.EPOCH, "crc32", "crc32c",
-			"crc64", "sha1", "sha256");
+		final CopyObjectResult result = new CopyObjectResult("\"etag\"", Instant.EPOCH);
 
 		assertThat(marshal(result), containsString(
 			"<CopyObjectResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><ETag>\"etag\"</ETag>"
-			+ "<LastModified>1970-01-01T00:00:00.000Z</LastModified><ChecksumCRC32>crc32</ChecksumCRC32>"
-			+ "<ChecksumCRC32C>crc32c</ChecksumCRC32C><ChecksumCRC64NVME>crc64</ChecksumCRC64NVME>"
-			+ "<ChecksumSHA1>sha1</ChecksumSHA1><ChecksumSHA256>sha256</ChecksumSHA256></CopyObjectResult>"
+			+ "<LastModified>1970-01-01T00:00:00.000Z</LastModified></CopyObjectResult>"
 		));
 	}
 
 	@Example
 	public void writesTheCopyPartResultShape() throws JAXBException {
-		final CopyPartResult result = new CopyPartResult("\"etag\"", Instant.EPOCH, "crc32", "crc32c",
-			"crc64", "sha1", "sha256");
+		final CopyPartResult result = new CopyPartResult("\"etag\"", Instant.EPOCH);
 
 		assertThat(marshal(result), containsString(
 			"<CopyPartResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><ETag>\"etag\"</ETag>"
-			+ "<LastModified>1970-01-01T00:00:00.000Z</LastModified><ChecksumCRC32>crc32</ChecksumCRC32>"
-			+ "<ChecksumCRC32C>crc32c</ChecksumCRC32C><ChecksumCRC64NVME>crc64</ChecksumCRC64NVME>"
-			+ "<ChecksumSHA1>sha1</ChecksumSHA1><ChecksumSHA256>sha256</ChecksumSHA256></CopyPartResult>"
+			+ "<LastModified>1970-01-01T00:00:00.000Z</LastModified></CopyPartResult>"
 		));
 	}
 }

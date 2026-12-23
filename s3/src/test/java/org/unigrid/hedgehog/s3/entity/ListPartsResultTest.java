@@ -67,20 +67,18 @@ public class ListPartsResultTest {
 	@Property
 	public void readsBackTheListPartsResultItWrote(@ForAll("names") final String key,
 		@ForAll("timestamps") final Instant lastModified) throws JAXBException {
-		final Part part = new Part(1, lastModified, "\"etag\"", 10L, "crc32", "crc32c", "crc64", "sha1", "sha256");
+		final Part part = new Part(1, lastModified, "\"etag\"", 10L);
 		final ListPartsResult result = new ListPartsResult("photos", key, "upload-1", 0, 1, 1000, false,
-			List.of(part), new Owner("initiator", "Initiator"), new Owner("owner", "Owner"), "STANDARD", "CRC32",
-			"COMPOSITE");
+			List.of(part), new Owner("initiator", "Initiator"), new Owner("owner", "Owner"), "STANDARD", "CRC32");
 
 		assertThat(unmarshal(marshal(result)), equalTo(result));
 	}
 
 	@Example
 	public void writesTheListPartsResultShape() throws JAXBException {
-		final Part part = new Part(1, Instant.EPOCH, "\"etag\"", 10L, "crc32", null, null, null, null);
+		final Part part = new Part(1, Instant.EPOCH, "\"etag\"", 10L);
 		final ListPartsResult result = new ListPartsResult("photos", "a.jpg", "upload-1", 0, 1, 1000, false,
-			List.of(part), new Owner("initiator", "Initiator"), new Owner("owner", "Owner"), "STANDARD", "CRC32",
-			"COMPOSITE");
+			List.of(part), new Owner("initiator", "Initiator"), new Owner("owner", "Owner"), "STANDARD", "CRC32");
 
 		assertThat(marshal(result), containsString(
 			"<ListPartsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Bucket>photos</Bucket>"
@@ -88,11 +86,10 @@ public class ListPartsResultTest {
 			+ "<NextPartNumberMarker>1</NextPartNumberMarker><MaxParts>1000</MaxParts>"
 			+ "<IsTruncated>false</IsTruncated><Part><PartNumber>1</PartNumber>"
 			+ "<LastModified>1970-01-01T00:00:00.000Z</LastModified><ETag>\"etag\"</ETag><Size>10</Size>"
-			+ "<ChecksumCRC32>crc32</ChecksumCRC32></Part><Initiator><ID>initiator</ID>"
+			+ "</Part><Initiator><ID>initiator</ID>"
 			+ "<DisplayName>Initiator</DisplayName></Initiator><Owner><ID>owner</ID>"
 			+ "<DisplayName>Owner</DisplayName></Owner><StorageClass>STANDARD</StorageClass>"
-			+ "<ChecksumAlgorithm>CRC32</ChecksumAlgorithm><ChecksumType>COMPOSITE</ChecksumType>"
-			+ "</ListPartsResult>"
+			+ "<ChecksumAlgorithm>CRC32</ChecksumAlgorithm></ListPartsResult>"
 		));
 	}
 }
