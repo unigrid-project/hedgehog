@@ -354,7 +354,7 @@ public class LedgerClaimTest {
 		final LedgerState state = claimState(ANY_MINT);
 		final Mempool mempool = new Mempool();
 
-		assertThat(mempool.admit(claim(state, account(1)), state), is(true));
-		assertThat(mempool.admit(claim(state, account(2)), state), is(false));
+		assertThat(mempool.admit(claim(state, account(1)), state).isEmpty(), is(true));
+		assertThat(mempool.admit(claim(state, account(2)), state).isEmpty(), is(false));
 	}
 }

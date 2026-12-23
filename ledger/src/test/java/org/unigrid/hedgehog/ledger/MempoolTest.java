@@ -48,8 +48,8 @@ public class MempoolTest {
 		final LedgerState state = chain();
 		final Mempool mempool = new Mempool();
 
-		assertThat(mempool.admit(mint(1, 5), state), is(true));
-		assertThat(mempool.admit(mint(1, 5), state), is(false));
+		assertThat(mempool.admit(mint(1, 5), state).isEmpty(), is(true));
+		assertThat(mempool.admit(mint(1, 5), state).isEmpty(), is(false));
 		assertThat(mempool.size(), equalTo(1));
 	}
 
@@ -74,8 +74,8 @@ public class MempoolTest {
 		final LedgerState state = chain();
 		final Mempool mempool = new Mempool();
 
-		assertThat(mempool.admit(new Mint(account(1), 5, reference(1)), state), is(true));
-		assertThat(mempool.admit(new Mint(account(2), 9, reference(1)), state), is(false));
+		assertThat(mempool.admit(new Mint(account(1), 5, reference(1)), state).isEmpty(), is(true));
+		assertThat(mempool.admit(new Mint(account(2), 9, reference(1)), state).isEmpty(), is(false));
 		assertThat(mempool.size(), equalTo(1));
 	}
 
@@ -84,10 +84,10 @@ public class MempoolTest {
 		final LedgerState state = chain();
 		final Mempool mempool = new Mempool();
 
-		assertThat(mempool.admit(vote(state, 1, 200, Vote.Action.ADD), state), is(true));
-		assertThat(mempool.admit(vote(state, 1, 200, Vote.Action.ADD), state), is(false));
-		assertThat(mempool.admit(vote(state, 2, 200, Vote.Action.ADD), state), is(true));
-		assertThat(mempool.admit(vote(state, 1, 201, Vote.Action.ADD), state), is(true));
+		assertThat(mempool.admit(vote(state, 1, 200, Vote.Action.ADD), state).isEmpty(), is(true));
+		assertThat(mempool.admit(vote(state, 1, 200, Vote.Action.ADD), state).isEmpty(), is(false));
+		assertThat(mempool.admit(vote(state, 2, 200, Vote.Action.ADD), state).isEmpty(), is(true));
+		assertThat(mempool.admit(vote(state, 1, 201, Vote.Action.ADD), state).isEmpty(), is(true));
 		assertThat(mempool.size(), equalTo(3));
 	}
 
@@ -98,11 +98,11 @@ public class MempoolTest {
 		final Mempool mempool = new Mempool();
 
 		for (int i = 0; i < LedgerState.MAX_VOTES_PER_VALIDATOR; i++) {
-			assertThat(mempool.admit(vote(state, 1, 300 + i, Vote.Action.ADD), state), is(true));
+			assertThat(mempool.admit(vote(state, 1, 300 + i, Vote.Action.ADD), state).isEmpty(), is(true));
 		}
 
-		assertThat(mempool.admit(vote(state, 1, 999, Vote.Action.ADD), state), is(false));
-		assertThat(mempool.admit(vote(state, 2, 999, Vote.Action.ADD), state), is(true));
+		assertThat(mempool.admit(vote(state, 1, 999, Vote.Action.ADD), state).isEmpty(), is(false));
+		assertThat(mempool.admit(vote(state, 2, 999, Vote.Action.ADD), state).isEmpty(), is(true));
 	}
 
 	@Example
@@ -110,23 +110,23 @@ public class MempoolTest {
 		final LedgerState state = chain();
 		final Mempool mempool = new Mempool(3);
 
-		assertThat(mempool.admit(mint(1, 5), state), is(true));
-		assertThat(mempool.admit(mint(2, 5), state), is(true));
-		assertThat(mempool.admit(mint(3, 5), state), is(true));
-		assertThat(mempool.admit(mint(4, 5), state), is(false));
+		assertThat(mempool.admit(mint(1, 5), state).isEmpty(), is(true));
+		assertThat(mempool.admit(mint(2, 5), state).isEmpty(), is(true));
+		assertThat(mempool.admit(mint(3, 5), state).isEmpty(), is(true));
+		assertThat(mempool.admit(mint(4, 5), state).isEmpty(), is(false));
 
 		final Block block = block(state, FOUNDATION, List.of(mint(1, 5)));
 
 		state.apply(block);
 		mempool.removeCommitted(block, state);
-		assertThat(mempool.admit(mint(4, 5), state), is(true));
+		assertThat(mempool.admit(mint(4, 5), state).isEmpty(), is(true));
 	}
 
 	@Example
 	public void shouldRefuseWhatTheStateRefuses() {
 		final Mempool mempool = new Mempool();
 
-		assertThat(mempool.admit(mint(1, 5), soloState(NO_MINT)), is(false));
+		assertThat(mempool.admit(mint(1, 5), soloState(NO_MINT)).isEmpty(), is(false));
 		assertThat(mempool.size(), equalTo(0));
 	}
 
@@ -332,8 +332,8 @@ public class MempoolTest {
 		final LedgerState state = soloSnapshotState(ANY_MINT, Map.of(taken.address(), 500L, kept.address(), 300L));
 		final Mempool mempool = new Mempool();
 
-		assertThat(mempool.admit(taken.claim(account(1), state.chainId()), state), is(true));
-		assertThat(mempool.admit(kept.claim(account(2), state.chainId()), state), is(true));
+		assertThat(mempool.admit(taken.claim(account(1), state.chainId()), state).isEmpty(), is(true));
+		assertThat(mempool.admit(kept.claim(account(2), state.chainId()), state).isEmpty(), is(true));
 
 		final Block block = soloBlock(state, taken.claim(account(3), state.chainId()));
 

@@ -100,20 +100,7 @@ public final class Ledger implements ConsensusApp {
 		final Optional<Rejection> round = transaction instanceof Vote vote
 			? state.roundRejection(vote, blockTimeFor(now)).map(Rejection::of) : Optional.empty();
 
-		return round.isPresent() ? round : admit(transaction, judgedAt(now, transaction instanceof Vote));
-	}
-
-	private Optional<Rejection> admit(Transaction transaction, LedgerState judging) {
-		if (mempool.admit(transaction, judging)) {
-			return Optional.empty();
-		}
-
-		final Optional<Rejection> rejection = transaction instanceof Transfer transfer
-			? judging.rejectionOfQueued(transfer) : judging.rejectionOf(transaction);
-
-		return rejection.or(() -> Optional.of(Rejection.of(transaction instanceof Transfer
-			? "Not queued: one waits for this nonce, or it is outside the window or not covered"
-			: "Already waiting for a block")));
+		return round.isPresent() ? round : mempool.admit(transaction, judgedAt(now, transaction instanceof Vote));
 	}
 
 	public synchronized Optional<String> submit(Heartbeat heartbeat) {

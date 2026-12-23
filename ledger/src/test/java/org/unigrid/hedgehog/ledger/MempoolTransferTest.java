@@ -101,7 +101,7 @@ public class MempoolTransferTest {
 		mempool.admit(gapped, state);
 		mempool.admit(send(state, 2, 1, 1, 1), state);
 
-		assertThat(mempool.admit(ready, state), is(true));
+		assertThat(mempool.admit(ready, state).isEmpty(), is(true));
 		assertThat(mempool.peek(10), equalTo(List.of(gapped, ready)));
 	}
 
@@ -113,7 +113,7 @@ public class MempoolTransferTest {
 
 		mempool.admit(ready, state);
 
-		assertThat(mempool.admit(send(state, 2, 1, 50, 1), state), is(false));
+		assertThat(mempool.admit(send(state, 2, 1, 50, 1), state).isEmpty(), is(false));
 		assertThat(mempool.peek(10), equalTo(List.of(ready)));
 	}
 
@@ -127,8 +127,8 @@ public class MempoolTransferTest {
 		mempool.admit(send(state, 1, 1, 1, 0), state);
 		mempool.admit(dear, state);
 
-		assertThat(mempool.admit(better, state), is(true));
-		assertThat(mempool.admit(send(state, 4, 1, 3, 0), state), is(false));
+		assertThat(mempool.admit(better, state).isEmpty(), is(true));
+		assertThat(mempool.admit(send(state, 4, 1, 3, 0), state).isEmpty(), is(false));
 		assertThat(mempool.peek(10), equalTo(List.of(dear, better)));
 	}
 
@@ -147,7 +147,7 @@ public class MempoolTransferTest {
 				.filter(waiting -> waiting.sender().equals(transfer.sender()) && waiting.nonce() < transfer.nonce())
 				.count();
 
-			if (mempool.admit(transfer, state) && earlier == transfer.nonce()) {
+			if (mempool.admit(transfer, state).isEmpty() && earlier == transfer.nonce()) {
 				assertThat(mempool.proposable(places, state), hasItem(transfer));
 			}
 		}
@@ -170,9 +170,9 @@ public class MempoolTransferTest {
 		mempool.admit(send(state, 2, 1, 5, 0), state);
 		mempool.admit(zero, state);
 
-		assertThat(mempool.admit(one, state), is(true));
+		assertThat(mempool.admit(one, state).isEmpty(), is(true));
 		assertThat(mempool.peek(10), equalTo(List.of(zero, one)));
-		assertThat(mempool.admit(send(state, 1, 1, 9, 2), state), is(false));
+		assertThat(mempool.admit(send(state, 1, 1, 9, 2), state).isEmpty(), is(false));
 	}
 
 	@Example
@@ -183,11 +183,11 @@ public class MempoolTransferTest {
 		final Mint mint = mint(5, 7);
 
 		gapped.admit(send(state, 1, 1, 1, 1), state);
-		assertThat(gapped.admit(mint, state), is(true));
+		assertThat(gapped.admit(mint, state).isEmpty(), is(true));
 		assertThat(gapped.peek(10), equalTo(List.of(mint)));
 
 		ready.admit(send(state, 2, 1, 1, 0), state);
-		assertThat(ready.admit(mint, state), is(false));
+		assertThat(ready.admit(mint, state).isEmpty(), is(false));
 	}
 
 	@Example
@@ -195,10 +195,10 @@ public class MempoolTransferTest {
 		final LedgerState state = funded();
 		final Mempool mempool = new Mempool();
 
-		assertThat(mempool.admit(send(state, 1, 1, 1, 0), state), is(true));
-		assertThat(mempool.admit(send(state, 1, 1, 1, 1), state), is(true));
-		assertThat(mempool.admit(send(state, 1, 1, 1, Mempool.NONCE_WINDOW - 1), state), is(true));
-		assertThat(mempool.admit(send(state, 1, 1, 1, Mempool.NONCE_WINDOW), state), is(false));
+		assertThat(mempool.admit(send(state, 1, 1, 1, 0), state).isEmpty(), is(true));
+		assertThat(mempool.admit(send(state, 1, 1, 1, 1), state).isEmpty(), is(true));
+		assertThat(mempool.admit(send(state, 1, 1, 1, Mempool.NONCE_WINDOW - 1), state).isEmpty(), is(true));
+		assertThat(mempool.admit(send(state, 1, 1, 1, Mempool.NONCE_WINDOW), state).isEmpty(), is(false));
 		assertThat(mempool.size(), equalTo(3));
 	}
 
@@ -208,11 +208,11 @@ public class MempoolTransferTest {
 		final Mempool mempool = new Mempool();
 
 		for (int nonce = 0; nonce < Mempool.NONCE_WINDOW; nonce++) {
-			assertThat(mempool.admit(send(state, 1, 1, 1, nonce), state), is(true));
+			assertThat(mempool.admit(send(state, 1, 1, 1, nonce), state).isEmpty(), is(true));
 		}
 
-		assertThat(mempool.admit(send(state, 1, 1, 1, Mempool.NONCE_WINDOW), state), is(false));
-		assertThat(mempool.admit(send(state, 2, 1, 1, 0), state), is(true));
+		assertThat(mempool.admit(send(state, 1, 1, 1, Mempool.NONCE_WINDOW), state).isEmpty(), is(false));
+		assertThat(mempool.admit(send(state, 2, 1, 1, 0), state).isEmpty(), is(true));
 		assertThat(mempool.size(), equalTo(Mempool.NONCE_WINDOW + 1));
 	}
 
@@ -223,8 +223,8 @@ public class MempoolTransferTest {
 
 		state.apply(soloBlock(state, send(state, 1, 1, 1, 0)));
 
-		assertThat(mempool.admit(send(state, 1, 2, 1, 0), state), is(false));
-		assertThat(mempool.admit(send(state, 1, 2, 1, 1), state), is(true));
+		assertThat(mempool.admit(send(state, 1, 2, 1, 0), state).isEmpty(), is(false));
+		assertThat(mempool.admit(send(state, 1, 2, 1, 1), state).isEmpty(), is(true));
 	}
 
 	@Example
@@ -232,9 +232,9 @@ public class MempoolTransferTest {
 		final LedgerState state = funded();
 		final Mempool mempool = new Mempool();
 
-		assertThat(mempool.admit(send(state, 1, 590, 10, 0), state), is(true));
-		assertThat(mempool.admit(send(state, 1, 490, 10, 1), state), is(false));
-		assertThat(mempool.admit(send(state, 1, 390, 10, 1), state), is(true));
+		assertThat(mempool.admit(send(state, 1, 590, 10, 0), state).isEmpty(), is(true));
+		assertThat(mempool.admit(send(state, 1, 490, 10, 1), state).isEmpty(), is(false));
+		assertThat(mempool.admit(send(state, 1, 390, 10, 1), state).isEmpty(), is(true));
 	}
 
 	@Example
@@ -242,10 +242,10 @@ public class MempoolTransferTest {
 		final LedgerState state = funded();
 		final Mempool mempool = new Mempool();
 
-		assertThat(mempool.admit(send(state, 1, 100, 5, 0), state), is(true));
-		assertThat(mempool.admit(send(state, 1, 100, 5, 0), state), is(false));
-		assertThat(mempool.admit(send(state, 1, 200, 4, 0), state), is(false));
-		assertThat(mempool.admit(send(state, 1, 200, 6, 0), state), is(true));
+		assertThat(mempool.admit(send(state, 1, 100, 5, 0), state).isEmpty(), is(true));
+		assertThat(mempool.admit(send(state, 1, 100, 5, 0), state).isEmpty(), is(false));
+		assertThat(mempool.admit(send(state, 1, 200, 4, 0), state).isEmpty(), is(false));
+		assertThat(mempool.admit(send(state, 1, 200, 6, 0), state).isEmpty(), is(true));
 		assertThat(mempool.size(), equalTo(1));
 		assertThat(((Transfer) mempool.peek(10).get(0)).fee(), equalTo(6L));
 	}
@@ -255,8 +255,8 @@ public class MempoolTransferTest {
 		final LedgerState state = funded();
 		final Mempool mempool = new Mempool();
 
-		assertThat(mempool.admit(send(state, 1, 900, 5, 0), state), is(true));
-		assertThat(mempool.admit(send(state, 1, 950, 10, 0), state), is(true));
+		assertThat(mempool.admit(send(state, 1, 900, 5, 0), state).isEmpty(), is(true));
+		assertThat(mempool.admit(send(state, 1, 950, 10, 0), state).isEmpty(), is(true));
 	}
 
 	@Example
@@ -315,9 +315,9 @@ public class MempoolTransferTest {
 		final LedgerState state = funded();
 		final Mempool mempool = new Mempool(1);
 
-		assertThat(mempool.admit(send(state, 1, 1, 5, 0), state), is(true));
-		assertThat(mempool.admit(send(state, 1, 1, 6, 0), state), is(true));
-		assertThat(mempool.admit(send(state, 1, 1, 5, 1), state), is(false));
+		assertThat(mempool.admit(send(state, 1, 1, 5, 0), state).isEmpty(), is(true));
+		assertThat(mempool.admit(send(state, 1, 1, 6, 0), state).isEmpty(), is(true));
+		assertThat(mempool.admit(send(state, 1, 1, 5, 1), state).isEmpty(), is(false));
 		assertThat(mempool.size(), equalTo(1));
 		assertThat(((Transfer) mempool.peek(10).get(0)).fee(), equalTo(6L));
 	}
@@ -329,8 +329,8 @@ public class MempoolTransferTest {
 
 		state.apply(soloBlock(state, send(state, 1, 1, 1, 0)));
 
-		assertThat(mempool.admit(send(state, 1, 1, 1, Mempool.NONCE_WINDOW), state), is(true));
-		assertThat(mempool.admit(send(state, 1, 1, 1, Mempool.NONCE_WINDOW + 1), state), is(false));
+		assertThat(mempool.admit(send(state, 1, 1, 1, Mempool.NONCE_WINDOW), state).isEmpty(), is(true));
+		assertThat(mempool.admit(send(state, 1, 1, 1, Mempool.NONCE_WINDOW + 1), state).isEmpty(), is(false));
 	}
 
 	@Example
@@ -342,10 +342,10 @@ public class MempoolTransferTest {
 		state.apply(soloBlock(state, new Mint(account(1), half, reference(1)),
 			new Mint(account(1), half, reference(2))));
 
-		assertThat(mempool.admit(send(state, 1, half - 10, 1, 0), state), is(true));
-		assertThat(mempool.admit(send(state, 1, half - 10, 1, 1), state), is(true));
-		assertThat(mempool.admit(send(state, 1, 100, 1, 2), state), is(false));
-		assertThat(mempool.admit(send(state, 1, 5, 1, 2), state), is(true));
+		assertThat(mempool.admit(send(state, 1, half - 10, 1, 0), state).isEmpty(), is(true));
+		assertThat(mempool.admit(send(state, 1, half - 10, 1, 1), state).isEmpty(), is(true));
+		assertThat(mempool.admit(send(state, 1, 100, 1, 2), state).isEmpty(), is(false));
+		assertThat(mempool.admit(send(state, 1, 5, 1, 2), state).isEmpty(), is(true));
 	}
 
 	@Example
@@ -371,7 +371,7 @@ public class MempoolTransferTest {
 		final LedgerState state = funded();
 		final Mempool mempool = new Mempool();
 
-		assertThat(mempool.admit(send(state, 1, 900, 5, 1), state), is(true));
+		assertThat(mempool.admit(send(state, 1, 900, 5, 1), state).isEmpty(), is(true));
 
 		final Block block = soloBlock(state, send(state, 1, 950, 5, 0));
 
@@ -386,7 +386,7 @@ public class MempoolTransferTest {
 		final LedgerState state = funded();
 		final Mempool mempool = new Mempool();
 
-		assertThat(mempool.admit(send(state, 1, 1, 1, 1), state), is(true));
+		assertThat(mempool.admit(send(state, 1, 1, 1, 1), state).isEmpty(), is(true));
 
 		final Block unrelated = soloBlock(state, mint(5, 7));
 

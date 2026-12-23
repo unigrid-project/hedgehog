@@ -42,6 +42,14 @@ public final class Mempool {
 	   moves up only as transfers are committed and dropped */
 	public static final int NONCE_WINDOW = 16;
 
+	private static final Rejection NOT_QUEUED = Rejection.of(
+		"Not queued: one waits for this nonce, or it is outside the window or not covered");
+	private static final Rejection WAITING = Rejection.of("Already waiting for a block");
+	private static final Rejection TOO_MANY_VOTES = Rejection.of(
+		"As many votes of this voter wait for a block as it may cast in a round");
+	private static final Rejection FULL = Rejection.of(
+		"This node has no room for more transactions now: send it again later");
+
 	private final Map<Object, Transaction> pending = new LinkedHashMap<>();
 	private final Map<AccountKey, Heartbeat> heartbeats = new HashMap<>();
 	private final int maxPending;
@@ -77,7 +85,8 @@ public final class Mempool {
 		return transaction.equals(pending.get(slotOf(transaction)));
 	}
 
-	public synchronized boolean admit(Transaction transaction, LedgerState state) {
+	/* Empty when the transaction waits here now, otherwise why it does not */
+	public synchronized Optional<Rejection> admit(Transaction transaction, LedgerState state) {
 		return transaction instanceof Transfer transfer ? admitTransfer(transfer, state)
 			: admitOther(transaction, state);
 	}
@@ -85,27 +94,33 @@ public final class Mempool {
 	/* A transfer may wait for the ones before it. It is queued when its nonce lies in the window above the next
 	   one, the state does not refuse it for any reason but its turn, and the balance covers it together with
 	   everything else the sender has waiting. One for the same nonce replaces the first only by a higher fee. */
-	private boolean admitTransfer(Transfer transfer, LedgerState state) {
+	private Optional<Rejection> admitTransfer(Transfer transfer, LedgerState state) {
 		final Object slot = slotOf(transfer);
 		final Transfer rival = pending.get(slot) instanceof Transfer found ? found : null;
 
+		final Optional<Rejection> rejection = state.rejectionOfQueued(transfer);
+
+		if (rejection.isPresent()) {
+			return rejection;
+		}
+
 		if (!isQueueable(transfer, rival, state)) {
-			return false;
+			return Optional.of(NOT_QUEUED);
 		}
 
 		pending.put(slot, transfer);
 
 		if (rival == null && pending.size() > maxPending && !makeRoomFor(transfer, state)) {
 			pending.remove(slot);
-			return false;
+			return Optional.of(FULL);
 		}
 
-		return true;
+		return Optional.empty();
 	}
 
 	private boolean isQueueable(Transfer transfer, Transfer rival, LedgerState state) {
 		return (rival == null || rival.fee() < transfer.fee()) && inWindow(transfer, state)
-			&& state.rejectionOfQueued(transfer).isEmpty() && coveredByWaiting(transfer, rival, state);
+			&& coveredByWaiting(transfer, rival, state);
 	}
 
 	/* A full pool drops its weakest transfer for a stronger newcomer. One that can be proposed is stronger than
@@ -165,16 +180,28 @@ public final class Mempool {
 	/* Refuses what is already waiting, what the state refuses, and anything that would pass the limits: the
 	   mempool as a whole, and the votes waiting from each validator, as many as it may cast in a round.
 	   Votes already cast are the state's to count, and a waiting vote it would refuse never makes a block. */
-	private boolean admitOther(Transaction transaction, LedgerState state) {
+	private Optional<Rejection> admitOther(Transaction transaction, LedgerState state) {
 		final Object slot = slotOf(transaction);
+		final Optional<Rejection> rejection = state.rejectionOf(transaction);
 
-		if (pending.containsKey(slot) || exceedsVoteLimit(transaction) || state.rejectionOf(transaction).isPresent()
-			|| pending.size() >= maxPending && !makeRoomForOther(state)) {
-			return false;
+		if (rejection.isPresent()) {
+			return rejection;
+		}
+
+		if (pending.containsKey(slot)) {
+			return Optional.of(WAITING);
+		}
+
+		if (exceedsVoteLimit(transaction)) {
+			return Optional.of(TOO_MANY_VOTES);
+		}
+
+		if (pending.size() >= maxPending && !makeRoomForOther(state)) {
+			return Optional.of(FULL);
 		}
 
 		pending.put(slot, transaction);
-		return true;
+		return Optional.empty();
 	}
 
 	private boolean exceedsVoteLimit(Transaction transaction) {

@@ -295,6 +295,44 @@ public class LedgerTest {
 		}
 	}
 
+	/* One that hears that its transaction waits does not send it again, so a refusal for want of room says so */
+	@Example
+	public void shouldSayThatThereIsNoRoomWhenItHoldsAsManyTransactionsAsItTakes() throws IOException {
+		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
+			final Ledger ledger = open(fileSystem);
+
+			ledger.submit(mint(1, 500));
+			seal(ledger, FOUNDATION, 2000);
+
+			for (int i = 0; i < Mempool.DEFAULT_MAX_PENDING; i++) {
+				ledger.submit(new Mint(account(2), 5, reference(100 + i)));
+			}
+
+			assertThat(ledger.pending(), equalTo(Mempool.DEFAULT_MAX_PENDING));
+
+			for (final Transaction late : List.of(new Mint(account(2), 5, reference(99)), send(1, 0))) {
+				assertThat(ledger.submit(late).map(Rejection::reason),
+					equalTo(Optional.of("This node has no room for more transactions now: send it again later")));
+			}
+		}
+	}
+
+	@Example
+	public void shouldSayThatAsManyVotesOfAVoterWaitAsItMayCast() throws IOException {
+		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
+			final Ledger ledger = open(fileSystem, HOUR, () -> 2000);
+
+			for (int i = 0; i < LedgerState.MAX_VOTES_PER_VALIDATOR; i++) {
+				assertThat(ledger.submit(voteAdd(ledger, 1, seed(100 + i), 0)), equalTo(Optional.empty()));
+			}
+
+			assertThat(ledger.submit(voteAdd(ledger, 1, seed(99), 0)).map(Rejection::reason),
+				equalTo(Optional.of("As many votes of this voter wait for a block as it may cast in a round")));
+			assertThat(ledger.submit(voteAdd(ledger, 1, seed(100), 0)).map(Rejection::reason),
+				equalTo(Optional.of("Already waiting for a block")));
+		}
+	}
+
 	@Example
 	public void shouldGiveATransferThatCannotBeQueuedItsOwnReason() throws IOException {
 		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
