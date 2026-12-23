@@ -20,7 +20,6 @@ package org.unigrid.hedgehog.service.chain;
 
 import io.netty.channel.Channel;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -47,11 +46,6 @@ final class ChainRepair {
 	/* What one fetch can ask for and what one answer can hold: a few packets full, however much a peer asks */
 	private static final int RANGE_ENTRIES = ChainCodecs.MAX_ENTRIES_PER_PACKET;
 	private static final int MAX_RANGES = 8;
-
-	/* The order of the chain itself, so that the entries of a writer reach the requester in sequence */
-	private static final Comparator<Entry> OLDEST_FIRST = Comparator
-		.comparingLong((Entry entry) -> entry.header().timestamp()).thenComparing(entry -> entry.header().writer())
-		.thenComparingLong(entry -> entry.header().seq());
 
 	private final StreamBudgets budgets;
 	private final RandomGenerator random;
@@ -162,7 +156,7 @@ final class ChainRepair {
 		final List<Entry> oldestFirst = ranges.stream().limit(MAX_RANGES)
 			.flatMap(range -> chain.range(range.writer(), range.fromSeq(),
 				range.fromSeq() + Math.min(range.toSeq() - range.fromSeq(), RANGE_ENTRIES - 1)).stream())
-			.distinct().sorted(OLDEST_FIRST).toList();
+			.distinct().sorted(Chain.FIFO).toList();
 
 		return withinBytes(oldestFirst);
 	}

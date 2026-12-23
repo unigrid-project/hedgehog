@@ -284,9 +284,11 @@ final class SocksCommandHandler extends ChannelInboundHandlerAdapter {
 	}
 
 	private static Socks5CommandResponse response(Socks5CommandStatus status) {
-		final SocksAddress none = SocksAddress.UNSPECIFIED;
+		return response(status, SocksAddress.UNSPECIFIED);
+	}
 
-		return new DefaultSocks5CommandResponse(status, none.type(), none.host(), none.port());
+	static Socks5CommandResponse response(Socks5CommandStatus status, SocksAddress bound) {
+		return new DefaultSocks5CommandResponse(status, bound.type(), bound.host(), bound.port());
 	}
 
 	private static boolean isAssociate(Socks5CommandRequest request) {

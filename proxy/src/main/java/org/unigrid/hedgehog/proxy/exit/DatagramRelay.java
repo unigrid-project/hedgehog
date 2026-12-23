@@ -85,9 +85,9 @@ final class DatagramRelay {
 	   entry */
 	Optional<Datagram> reply(InetSocketAddress source, byte[] bytes) {
 		if (destinations.allowsReplyFrom(source)) {
-			final SocksAddress address = ExitRelay.addressOf(source);
+			final SocksAddress address = SocksAddress.of(source);
 
-			if (bytes.length <= session.maxDataBytes() - address.encodedSize()) {
+			if (address.leavesRoomFor(bytes.length, session.maxDataBytes())) {
 				return Optional.of(new Datagram(address, bytes));
 			}
 		}

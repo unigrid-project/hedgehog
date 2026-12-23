@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
 /* The feeds of every writer on a chain merged into one FIFO. Each writer orders only its own entries,
    so the chain cannot fork. */
 public final class Chain {
-	private static final Comparator<Entry> FIFO = Comparator.comparingLong((Entry entry) -> entry.header().timestamp())
+	public static final Comparator<Entry> FIFO = Comparator.comparingLong((Entry entry) -> entry.header().timestamp())
 		.thenComparing(entry -> entry.header().writer()).thenComparingLong(entry -> entry.header().seq());
 	private static final Map<Link, Admission> REFUSALS = Map.of(Link.DUPLICATE, Admission.DUPLICATE,
 		Link.REPLAYED, Admission.REPLAYED, Link.BROKEN, Admission.BROKEN, Link.FOREIGN, Admission.BROKEN);

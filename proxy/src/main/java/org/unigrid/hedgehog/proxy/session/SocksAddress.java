@@ -20,6 +20,8 @@ package org.unigrid.hedgehog.proxy.session;
 
 import io.netty.handler.codec.socksx.v5.Socks5AddressType;
 import io.netty.util.NetUtil;
+import java.net.Inet4Address;
+import java.net.InetSocketAddress;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -55,6 +57,14 @@ public record SocksAddress(Socks5AddressType type, String host, int port) {
 		}
 	}
 
+	/* A socket address as an IP literal */
+	public static SocksAddress of(InetSocketAddress socket) {
+		final Socks5AddressType type = socket.getAddress() instanceof Inet4Address ? Socks5AddressType.IPv4
+			: Socks5AddressType.IPv6;
+
+		return new SocksAddress(type, NetUtil.toAddressString(socket.getAddress()), socket.getPort());
+	}
+
 	public static int sizeOf(Socks5AddressType type) {
 		if (Socks5AddressType.IPv4.equals(type)) {
 			return IPV4_SIZE;
@@ -72,6 +82,12 @@ public record SocksAddress(Socks5AddressType type, String host, int port) {
 	public int encodedSize() {
 		return Byte.BYTES + (Socks5AddressType.DOMAIN.equals(type) ? Byte.BYTES + host.length() : sizeOf(type))
 			+ Short.BYTES;
+	}
+
+	/* Whether a datagram of that many bytes fits, beside this address, into the data one entry holds. Both ends of a
+	   session ask this, so neither sends what the other would refuse. */
+	public boolean leavesRoomFor(int datagramBytes, int maxDataBytes) {
+		return datagramBytes <= maxDataBytes - encodedSize();
 	}
 
 	private static String literal(Socks5AddressType type, String host) {

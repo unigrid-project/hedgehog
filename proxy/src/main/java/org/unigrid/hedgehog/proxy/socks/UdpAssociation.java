@@ -27,12 +27,8 @@ import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.channel.socket.DatagramPacket;
-import io.netty.handler.codec.socksx.v5.DefaultSocks5CommandResponse;
-import io.netty.handler.codec.socksx.v5.Socks5AddressType;
 import io.netty.handler.codec.socksx.v5.Socks5CommandResponse;
 import io.netty.handler.codec.socksx.v5.Socks5CommandStatus;
-import io.netty.util.NetUtil;
-import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.Optional;
@@ -198,7 +194,8 @@ final class UdpAssociation implements AssociationListener {
 		final Socks5CommandResponse reply;
 
 		try {
-			reply = success((InetSocketAddress) socket.localAddress());
+			reply = SocksCommandHandler.response(Socks5CommandStatus.SUCCESS,
+				SocksAddress.of((InetSocketAddress) socket.localAddress()));
 		} catch (RuntimeException ex) {
 			log.warn("Refusing an association after an unexpected {} while building its reply",
 				ex.getClass().getName());
@@ -221,10 +218,8 @@ final class UdpAssociation implements AssociationListener {
 	}
 
 	private void refuse(Socks5CommandStatus status) {
-		final SocksAddress none = SocksAddress.UNSPECIFIED;
-
 		replied = true;
-		control.writeAndFlush(new DefaultSocks5CommandResponse(status, none.type(), none.host(), none.port()))
+		control.writeAndFlush(SocksCommandHandler.response(status, SocksAddress.UNSPECIFIED))
 			.addListener(ChannelFutureListener.CLOSE);
 	}
 
@@ -291,15 +286,6 @@ final class UdpAssociation implements AssociationListener {
 	/* The socket would only fail the write of a datagram longer than that, so it is not even encoded */
 	private static boolean fits(SocksAddress source, byte[] bytes) {
 		return UdpHeaderCodec.PREFIX_BYTES + source.encodedSize() + bytes.length <= MAX_DATAGRAM_BYTES;
-	}
-
-	private static Socks5CommandResponse success(InetSocketAddress bound) {
-		final InetAddress address = bound.getAddress();
-		final Socks5AddressType type = address instanceof Inet4Address ? Socks5AddressType.IPv4
-			: Socks5AddressType.IPv6;
-
-		return new DefaultSocks5CommandResponse(Socks5CommandStatus.SUCCESS, type, NetUtil.toAddressString(address),
-			bound.getPort());
 	}
 
 	private final class Receiver extends SimpleChannelInboundHandler<DatagramPacket> {

@@ -21,8 +21,6 @@ package org.unigrid.hedgehog.proxy.exit;
 import io.netty.handler.codec.socksx.v5.Socks5AddressType;
 import io.netty.handler.codec.socksx.v5.Socks5CommandStatus;
 import io.netty.handler.codec.socksx.v5.Socks5CommandType;
-import io.netty.util.NetUtil;
-import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.Arrays;
@@ -384,14 +382,6 @@ public final class ExitRelay {
 		}
 
 		state = State.CLOSED;
-	}
-
-	/* A socket address in its SOCKS5 form, as an IP literal */
-	static SocksAddress addressOf(InetSocketAddress socket) {
-		final Socks5AddressType type = socket.getAddress() instanceof Inet4Address ? Socks5AddressType.IPv4
-			: Socks5AddressType.IPv6;
-
-		return new SocksAddress(type, NetUtil.toAddressString(socket.getAddress()), socket.getPort());
 	}
 
 	private final class Listener implements TargetListener {

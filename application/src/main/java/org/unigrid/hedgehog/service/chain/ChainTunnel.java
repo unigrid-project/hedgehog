@@ -408,7 +408,7 @@ public final class ChainTunnel implements Tunnel {
 		   IllegalArgumentException out of the session is a fault and is left to the caller */
 		private boolean takes(final SessionHandle open, final SocksAddress destination, final byte[] bytes) {
 			return connected && !ended && open.isWritable()
-				&& bytes.length <= open.maxDataBytes() - destination.encodedSize();
+				&& destination.leavesRoomFor(bytes.length, open.maxDataBytes());
 		}
 	}
 }
