@@ -82,6 +82,7 @@
 				<configuration>
 					<argLine>@{surefireArgLine}</argLine>
 					<useModulePath>false</useModulePath>
+					<reuseForks>true</reuseForks>
 				</configuration>
 			</plugin>
 			<plugin>

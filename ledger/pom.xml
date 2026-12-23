@@ -65,6 +65,7 @@
 						--enable-native-access=ALL-UNNAMED
 					</argLine>
 					<useModulePath>false</useModulePath>
+					<reuseForks>true</reuseForks>
 				</configuration>
 			</plugin>
 			<plugin>

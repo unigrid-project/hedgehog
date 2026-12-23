@@ -128,6 +128,7 @@
 						--enable-native-access=io.netty.common,ALL-UNNAMED
 					</argLine>
 					<enableAssertions>true</enableAssertions>
+					<reuseForks>true</reuseForks>
 				</configuration>
 			</plugin>
 			<plugin>
