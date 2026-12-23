@@ -19,13 +19,11 @@
 package org.unigrid.hedgehog.service.ledger;
 
 import io.netty.channel.Channel;
-import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.util.concurrent.Future;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.nio.channels.ClosedChannelException;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Optional;
@@ -308,8 +306,7 @@ public final class NettyLedgerPeer implements LedgerPeer {
 		};
 	}
 
-	/* The driver paces and retries its requests, so one that cannot be answered is failed at once: when the write
-	   fails and when the stream closes, not only when the timeout of the pending request runs out */
+	/* The driver paces and retries its requests, so one that cannot be answered has to fail at once */
 	@Override
 	public CompletableFuture<BlockBatch> request(final BlockRequest request) {
 		if (!speaksLedger()) {
@@ -317,20 +314,7 @@ public final class NettyLedgerPeer implements LedgerPeer {
 				new IllegalStateException("The other end does not speak the ledger"));
 		}
 
-		final long requestId = pending.nextRequestId();
-		final CompletableFuture<LedgerBlockBatch> reply = pending.register(requestId, channel,
-			LedgerBlockBatch.class);
-		final ChannelFutureListener failOnClose = closed -> pending.fail(requestId, new ClosedChannelException());
-
-		channel.closeFuture().addListener(failOnClose);
-		channel.writeAndFlush(LedgerBlockRequest.builder().requestId(requestId).request(request).build())
-			.addListener(written -> {
-				if (!written.isSuccess()) {
-					pending.fail(requestId, written.cause());
-				}
-			});
-
-		return reply.whenComplete((batch, error) -> channel.closeFuture().removeListener(failOnClose))
-			.thenApply(LedgerBlockBatch::getBatch);
+		return pending.ask(channel, LedgerBlockRequest.builder().requestId(pending.nextRequestId()).request(request)
+			.build(), LedgerBlockBatch.class, LedgerBlockBatch::getBatch);
 	}
 }

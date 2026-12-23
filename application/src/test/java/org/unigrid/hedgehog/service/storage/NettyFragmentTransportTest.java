@@ -223,6 +223,20 @@ public class NettyFragmentTransportTest {
 		assertThat(failure.getCause(), instanceOf(ClosedChannelException.class));
 	}
 
+	@Property(tries = 10)
+	public void failsAtOnceWhenTheStreamClosesBeforeTheReply(@ForAll @IntRange(min = 0, max = 3) int operation) {
+		final EmbeddedChannel channel = new EmbeddedChannel();
+		final CompletableFuture<?> reply = OPERATIONS.get(operation)
+			.apply(remote(Set.of(nodeWith(channel, TARGET)), new PendingRequests()));
+
+		assertThat(reply.isDone(), is(false));
+		channel.close();
+
+		final CompletionException failure = assertThrows(CompletionException.class, () -> reply.getNow(null));
+
+		assertThat(failure.getCause(), instanceOf(ClosedChannelException.class));
+	}
+
 	@SneakyThrows
 	@Property(tries = 30)
 	public void servesTheLocalGridnodeInProcess(@ForAll long seed,

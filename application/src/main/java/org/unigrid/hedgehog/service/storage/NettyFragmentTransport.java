@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.unigrid.hedgehog.model.gridnode.Gridnode;
 import org.unigrid.hedgehog.model.network.GridnodeChannels;
@@ -121,14 +122,6 @@ public class NettyFragmentTransport implements FragmentTransport {
 			return CompletableFuture.failedFuture(new IllegalStateException("No connection to the gridnode"));
 		}
 
-		final CompletableFuture<T> response = pending.register(request.getRequestId(), channel.get(), type);
-
-		channel.get().writeAndFlush(request).addListener(written -> {
-			if (!written.isSuccess()) {
-				pending.fail(request.getRequestId(), written.cause());
-			}
-		});
-
-		return response;
+		return pending.ask(channel.get(), request, type, Function.identity());
 	}
 }

@@ -1545,6 +1545,22 @@ public class ChainClientTest {
 		assertThat(scripted.client().attachment(Optional.empty()).isCompletedExceptionally(), is(true));
 	}
 
+	@Example
+	public void refusesAGroupAtOnceWhenTheStreamOfItsMemberClosesBeforeTheReply() {
+		final Scripted scripted = new Scripted(1, 1, new PendingRequests());
+
+		scripted.answers.put("gn-0", (member, request) -> List.of());
+
+		final CompletableFuture<ChainAttachment> attachment = scripted.client().attachment(Optional.empty());
+
+		assertThat(scripted.asked(), contains("gn-0"));
+		assertThat(attachment.isDone(), is(false));
+
+		scripted.streams.get("gn-0").close();
+
+		assertThat(attachment.isCompletedExceptionally(), is(true));
+	}
+
 	@Property(tries = 5)
 	public void attachesToTwoOfTheMembersItHoldsAnOpenStreamTo(@ForAll @IntRange(max = 4) final int open) {
 		final Scripted scripted = new Scripted(4, 4, new PendingRequests());

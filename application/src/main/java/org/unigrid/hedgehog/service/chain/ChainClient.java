@@ -445,24 +445,13 @@ public final class ChainClient {
 		return Objects.nonNull(gridnode.getSealingKey()) && gridnode.getSealingKey().length == NoiseNk.KEY_SIZE;
 	}
 
-	/* The continuation is in place before the request goes out, so that it runs on the thread that completes the
-	   reply, the event loop of the stream, before the next packet of that stream: the entries a member floods after
-	   the heads of its reply then find the chain followed. A request that cannot be written fails its reply. */
+	/* The continuation runs before the next packet of the stream is handled: the entries a member floods after the
+	   heads of its reply then find the chain followed */
 	private <T> CompletableFuture<T> asked(final Channel stream, final WriterId writer, final ChainId chainId,
 		final Function<JoinReply, T> onReply) {
 
-		final long requestId = pending.nextRequestId();
-		final CompletableFuture<JoinReply> reply = pending.register(requestId, stream, JoinReply.class);
-		final CompletableFuture<T> answered = reply.thenApply(onReply);
-
-		stream.writeAndFlush(JoinChain.builder().requestId(requestId).writer(writer).chainId(chainId).build())
-			.addListener(sent -> {
-				if (!sent.isSuccess()) {
-					reply.completeExceptionally(sent.cause());
-				}
-			});
-
-		return answered;
+		return pending.ask(stream, JoinChain.builder().requestId(pending.nextRequestId()).writer(writer)
+			.chainId(chainId).build(), JoinReply.class, onReply);
 	}
 
 	/* The first member names the chain, which must be one of the group's: a member that names another pins the node

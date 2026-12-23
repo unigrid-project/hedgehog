@@ -19,7 +19,9 @@
 package org.unigrid.hedgehog.model.network;
 
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelFutureListener;
 import jakarta.enterprise.context.ApplicationScoped;
+import java.nio.channels.ClosedChannelException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Map;
@@ -27,6 +29,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
 
 @ApplicationScoped
 public class PendingRequests {
@@ -70,6 +73,27 @@ public class PendingRequests {
 		return request.future().orTimeout(timeout.toMillis(), TimeUnit.MILLISECONDS)
 			.whenComplete((response, error) -> pending.remove(requestId, request))
 			.thenApply(type::cast);
+	}
+
+	/* Registers the request and writes it to the channel. The continuation is in place before the request goes out,
+	   so it runs on the thread that completes the reply, the event loop of the channel, before the next packet of
+	   that channel. A request that cannot be answered fails at once: when the write fails and when the channel
+	   closes, not only when the timeout runs out. */
+	public <T extends Correlated, R> CompletableFuture<R> ask(final Channel channel, final Correlated request,
+		final Class<T> type, final Function<T, R> onReply) {
+
+		final long requestId = request.getRequestId();
+		final CompletableFuture<R> answered = register(requestId, channel, type).thenApply(onReply);
+		final ChannelFutureListener failOnClose = closed -> fail(requestId, new ClosedChannelException());
+
+		channel.closeFuture().addListener(failOnClose);
+		channel.writeAndFlush(request).addListener(written -> {
+			if (!written.isSuccess()) {
+				fail(requestId, written.cause());
+			}
+		});
+
+		return answered.whenComplete((reply, error) -> channel.closeFuture().removeListener(failOnClose));
 	}
 
 	/* Called by the sender only, so unlike a reply it needs no channel to prove where it came from */

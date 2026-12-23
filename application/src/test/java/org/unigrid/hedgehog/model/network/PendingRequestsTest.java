@@ -29,6 +29,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
 import java.util.function.LongFunction;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -48,9 +49,11 @@ import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
+import org.unigrid.hedgehog.model.network.packet.FetchFragment;
 import org.unigrid.hedgehog.model.network.packet.FragmentReply;
 import org.unigrid.hedgehog.model.network.packet.FragmentStatus;
 import org.unigrid.hedgehog.model.network.packet.StorageAck;
+import org.unigrid.hedgehog.model.storage.GroupId;
 import org.unigrid.hedgehog.model.storage.StorageStatus;
 
 public class PendingRequestsTest {
@@ -94,6 +97,27 @@ public class PendingRequestsTest {
 	public Arbitrary<List<Reply>> replies() {
 		return Combinators.combine(Arbitraries.integers().between(-1, MAX_REQUESTS),
 			Arbitraries.integers().between(0, CHANNELS - 1), types()).as(Reply::new).list().ofMaxSize(40);
+	}
+
+	@Example
+	public void holdsNoRequestThatCanNoLongerBeAnswered() {
+		final PendingRequests pending = new PendingRequests(NEVER_DURING_A_TRY);
+		final EmbeddedChannel channel = new EmbeddedChannel();
+		final FetchFragment request = FetchFragment.builder().requestId(pending.nextRequestId())
+			.groupId(GroupId.of(new byte[GroupId.SIZE])).build();
+		final CompletableFuture<FragmentReply> written = pending.ask(channel, request, FragmentReply.class,
+			Function.identity());
+
+		assertThat(channel.readOutbound(), sameInstance(request));
+		assertThat(pending.size(), is(1));
+
+		channel.close();
+		assertThat(written.isCompletedExceptionally(), is(true));
+		assertThat(pending.size(), is(0));
+
+		assertThat(pending.ask(channel, request, FragmentReply.class, Function.identity()).isCompletedExceptionally(),
+			is(true));
+		assertThat(pending.size(), is(0));
 	}
 
 	@Example
