@@ -59,10 +59,8 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.sameInstance;
 import org.slf4j.LoggerFactory;
 import org.unigrid.hedgehog.jqwik.Expect;
 import org.unigrid.hedgehog.model.network.packet.ChainEntry;
@@ -98,8 +96,7 @@ public class ChainOutboxTest {
 
 	private final ChainFleet fleet = ChainFleet.group(ChainFleet.tinyChains());
 	private final ChainHost host = fleet.host("gn-1");
-	private final List<Boolean> announced = new ArrayList<>();
-	private final ChainOutbox outbox = new ChainOutbox(host, fleet.chain(), ChainFleet.writer(WRITER), announced::add);
+	private final ChainOutbox outbox = new ChainOutbox(host, fleet.chain(), ChainFleet.writer(WRITER));
 
 	/* A host whose own replica answers as the test tells it and which keeps what was posted to it. It holds no chain,
 	   so a resend only lifts the pause. A call made while the outbox holds its lock, or a post made while another
@@ -175,22 +172,13 @@ public class ChainOutboxTest {
 		}
 	}
 
-	/* An outbox over a scripted host, with what its listener was told and on which threads */
-	private record Scripted(ScriptedHost host, ChainOutbox outbox, List<Boolean> told, List<Thread> tellers) {
+	private record Scripted(ScriptedHost host, ChainOutbox outbox) {
 		static Scripted answering(final IntFunction<Admission> answers) {
 			final ScriptedHost host = new ScriptedHost(answers);
-			final List<Boolean> told = new CopyOnWriteArrayList<>();
-			final List<Thread> tellers = new CopyOnWriteArrayList<>();
-			final AtomicReference<ChainOutbox> self = new AtomicReference<>();
-			final ChainOutbox outbox = new ChainOutbox(host, CHAIN, ChainFleet.writer(WRITER), writable -> {
-				assertThat(Thread.holdsLock(self.get()), is(false));
-				told.add(writable);
-				tellers.add(Thread.currentThread());
-			});
+			final ChainOutbox outbox = new ChainOutbox(host, CHAIN, ChainFleet.writer(WRITER));
 
-			self.set(outbox);
 			host.outbox = outbox;
-			return new Scripted(host, outbox, told, tellers);
+			return new Scripted(host, outbox);
 		}
 
 		/* The given answers first, then the replica takes everything */
@@ -240,16 +228,6 @@ public class ChainOutboxTest {
 
 	private static String endedBy(final Admission answer) {
 		return "The feed of a writer of this node ends, as its chain answered an entry with " + answer;
-	}
-
-	/* What the listener heard changes each time, beginning with a pause, since it starts out writable */
-	private static void assertToldChangesOnly(final List<Boolean> told) {
-		IntStream.range(0, told.size()).forEach(index -> assertThat(told.get(index),
-			is(index == 0 ? Boolean.FALSE : !told.get(index - 1))));
-	}
-
-	private static boolean lastTold(final List<Boolean> told) {
-		return told.isEmpty() || told.get(told.size() - 1);
 	}
 
 	@SneakyThrows
@@ -333,7 +311,6 @@ public class ChainOutboxTest {
 
 		assertThat(host.chain(fleet.chain()).orElseThrow().entries(), equalTo(entries));
 		assertThat(outbox.isWritable(), is(true));
-		assertThat(announced, is(empty()));
 	}
 
 	@Example
@@ -346,31 +323,19 @@ public class ChainOutboxTest {
 	}
 
 	@Example
-	public void placesWhatWaitedForRoomOnceItIsBackAndTellsOnlyThen() {
+	public void placesWhatWaitedForRoomOnceItIsBack() {
 		final List<Entry> entries = mine(3);
 
 		fillTheChain();
 		entries.forEach(outbox::accept);
 		outbox.tick();
-		assertThat(announced, contains(false));
+		assertThat(outbox.isWritable(), is(false));
 
 		makeRoom();
 		outbox.tick();
 
 		assertThat(host.chain(fleet.chain()).orElseThrow().entries(), equalTo(entries));
 		assertThat(outbox.isWritable(), is(true));
-		assertThat(announced, contains(false, true));
-	}
-
-	@Example
-	public void announcesNothingWhenTheWaitIsOverWithinOneTick() {
-		fillTheChain();
-		mine(1).forEach(outbox::accept);
-		makeRoom();
-		outbox.tick();
-
-		assertThat(outbox.isWritable(), is(true));
-		assertThat(announced, is(empty()));
 	}
 
 	@Example
@@ -432,7 +397,6 @@ public class ChainOutboxTest {
 		assertThat(floodedByGn1(), containsInAnyOrder(entries.get(0), entries.get(0), entries.get(0), entries.get(1),
 			entries.get(1), entries.get(1)));
 		assertThat(outbox.isWritable(), is(true));
-		assertThat(announced, is(empty()));
 	}
 
 	@Example
@@ -446,7 +410,6 @@ public class ChainOutboxTest {
 		outbox.tick();
 
 		assertThat(outbox.isWritable(), is(false));
-		assertThat(announced, contains(false));
 
 		fleet.settings.set(Optional.of(ChainFleet.tinyChains()));
 		host.refresh();
@@ -456,7 +419,6 @@ public class ChainOutboxTest {
 		assertThat(host.chain(fleet.chain()).orElseThrow().entries(), is(empty()));
 		assertThat(host.chain(fleet.chain()).orElseThrow().heldBytes(), is(0L));
 		assertThat(outbox.isWritable(), is(false));
-		assertThat(announced, contains(false));
 	}
 
 	@Example
@@ -468,13 +430,11 @@ public class ChainOutboxTest {
 		assertThat(scripted.host().posted, contains(FEED.get(0)));
 		assertThat(scripted.host().pauses().refusedFrom(CHAIN, ChainFleet.writer(WRITER)), is(OptionalLong.of(0)));
 		assertThat(scripted.outbox().isWritable(), is(false));
-		assertThat(scripted.told(), is(empty()));
 
 		scripted.outbox().tick();
 
 		assertThat(scripted.host().posted, contains(FEED.get(0), FEED.get(0), FEED.get(1), FEED.get(2)));
 		assertThat(scripted.outbox().isWritable(), is(true));
-		assertThat(scripted.told(), is(empty()));
 
 		scripted.accept(3, 4);
 		assertThat(scripted.postedSeqs(), contains(0L, 0L, 1L, 2L, 3L));
@@ -496,7 +456,7 @@ public class ChainOutboxTest {
 	}
 
 	@Example
-	public void keepsTheEntryInFrontAndTellsOfThePauseOnceWhileTheReplicaHasNoRoom() {
+	public void keepsTheEntryInFrontWhileTheReplicaHasNoRoom() {
 		final Scripted scripted = Scripted.answering(Admission.FULL, Admission.FULL, Admission.FULL);
 
 		scripted.accept(0, 3);
@@ -504,29 +464,17 @@ public class ChainOutboxTest {
 
 		assertThat(scripted.postedSeqs(), contains(0L, 0L));
 		assertThat(scripted.host().pauses().refusedFrom(CHAIN, ChainFleet.writer(WRITER)), is(OptionalLong.of(0)));
-		assertThat(scripted.told(), contains(false));
+		assertThat(scripted.outbox().isWritable(), is(false));
 
 		scripted.outbox().tick();
 
 		assertThat(scripted.postedSeqs(), contains(0L, 0L, 0L));
-		assertThat(scripted.told(), contains(false));
+		assertThat(scripted.outbox().isWritable(), is(false));
 
 		scripted.outbox().tick();
 
 		assertThat(scripted.postedSeqs(), contains(0L, 0L, 0L, 0L, 1L, 2L));
 		assertThat(scripted.outbox().isWritable(), is(true));
-		assertThat(scripted.told(), contains(false, true));
-	}
-
-	@Example
-	public void tellsNothingWhileTheAnswerStaysTheSame() {
-		final Scripted scripted = Scripted.answering();
-
-		scripted.accept(0, 2);
-		scripted.outbox().tick();
-		scripted.outbox().tick();
-
-		assertThat(scripted.told(), is(empty()));
 	}
 
 	@Example
@@ -539,12 +487,11 @@ public class ChainOutboxTest {
 
 		assertThat(scripted.postedSeqs(), contains(0L, 0L));
 		assertThat(scripted.outbox().isWritable(), is(false));
-		assertThat(scripted.told(), contains(false));
 
 		scripted.outbox().tick();
 
 		assertThat(scripted.postedSeqs(), contains(0L, 0L, 1L));
-		assertThat(scripted.told(), contains(false, true));
+		assertThat(scripted.outbox().isWritable(), is(true));
 	}
 
 	@Example
@@ -645,7 +592,6 @@ public class ChainOutboxTest {
 
 		for (final Scripted scripted : List.of(direct, waited)) {
 			assertThat(scripted.outbox().isWritable(), is(true));
-			assertThat(scripted.told(), is(empty()));
 		}
 	}
 
@@ -671,7 +617,6 @@ public class ChainOutboxTest {
 			assertThat(answer.name(), scripted.host().isPaused(), is(false));
 			assertThat(answer.name(), scripted.outbox().isWritable(), is(false));
 			assertThat(answer.name(), scripted.outbox().hasEnded(), is(true));
-			assertThat(answer.name(), scripted.told(), contains(false));
 			assertThat(answer.name(), messagesOf(warnings), contains(endedBy(answer)));
 		}
 	}
@@ -690,7 +635,6 @@ public class ChainOutboxTest {
 			assertThat(answer.name(), scripted.postedSeqs(), contains(0L, 0L));
 			assertThat(answer.name(), scripted.outbox().isWritable(), is(false));
 			assertThat(answer.name(), scripted.outbox().hasEnded(), is(true));
-			assertThat(answer.name(), scripted.told(), contains(false));
 			assertThat(answer.name(), messagesOf(warnings), contains(endedBy(answer)));
 		}
 	}
@@ -704,7 +648,8 @@ public class ChainOutboxTest {
 		fillTheChain();
 		ChainFleet.write(feed, 2, ChainFleet.NOW).forEach(outbox::accept);
 		outbox.tick();
-		assertThat(announced, contains(false));
+		assertThat(outbox.isWritable(), is(false));
+		assertThat(outbox.hasEnded(), is(false));
 
 		fleet.clock.addAndGet(RETENTION_MILLIS + 1);
 		host.maintain();
@@ -718,7 +663,6 @@ public class ChainOutboxTest {
 		assertThat(chain.heldBytes(), is(0L));
 		assertThat(outbox.isWritable(), is(false));
 		assertThat(outbox.hasEnded(), is(true));
-		assertThat(announced, contains(false));
 	}
 
 	/* The writer holds the latest time it stamped, so once the clock stepped back further than the chain keeps
@@ -735,7 +679,6 @@ public class ChainOutboxTest {
 
 		assertThat(outbox.isWritable(), is(false));
 		assertThat(outbox.hasEnded(), is(true));
-		assertThat(announced, contains(false));
 
 		fleet.clock.addAndGet(RETENTION_MILLIS + 1);
 		ChainFleet.write(feed, 1, fleet.clock.get()).forEach(outbox::accept);
@@ -743,7 +686,6 @@ public class ChainOutboxTest {
 
 		assertThat(host.chain(fleet.chain()).orElseThrow().entries(), equalTo(before));
 		assertThat(host.chain(fleet.chain()).orElseThrow().heldBytes(), is(0L));
-		assertThat(announced, contains(false));
 	}
 
 	@Example
@@ -760,7 +702,6 @@ public class ChainOutboxTest {
 
 		assertThat(scripted.postedSeqs(), contains(0L, 0L, 1L));
 		assertThat(scripted.outbox().isWritable(), is(true));
-		assertThat(scripted.told(), is(empty()));
 	}
 
 	@Example
@@ -784,15 +725,11 @@ public class ChainOutboxTest {
 		int written = 0;
 
 		for (final boolean write : writes) {
-			final int told = scripted.told().size();
-
 			if (write) {
 				scripted.accept(written, written + 1);
 				written++;
-				assertThat(scripted.told().size(), is(told));
 			} else {
 				scripted.outbox().tick();
-				assertThat(lastTold(scripted.told()), is(scripted.outbox().isWritable()));
 			}
 
 			final boolean ended = hasEnded(scripted.host());
@@ -804,15 +741,12 @@ public class ChainOutboxTest {
 		/* A tick posts once at least while anything waits, so the answers run out before the ticks do */
 		IntStream.rangeClosed(0, answers.size()).forEach(tick -> scripted.outbox().tick());
 		assertPostedInFeedOrder(scripted.host());
-		assertToldChangesOnly(scripted.told());
 
 		if (hasEnded(scripted.host())) {
 			assertThat(scripted.outbox().isWritable(), is(false));
-			assertThat(lastTold(scripted.told()), is(false));
 		} else {
 			assertThat(scripted.host().placed, equalTo(FEED.subList(0, written)));
 			assertThat(scripted.outbox().isWritable(), is(true));
-			assertThat(lastTold(scripted.told()), is(true));
 		}
 	}
 
@@ -824,7 +758,6 @@ public class ChainOutboxTest {
 			for (int round = 0; round < ROUNDS; round++) {
 				final Scripted scripted = Scripted.answering(call -> call % 3 == 1 ? Admission.FULL
 					: Admission.ACCEPTED);
-				final AtomicReference<Thread> ticker = new AtomicReference<>();
 				final CountDownLatch go = new CountDownLatch(1);
 				final Future<?> writing = threads.submit(() -> {
 					awaitIn(go);
@@ -833,7 +766,6 @@ public class ChainOutboxTest {
 				final Future<?> ticking = threads.submit(() -> {
 					final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
 
-					ticker.set(Thread.currentThread());
 					awaitIn(go);
 
 					while (scripted.host().placed.size() < FEED.size() && System.nanoTime() < deadline) {
@@ -849,10 +781,7 @@ public class ChainOutboxTest {
 
 				assertThat(scripted.host().placed, equalTo(FEED));
 				assertPostedInFeedOrder(scripted.host());
-				assertToldChangesOnly(scripted.told());
-				assertThat(scripted.tellers(), everyItem(sameInstance(ticker.get())));
 				assertThat(scripted.outbox().isWritable(), is(true));
-				assertThat(lastTold(scripted.told()), is(true));
 				assertThat(scripted.host().isPaused(), is(false));
 			}
 		} finally {
@@ -897,35 +826,9 @@ public class ChainOutboxTest {
 		assertThat(scripted.outbox().isWritable(), is(true));
 	}
 
-	@Example
-	public void tellsAgainOnTheNextTickWhenTheListenerFailed() {
-		final AtomicInteger calls = new AtomicInteger();
-		final List<Boolean> heard = new ArrayList<>();
-		final ChainOutbox flaky = new ChainOutbox(host, fleet.chain(), ChainFleet.writer(WRITER), writable -> {
-			if (calls.getAndIncrement() == 0) {
-				throw new IllegalStateException(DETAIL);
-			}
-
-			heard.add(writable);
-		});
-
-		fillTheChain();
-		mine(1).forEach(flaky::accept);
-
-		final List<ILoggingEvent> warnings = warningsWhile(flaky::tick);
-
-		assertThat(warnings.stream().map(ILoggingEvent::getFormattedMessage).toList(), contains(
-			"Telling the owner of a writer whether it may write failed with java.lang.IllegalStateException"));
-		assertThat(heard, is(empty()));
-		flaky.tick();
-		assertThat(heard, contains(false));
-		flaky.tick();
-		assertThat(heard, contains(false));
-	}
-
 	/* The outbox of an exit's session, which stems what it is handed and passes over the stream to gn-0 */
 	private ChainOutbox stemming() {
-		return new ChainOutbox(host, fleet.chain(), ChainFleet.writer(WRITER), announced::add, ChainOutbox.Mode.STEM,
+		return new ChainOutbox(host, fleet.chain(), ChainFleet.writer(WRITER), ChainOutbox.Mode.STEM,
 			() -> Set.of(fleet.stream("gn-1", "gn-0")));
 	}
 
@@ -1069,7 +972,7 @@ public class ChainOutboxTest {
 	@Example
 	public void avoidsTheStreamsKnownWhenItStemsAnEntry() {
 		final AtomicReference<Set<Channel>> avoid = new AtomicReference<>(Set.of());
-		final ChainOutbox stems = new ChainOutbox(host, fleet.chain(), ChainFleet.writer(WRITER), announced::add,
+		final ChainOutbox stems = new ChainOutbox(host, fleet.chain(), ChainFleet.writer(WRITER),
 			ChainOutbox.Mode.STEM, avoid::get);
 		final List<Entry> entries = mine(2);
 

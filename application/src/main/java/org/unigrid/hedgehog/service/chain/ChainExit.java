@@ -495,13 +495,13 @@ public class ChainExit implements ChainDrain {
 
 	/* The session writes as the spare writer, which goes back for the next trial when the entry opens nothing. The
 	   relay hears whether the chain takes what it sends before it hears the client. The tick hands the outbox's level
-	   to the relay right after the outbox ticked, which is where it would tell a change, so it tells nobody. */
+	   to the relay right after the outbox ticked. */
 	private void answer(final Chain chain, final Entry entry, final Opening opening, final NoiseNk.StaticKey key,
 		final ProxySettings proxy) {
 
 		final WriterKey taken = takeSpare();
 		final FeedWriter writer = new FeedWriter(taken, chain.id());
-		final ChainOutbox outbox = new ChainOutbox(host, chain.id(), writer.writer(), writable -> { },
+		final ChainOutbox outbox = new ChainOutbox(host, chain.id(), writer.writer(),
 			ChainOutbox.Mode.STEM, () -> avoidFor(chain.id(), entry.header().writer()));
 		final SessionContext context = new SessionContext(writer, outbox, clock, random, proxy);
 		final Optional<Session> accepted = Session.tryAccept(context, entry, key);

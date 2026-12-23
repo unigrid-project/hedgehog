@@ -37,11 +37,11 @@ import org.unigrid.hedgehog.proxy.chain.WriterId;
    the stem, which the replica appends only once the entries come back by flood. An entry the node's own replica has
    no room for, counting what waits in the stem, waits in here with every entry written after it, as a feed takes its
    entries in order, and the writer is paused in WriterPauses at its sequence number, as when a member refuses one. The
-   writer is writable while nothing waits and nothing pauses it; whoever owns it stops producing meanwhile and hears of
-   a change from tick alone. The writers post under the locks of their sessions, which the listener takes too, so the
-   lock of the outbox guards its own fields only and is never held while the host or the listener is called. The
-   replica also answers FULL for a writer it takes no more of until the epoch changes, so a writer that can never be
-   placed stays paused until what waits is too old for the chain, which ends the outbox. */
+   writer is writable while nothing waits and nothing pauses it; whoever owns it reads that after every tick and stops
+   producing meanwhile. The writers post under the locks of their sessions, so the lock of the outbox guards its own
+   fields only and is never held while the host is called. The replica also answers FULL for a writer it takes no more
+   of until the epoch changes, so a writer that can never be placed stays paused until what waits is too old for the
+   chain, which ends the outbox. */
 @Slf4j
 @RequiredArgsConstructor
 public final class ChainOutbox implements Consumer<Entry> {
@@ -63,7 +63,6 @@ public final class ChainOutbox implements Consumer<Entry> {
 	private final ChainHost host;
 	private final ChainId chainId;
 	private final WriterId writer;
-	private final Consumer<Boolean> writability;
 	private final Mode mode;
 	private final Supplier<Set<Channel>> avoid;
 	private final Deque<Entry> waiting = new ArrayDeque<>();
@@ -76,12 +75,9 @@ public final class ChainOutbox implements Consumer<Entry> {
 	   drops what waits, takes nothing more and stays unwritable: its owner replaces it with the feed of a new writer,
 	   and meanwhile its sessions end on their idle limit. */
 	private boolean ended;
-	private boolean told = true;
 
-	public ChainOutbox(final ChainHost host, final ChainId chainId, final WriterId writer,
-		final Consumer<Boolean> writability) {
-
-		this(host, chainId, writer, writability, Mode.POST, Set::of);
+	public ChainOutbox(final ChainHost host, final ChainId chainId, final WriterId writer) {
+		this(host, chainId, writer, Mode.POST, Set::of);
 	}
 
 	/* Posts at once while nothing waits and nothing is on its way, and queues the entry behind them otherwise */
@@ -130,7 +126,6 @@ public final class ChainOutbox implements Consumer<Entry> {
 
 		strands();
 		place();
-		announce();
 	}
 
 	/* A writer of an exit whose stem has no successor left on its chain would have the exit flood what it writes, which
@@ -197,22 +192,6 @@ public final class ChainOutbox implements Consumer<Entry> {
 	/* The first entry stays in the queue while it is posted, so that the writer does not look writable meanwhile */
 	private boolean placeFirst() {
 		return settleFirst(post(first()));
-	}
-
-	/* The change counts as told once the listener has returned: one that throws is told again by the next tick, as
-	   its owner would otherwise never hear of it */
-	private void announce() {
-		final boolean writable = isWritable();
-
-		if (differsFromTold(writable)) {
-			try {
-				writability.accept(writable);
-				remember(writable);
-			} catch (RuntimeException ex) {
-				log.warn("Telling the owner of a writer whether it may write failed with {}",
-					ex.getClass().getName());
-			}
-		}
 	}
 
 	private synchronized boolean claimFor(final Entry entry) {
@@ -292,13 +271,5 @@ public final class ChainOutbox implements Consumer<Entry> {
 
 	private synchronized boolean isClear() {
 		return !ended && waiting.isEmpty();
-	}
-
-	private synchronized boolean differsFromTold(final boolean writable) {
-		return told != writable;
-	}
-
-	private synchronized void remember(final boolean writable) {
-		told = writable;
 	}
 }
