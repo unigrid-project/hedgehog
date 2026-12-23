@@ -21,6 +21,7 @@ package org.unigrid.hedgehog.service.storage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
@@ -88,6 +89,49 @@ public class StorageBlobStoreTest {
 
 		assertThat(blob.size(), equalTo((long) scenario.get2().length));
 		assertThat(read(blob), equalTo(scenario.get2()));
+	}
+
+	/* The parts outside the range are lost here, so a read that asks the gridnodes for any of them fails. The first part
+	   is read as the blob is opened, to tell a caller early that a blob is lost. */
+	@Property(tries = 60)
+	public void readsARangeWithoutTheRestOfTheBlob(
+		@ForAll("scenarios") final Tuple2<StorageSpork.SporkData, byte[]> scenario, @ForAll final long seed)
+		throws Exception {
+
+		final byte[] file = scenario.get2();
+		final Random random = new Random(seed);
+		final int offset = random.nextInt(file.length + 1);
+		final int length = random.nextInt(Math.min(file.length - offset, file.length / 4) + 1);
+		final StorageFleet fleet = fleet(scenario.get1());
+		final BlobStore store = store(fleet, seed);
+		final BlobId id = store(store, file);
+		final FingerprintKeys keys = new FingerprintKeys(Fingerprint.parse(id.value()));
+		final StorageLayout layout = StorageLayout.of(scenario.get1().layout(), file.length);
+		final long stripeBytes = (long) scenario.get1().layout().payloadSize() * layout.dataChunksIn(0);
+
+		for (int stripe = 1; stripe < layout.stripes(); stripe++) {
+			if (length == 0 || (stripe + 1) * stripeBytes <= offset || stripe * stripeBytes >= offset + length) {
+				for (int index = 0; index < layout.dataChunksIn(stripe) + layout.parityChunksIn(stripe); index++) {
+					fleet.forget(new GroupKey(keys.chunkSeed(stripe, index)).groupId());
+				}
+			}
+		}
+
+		final ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+		store.open(id).writeTo(output, offset, length);
+		assertThat(output.toByteArray(), equalTo(Arrays.copyOfRange(file, offset, offset + length)));
+	}
+
+	@Property(tries = 10)
+	public void refusesARangeOutsideTheBlob(@ForAll("scenarios") final Tuple2<StorageSpork.SporkData, byte[]> scenario,
+		@ForAll final long seed) throws Exception {
+
+		final BlobStore store = store(fleet(scenario.get1()), seed);
+		final Blob blob = store.open(store(store, scenario.get2()));
+
+		assertThrows(IndexOutOfBoundsException.class, () -> blob.writeTo(new ByteArrayOutputStream(),
+			scenario.get2().length, 1));
 	}
 
 	@Property(tries = 20)

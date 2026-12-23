@@ -86,8 +86,15 @@ public class StorageBlobStore implements BlobStore {
 
 		@Override
 		public void writeTo(final OutputStream output) throws IOException, BlobStoreException {
+			writeTo(output, 0, size());
+		}
+
+		@Override
+		public void writeTo(final OutputStream output, final long offset, final long length)
+			throws IOException, BlobStoreException {
+
 			try {
-				retrieval.writeTo(output);
+				retrieval.writeTo(output, offset, length);
 			} catch (StorageException ex) {
 				throw translate(ex);
 			}

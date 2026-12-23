@@ -24,6 +24,7 @@ import java.nio.BufferUnderflowException;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.IntStream;
 import org.unigrid.hedgehog.model.gridnode.Gridnode;
@@ -109,15 +110,27 @@ public final class Retrieval {
 	}
 
 	public void writeTo(final OutputStream output) throws IOException, StorageException {
+		writeTo(output, 0, size());
+	}
+
+	/* Recovers only the stripes that the range touches */
+	public void writeTo(final OutputStream output, final long offset, final long length)
+		throws IOException, StorageException {
+
+		Objects.checkFromIndexSize(offset, length, size());
+
 		final ChunkCipher cipher = ChunkCipher.forChunks(keys);
-		long remaining = manifest.getFileSize();
+		final long end = offset + length;
 
-		for (int stripe = 0; stripe < layout.stripes(); stripe++) {
+		for (int stripe = layout.stripeAt(offset); layout.startOf(stripe) < end; stripe++) {
+			long start = layout.startOf(stripe);
+
 			for (final byte[] plaintext : preparedOr(cipher, stripe)) {
-				final int length = (int) Math.min(plaintext.length, remaining);
+				final int from = (int) Math.clamp(offset - start, 0, plaintext.length);
+				final int to = (int) Math.clamp(end - start, 0, plaintext.length);
 
-				output.write(plaintext, 0, length);
-				remaining -= length;
+				output.write(plaintext, from, to - from);
+				start += plaintext.length;
 			}
 		}
 	}

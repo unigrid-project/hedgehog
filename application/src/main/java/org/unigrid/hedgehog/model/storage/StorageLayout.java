@@ -58,6 +58,15 @@ public class StorageLayout {
 		return (long) stripe * parameters.getMaxOuterDataChunks();
 	}
 
+	/* Where in the file a stripe starts, and which stripe holds the byte at an offset */
+	public long startOf(int stripe) {
+		return firstSequenceOf(stripe) * parameters.payloadSize();
+	}
+
+	public int stripeAt(long offset) {
+		return Math.toIntExact(offset / parameters.payloadSize() / parameters.getMaxOuterDataChunks());
+	}
+
 	private static long ceilDiv(long dividend, long divisor) {
 		return dividend / divisor + (dividend % divisor == 0 ? 0 : 1);
 	}
