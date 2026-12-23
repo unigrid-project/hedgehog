@@ -30,16 +30,19 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 import org.unigrid.hedgehog.model.geo.HostLiteral;
 
 /* The nodes at the addresses that gridnodes announce. Whoever announces an address chooses it, and the lookup of a name
    takes as long as its name server likes, so a name is looked up on a thread kept for that and is no node until the
-   answer is there. The answer is kept for a while, and stays in use while the name is looked up again. */
+   answer is there. The answer is kept for a while, and stays in use while the name is looked up again. A name that took
+   long is left alone for many times as long, so that slow names cannot keep the threads from the others. */
 final class AnnouncedNodes {
 	static final Duration KEPT = Duration.ofMinutes(1);
-	static final int MAX_NAMES = 1024;
-	private static final int LOOKUP_THREADS = 4;
+	static final int REST_FACTOR = 30;
+	static final int MAX_NAMES = Topology.MAX_GRIDNODES;
+	private static final int LOOKUP_THREADS = 16;
 	private static final int LOOKUP_IDLE_SECONDS = 10;
 
 	private final Map<String, Answer> answers = new LinkedHashMap<>(16, 0.75f, true) {
@@ -51,21 +54,25 @@ final class AnnouncedNodes {
 
 	private final Executor lookups;
 	private final LongSupplier nanoClock;
+	private final Function<String, Optional<Node>> resolver;
 
 	private static final class Answer {
 		private Optional<Node> node = Optional.empty();
 		private boolean awaited;
 		private boolean known;
-		private long since;
+		private long staleAt;
 	}
 
 	AnnouncedNodes() {
-		this(threads(), System::nanoTime);
+		this(threads(), System::nanoTime, AnnouncedNodes::resolved);
 	}
 
-	AnnouncedNodes(final Executor lookups, final LongSupplier nanoClock) {
+	AnnouncedNodes(final Executor lookups, final LongSupplier nanoClock,
+		final Function<String, Optional<Node>> resolver) {
+
 		this.lookups = lookups;
 		this.nanoClock = nanoClock;
+		this.resolver = resolver;
 	}
 
 	/* No thread starts before there is a name to look up, and none stays without one */
@@ -79,7 +86,7 @@ final class AnnouncedNodes {
 	}
 
 	Optional<Node> at(final String address) {
-		return HostLiteral.of(address).isPresent() ? resolved(address) : lookedUp(address);
+		return HostLiteral.of(address).isPresent() ? resolver.apply(address) : lookedUp(address);
 	}
 
 	private synchronized Optional<Node> lookedUp(final String address) {
@@ -93,24 +100,30 @@ final class AnnouncedNodes {
 	}
 
 	private boolean isRecent(final Answer answer) {
-		return answer.known && nanoClock.getAsLong() - answer.since < KEPT.toNanos();
+		return answer.known && nanoClock.getAsLong() - answer.staleAt < 0;
 	}
 
 	/* False when more names wait than there is room for, and the next one to ask for this one tries again */
 	private boolean lookUp(final String address, final Answer answer) {
 		try {
-			lookups.execute(() -> settle(answer, resolved(address)));
+			lookups.execute(() -> {
+				final long start = nanoClock.getAsLong();
+
+				settle(answer, resolver.apply(address), start);
+			});
 			return true;
 		} catch (RejectedExecutionException ex) {
 			return false;
 		}
 	}
 
-	private synchronized void settle(final Answer answer, final Optional<Node> node) {
+	private synchronized void settle(final Answer answer, final Optional<Node> node, final long start) {
+		final long end = nanoClock.getAsLong();
+
 		answer.node = node;
 		answer.awaited = false;
 		answer.known = true;
-		answer.since = nanoClock.getAsLong();
+		answer.staleAt = end + Math.max(KEPT.toNanos(), (end - start) * REST_FACTOR);
 	}
 
 	private static Optional<Node> resolved(final String address) {
