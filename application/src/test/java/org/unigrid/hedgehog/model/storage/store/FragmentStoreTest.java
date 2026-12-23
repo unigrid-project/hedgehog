@@ -20,6 +20,7 @@ package org.unigrid.hedgehog.model.storage.store;
 
 import com.google.common.jimfs.Configuration;
 import com.google.common.jimfs.Jimfs;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -39,6 +40,7 @@ import lombok.SneakyThrows;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Combinators;
+import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
@@ -47,6 +49,7 @@ import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.LongRange;
 import net.jqwik.api.constraints.Size;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
@@ -291,6 +294,47 @@ public class FragmentStoreTest {
 
 		assertThat(snapshot(after), equalTo(snapshot(before)));
 		assertThat(after.usedBytes(), equalTo(before.usedBytes()));
+	}
+
+	/* A process that dies between writing a file and moving it into place leaves it, and no quota counts it */
+	@Property(tries = 20)
+	public void removesWhatAnInterruptedWriteLeftBehindOnStartup(@ForAll("fragments") List<Fragment> fragments,
+		@ForAll @Size(max = 40) byte[] part) {
+
+		final Path root = root();
+		final FragmentStore before = store(root, new TestClock(), UNLIMITED, 100);
+
+		putAll(before, fragments);
+
+		final Path fragment = fragmentPath(root, group());
+		final List<Path> planted = List.of(plant(fragment.resolveSibling(fragment.getFileName() + ".tmp"), part),
+			plant(root.resolve("tombstones").resolve(group().toHex() + ".tmp"), part));
+		final FragmentStore after = store(root, new TestClock(), UNLIMITED, 100);
+
+		for (Path file : planted) {
+			assertThat(Files.exists(file), is(false));
+		}
+
+		assertThat(snapshot(after), equalTo(snapshot(before)));
+		assertThat(after.usedBytes(), equalTo(before.usedBytes()));
+	}
+
+	/* A directory stands where the fragment is to go, so its file can be written but not moved into place */
+	@Example
+	@SneakyThrows
+	public void leavesNoPartOfAFragmentThatCannotBePutInPlace() {
+		final Path root = root();
+		final FragmentStore store = store(root, new TestClock(), UNLIMITED, 100);
+		final GroupId id = group();
+		final Path file = fragmentPath(root, id);
+
+		plant(file.resolve("occupied"), new byte[1]);
+
+		assertThrows(IOException.class, () -> store.put(id, FORMAT, SLOTS, Tier.values()[0], 0, new byte[1]));
+
+		try (Stream<Path> files = Files.list(file.getParent())) {
+			assertThat(files.toList(), contains(file));
+		}
 	}
 
 	/* A rollback to an older build must not destroy what a newer one stored */

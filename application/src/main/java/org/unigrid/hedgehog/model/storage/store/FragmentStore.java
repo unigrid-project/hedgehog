@@ -70,6 +70,7 @@ public class FragmentStore {
 	private static final String TEMPORARY_SUFFIX = ".tmp";
 	private static final String TOMBSTONES = "tombstones";
 	private static final int HEX_DIRECTORY = 2;
+	private static final int FRAGMENT_DEPTH = 3;
 
 	private final Path root;
 	private final Path tombstoneDirectory;
@@ -85,6 +86,7 @@ public class FragmentStore {
 		this.clock = clock;
 
 		Files.createDirectories(tombstoneDirectory);
+		removeAbandoned();
 		scanFragments();
 		scanTombstones();
 	}
@@ -224,14 +226,36 @@ public class FragmentStore {
 		final Path temporary = path.resolveSibling(path.getFileName() + TEMPORARY_SUFFIX);
 
 		Files.createDirectories(path.getParent());
-		Files.write(temporary, content);
-		Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+
+		try {
+			Files.write(temporary, content);
+			Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+		} finally {
+			Files.deleteIfExists(temporary);
+		}
+	}
+
+	/* A process that dies between writing a file and moving it into place leaves it behind, where no quota counts it
+	   and nothing looks for it again */
+	private void removeAbandoned() throws IOException {
+		final List<Path> abandoned;
+
+		try (Stream<Path> paths = Files.find(root, FRAGMENT_DEPTH, (path, attributes) -> attributes.isRegularFile()
+			&& path.getFileName().toString().endsWith(TEMPORARY_SUFFIX))) {
+
+			abandoned = paths.toList();
+		}
+
+		for (Path file : abandoned) {
+			log.atDebug().log("Removing {}, which an interrupted write left behind", file.getFileName());
+			delete(file, "partly written");
+		}
 	}
 
 	private void scanFragments() throws IOException {
 		final List<Path> files;
 
-		try (Stream<Path> paths = Files.find(root, 3, (path, attributes) -> !attributes.isDirectory()
+		try (Stream<Path> paths = Files.find(root, FRAGMENT_DEPTH, (path, attributes) -> !attributes.isDirectory()
 			&& path.getFileName().toString().endsWith(FRAGMENT_SUFFIX))) {
 
 			files = paths.collect(Collectors.toList());
@@ -275,7 +299,10 @@ public class FragmentStore {
 	private static void discard(Path file, String kind) {
 		log.atWarn().log("Removing an unreadable {} file", kind);
 		log.atTrace().log("Unreadable {} file {}", kind, file.getFileName());
+		delete(file, kind);
+	}
 
+	private static void delete(Path file, String kind) {
 		try {
 			Files.deleteIfExists(file);
 		} catch (IOException ex) {
@@ -300,8 +327,7 @@ public class FragmentStore {
 		final List<Path> files;
 
 		try (Stream<Path> paths = Files.list(tombstoneDirectory)) {
-			files = paths.filter(path -> !path.getFileName().toString().endsWith(TEMPORARY_SUFFIX))
-				.collect(Collectors.toList());
+			files = paths.collect(Collectors.toList());
 		}
 
 		for (Path file : files) {
