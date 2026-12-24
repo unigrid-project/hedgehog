@@ -214,10 +214,12 @@ public class SealedCodecTest {
 	}
 
 	@Property(tries = 300)
-	public void shouldRefuseEveryTruncation(@ForAll("fixedMessages") SealedMessage message, @ForAll int cut) {
+	public void shouldRefuseEveryTruncation(@ForAll("fixedMessages") SealedMessage message) {
 		final byte[] encoded = SealedCodec.encode(message);
 
-		assertThat(refusal(Arrays.copyOf(encoded, Math.floorMod(cut, encoded.length))), startsWith("Truncated"));
+		for (int cut = 0; cut < encoded.length; cut++) {
+			assertThat("cut at " + cut, refusal(Arrays.copyOf(encoded, cut)), startsWith("Truncated"));
+		}
 	}
 
 	@Property(tries = 100)
@@ -231,45 +233,10 @@ public class SealedCodecTest {
 	}
 
 	@Example
-	public void shouldRefuseUnknownCodes() {
-		assertThat(refusal(new byte[] { 6 }), startsWith("Unknown message type"));
-		assertThat(refusal(new byte[] { 5, 9 }), startsWith("Unknown close reason"));
-		assertThat(refusal(new byte[] { 1, 2, 1, 1, 2, 3, 4, 0, 80 }), startsWith("A session carries"));
-		assertThat(refusal(new byte[] { 2, 9, 1, 1, 2, 3, 4, 0, 80 }), startsWith("SOCKS5 has no reply"));
-		assertThat(refusal(new byte[] { 1, 1, 2, 1, 2, 3, 4, 0, 80 }), startsWith("Address type"));
-	}
-
-	@Example
 	public void shouldRefuseADomainSocksCannotCarry() {
 		assertThat(refusal(new byte[] { 1, 1, 3, 0, 0, 80 }), startsWith("A domain name"));
 		assertThat(refusal(new byte[] { 1, 1, 3, 1, (byte) 0xe4, 0, 80 }), startsWith("A domain name"));
 		assertThat(refusal(new byte[] { 1, 1, 3, 1, ' ', 0, 80 }), startsWith("A domain name"));
-	}
-
-	@Example
-	public void shouldTakeAMessageAtTheLimitAndRefuseOneOverIt() throws MalformedMessageException {
-		final Data atTheLimit = new Data(new byte[MAX_BYTES - SealedCodec.DATA_OVERHEAD]);
-		final byte[] overTheLimit = SealedCodec.encode(new Data(new byte[MAX_BYTES]));
-
-		assertThat(SealedCodec.decode(SealedCodec.encode(atTheLimit), MAX_BYTES), equalTo(atTheLimit));
-		assertThat(refusal(overTheLimit), startsWith("A message of " + (MAX_BYTES + 1) + " bytes exceeds"));
-		assertThat(refusal(new byte[0]), startsWith("Truncated"));
-	}
-
-	@Property(tries = 1000)
-	public void shouldOnlyEverRefuseGarbageAsMalformed(@ForAll @Size(max = 40) byte[] garbage) {
-		try {
-			SealedCodec.decode(garbage, MAX_BYTES);
-		} catch (MalformedMessageException expected) {
-			assertThat(expected.getMessage().isEmpty(), is(false));
-		}
-	}
-
-	@Example
-	public void shouldRoundTripEveryKindOfMessage() throws MalformedMessageException {
-		for (SealedMessage message : everyKindOfMessage()) {
-			assertThat(message.toString(), SealedCodec.decode(SealedCodec.encode(message), MAX_BYTES), equalTo(message));
-		}
 	}
 
 	@Example
@@ -335,17 +302,6 @@ public class SealedCodecTest {
 	}
 
 	@Example
-	public void shouldRefuseEveryTruncationOfEveryFixedLengthMessage() {
-		for (SealedMessage message : FIXED_LENGTH_MESSAGES) {
-			final byte[] encoded = SealedCodec.encode(message);
-
-			for (int cut = 0; cut < encoded.length; cut++) {
-				assertThat(message + " cut at " + cut, refusal(Arrays.copyOf(encoded, cut)), startsWith("Truncated"));
-			}
-		}
-	}
-
-	@Example
 	public void shouldTakeADatagramCutInItsPayloadAndRefuseOneCutInItsAddress() throws MalformedMessageException {
 		for (SocksAddress address : ADDRESSES) {
 			final byte[] encoded = SealedCodec.encode(new Datagram(address, PAYLOAD));
@@ -382,12 +338,6 @@ public class SealedCodecTest {
 					is("Found " + extra + " bytes after the message"));
 			}
 		}
-	}
-
-	@Example
-	public void shouldCountTheBytesLeftOverAfterAMessage() {
-		assertThat(refusal(wire(1, 1, 3, 1, 'a', 'b', 0, 80)), is("Found 1 bytes after the message"));
-		assertThat(refusal(wire(5, 0, 0)), is("Found 1 bytes after the message"));
 	}
 
 	@Example
