@@ -46,24 +46,6 @@ public class LedgerTransferTest {
 	}
 
 	@Example
-	public void shouldLeaveTheStateAloneWhenALaterTransferOfTheBlockIsRefused() {
-		final LedgerState state = funded();
-		final byte[] root = state.stateRoot();
-		final Transfer good = transfer(state, 1, account(2), 300, 10, 0);
-		final Block block = withTransactions(state, soloBlock(state, good), good,
-			transfer(state, 1, account(3), FUNDS, 1, 1));
-
-		final InvalidBlockException refused = assertThrows(InvalidBlockException.class, () -> state.apply(block));
-
-		assertThat(refused.getMessage(), containsString("does not cover"));
-		assertThat(state.nonceOf(account(1)), equalTo(0L));
-		assertThat(state.pool(), equalTo(0L));
-		assertThat(state.balanceOf(account(1)), equalTo(FUNDS));
-		assertThat(state.balanceOf(account(2)), equalTo(0L));
-		assertThat(state.stateRoot(), equalTo(root));
-	}
-
-	@Example
 	public void shouldRefuseAUsedNonceInALaterBlock() {
 		final LedgerState state = funded();
 		final Transfer first = transfer(state, 1, account(2), 300, 10, 0);

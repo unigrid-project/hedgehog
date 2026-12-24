@@ -165,6 +165,11 @@ record LedgerScript(int foundation, List<Long> owed, long unlisted, List<Step> s
 	   the last moment of the round before it. `absent` are the validators that do not sign, as far as a quorum can do
 	   without them. */
 	record Step(int rounds, int millis, int view, int viewsLater, List<Integer> absent, List<Move> moves) {
+		Step and(Move move) {
+			return new Step(rounds, millis, view, viewsLater, absent,
+				Stream.concat(moves.stream(), Stream.of(move)).toList());
+		}
+
 		private long timeAfter(LedgerModel tip) {
 			return rounds == 0 ? tip.time() + millis
 				: GENESIS_TIME + (tip.round() + rounds) * ROUND + millis - 1;
@@ -233,6 +238,12 @@ record LedgerScript(int foundation, List<Long> owed, long unlisted, List<Step> s
 			.map(signer -> new Endorsement(signer,
 				Precommit.sign(SEED_OF.get(signer), chainId, block.getHeight(), view, hash)))
 			.sorted(Comparator.comparing(Endorsement::signer)).toList())).build();
+	}
+
+	/* Chains that stay far below the largest supply, so a small mint always fits */
+	static Arbitrary<LedgerScript> chainsWithRoom(int fewestSteps, int mostSteps) {
+		return chains(Arbitraries.longs().between(-MOST_OWED, MOST_OWED), Arbitraries.longs().between(1, 1000),
+			fewestSteps, mostSteps);
 	}
 
 	/* One chain in a few starts so close to the largest supply that a handful of mints reaches it, and one mint in many

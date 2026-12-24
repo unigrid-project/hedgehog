@@ -183,26 +183,6 @@ public class LedgerClaimTest {
 	}
 
 	@Example
-	public void shouldLeaveTheStateAloneWhenALaterTransactionOfTheBlockIsRefused() {
-		final LedgerState state = claimState(ANY_MINT);
-
-		state.apply(soloBlock(state, new Mint(LEGACY, 30, reference(1))));
-
-		final byte[] root = state.stateRoot();
-		final Claim valid = claim(state, account(1));
-		final Block block = withTransactions(state, soloBlock(state, valid), valid,
-			OTHER.claim(account(2), state.chainId()));
-
-		final InvalidBlockException refused = assertThrows(InvalidBlockException.class, () -> state.apply(block));
-
-		assertThat(refused.getMessage(), containsString("Nothing to claim"));
-		assertThat(state.unclaimed(), equalTo(OWED));
-		assertThat(state.balanceOf(account(1)), equalTo(0L));
-		assertThat(state.balanceOf(LEGACY), equalTo(30L));
-		assertThat(state.stateRoot(), equalTo(root));
-	}
-
-	@Example
 	public void shouldRefuseASecondClaimOfOneAddressEvenInACertifiedBlock() {
 		final LedgerState state = claimState(ANY_MINT);
 

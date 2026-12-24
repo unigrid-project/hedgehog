@@ -67,24 +67,6 @@ public class LedgerStateTest {
 	}
 
 	@Example
-	public void shouldLeaveTheTotalsAloneWhenABlockIsRefusedOrOnlyTried() {
-		final LedgerState state = soloState(ANY_MINT);
-		final Block block = soloBlock(state, mint(1, 5));
-
-		assertThrows(InvalidBlockException.class, () -> state.apply(block.toBuilder().height(9).build()));
-		state.applicable(state.tipTime(), List.of(mint(1, 5)));
-		state.rootAfter(1, state.tipTime(), List.of(mint(1, 5)));
-		state.proposalRejection(block);
-		state.rejectionOf(block);
-
-		assertThat(state.mintedTo(account(1)), equalTo(0L));
-
-		state.apply(block);
-
-		assertThat(state.mintedTo(account(1)), equalTo(5L));
-	}
-
-	@Example
 	public void shouldCountUpToTheLargestTotalAndRefuseTheMintThatWouldPassIt() {
 		final LedgerState state = soloState(ANY_MINT);
 
@@ -239,31 +221,6 @@ public class LedgerStateTest {
 		assertThat(stateWithSnapshotTotal(1).stateRoot(), equalTo(stateWithSnapshotTotal(1).stateRoot()));
 	}
 
-	@Example
-	public void shouldNotChangeTheSupplyWhenABlockIsRefused() {
-		final LedgerState state = stateWithSnapshotTotal(10);
-		final Block bad = soloBlock(state, new Mint(account(1), 5, reference(1))).toBuilder().height(9).build();
-
-		assertThrows(InvalidBlockException.class, () -> state.apply(bad));
-		assertThat(state.supply(), equalTo(10L));
-	}
-
-	@Example
-	public void shouldRefuseABlockWithAWrongHeader() {
-		final LedgerState state = soloState(ANY_MINT);
-		final Block good = soloBlock(state, mint(1, 5));
-
-		assertThat(state.rejectionOf(good).isPresent(), is(false));
-		assertThat(state.rejectionOf(good.toBuilder().height(2).build()).isPresent(), is(true));
-		assertThat(state.rejectionOf(good.toBuilder().previousHash(new byte[Digests.HASH_SIZE]).build()).isPresent(),
-			is(true));
-		assertThat(state.rejectionOf(good.toBuilder().time(999).build()).isPresent(), is(true));
-		assertThat(state.rejectionOf(good.toBuilder().stateRoot(new byte[Digests.HASH_SIZE]).build()).isPresent(),
-			is(true));
-		assertThat(state.rejectionOf(good.toBuilder().transactionRoot(new byte[Digests.HASH_SIZE]).build())
-			.isPresent(), is(true));
-	}
-
 	/* The transactions are bound to the header only through the transaction root, so a block carrying other
 	   transactions than the root commits to must be refused even when everything else is intact */
 	@Example
@@ -276,17 +233,6 @@ public class LedgerStateTest {
 	}
 
 	@Example
-	public void shouldRefuseABlockFromAnyoneButTheProposerOfItsHeight() {
-		final List<byte[]> seeds = seeds(1, 2);
-		final LedgerState state = state(1000, ANY_MINT, seeds);
-		final Block good = block(state, seeds, List.of(mint(1, 5)));
-		final Block wrongProposer = good.toBuilder().proposer(Ed25519.publicKey(seeds.get(1))).build();
-
-		assertThat(state.rejectionOf(good).isPresent(), is(false));
-		assertThat(reasonOf(state.rejectionOf(wrongProposer)), containsString("proposer"));
-	}
-
-	@Example
 	public void shouldRefuseAnEmptyBlockAndABlockOverTheMaximum() {
 		final LedgerState state = soloState(ANY_MINT);
 		final Block empty = soloBlock(state);
@@ -296,19 +242,6 @@ public class LedgerStateTest {
 
 		assertThat(reasonOf(state.rejectionOf(empty)), containsString("1 to " + Block.MAX_TRANSACTIONS));
 		assertThat(reasonOf(state.rejectionOf(oversized)), containsString("1 to " + Block.MAX_TRANSACTIONS));
-	}
-
-	@Example
-	public void shouldLeaveTheStateAloneWhenABlockIsRefused() {
-		final LedgerState state = soloState(ANY_MINT);
-		final byte[] root = state.stateRoot();
-		final Block bad = soloBlock(state, mint(1, 5)).toBuilder().height(2).build();
-
-		assertThrows(InvalidBlockException.class, () -> state.apply(bad));
-		assertThat(state.height(), equalTo(0L));
-		assertThat(state.stateRoot(), equalTo(root));
-		assertThat(state.tipHash(), equalTo(state.chainId()));
-		assertThat(state.balanceOf(account(1)), equalTo(0L));
 	}
 
 	@Example

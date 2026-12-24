@@ -249,16 +249,4 @@ public class LedgerCertificateTest {
 
 		assertThat(reasonOf(state.rejectionOf(forged)), containsString("signature"));
 	}
-
-	@Example
-	public void shouldLeaveTheStateAloneWhenTheCertificateIsRefused() {
-		final LedgerState state = state(1000, ANY_MINT, THREE);
-		final byte[] root = state.stateRoot();
-		final Block short2 = certified(state, THREE, 2);
-
-		assertThrows(InvalidBlockException.class, () -> state.apply(short2));
-		assertThat(state.height(), equalTo(0L));
-		assertThat(state.stateRoot(), equalTo(root));
-		assertThat(state.balanceOf(account(1)), equalTo(0L));
-	}
 }
