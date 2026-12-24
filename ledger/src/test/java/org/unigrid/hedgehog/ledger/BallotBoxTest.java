@@ -19,11 +19,26 @@
 package org.unigrid.hedgehog.ledger;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.OptionalInt;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import net.jqwik.api.Arbitraries;
+import net.jqwik.api.Arbitrary;
+import net.jqwik.api.Combinators;
+import net.jqwik.api.EdgeCasesMode;
 import net.jqwik.api.Example;
+import net.jqwik.api.ForAll;
+import net.jqwik.api.Property;
+import net.jqwik.api.Provide;
+import net.jqwik.api.RandomDistribution;
+import net.jqwik.api.Tuple;
+import net.jqwik.api.statistics.Statistics;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
@@ -35,6 +50,19 @@ public class BallotBoxTest {
 	private static final byte[] B = Digests.sha512("b".getBytes(StandardCharsets.US_ASCII));
 	private static final Ballot.Type PREVOTE = Ballot.Type.PREVOTE;
 	private static final Ballot.Type PRECOMMIT = Ballot.Type.PRECOMMIT;
+	private static final int LAST_VIEW = 3;
+	private static final int MOST_VALIDATORS = 7;
+
+	/* The keys of the most validators there are, and last the one that is a stranger to any of the sets */
+	private static final List<AccountKey> KEYS = IntStream.rangeClosed(1, MOST_VALIDATORS + 1)
+		.mapToObj(LedgerFixtures::key).toList();
+
+	/* What a ballot can be for, and last a block that no ballot names */
+	private static final List<byte[]> HASHES = List.of(A, B, Ballot.NIL,
+		Digests.sha512("c".getBytes(StandardCharsets.US_ASCII)));
+
+	/* A signature costs more than the rest of a try, so every ballot is signed once for all of them */
+	private static final Map<Said, Ballot> SIGNED = new HashMap<>();
 
 	private static BallotBox box() {
 		return new BallotBox(1, new ValidatorSet(seeds(1, 4).stream().map(Ed25519::publicKey).toList()), CHAIN);
@@ -48,60 +76,196 @@ public class BallotBoxTest {
 		return Ballot.signed(type, seed(validator), CHAIN, 1, view, hash);
 	}
 
-	@Example
-	public void shouldCountPerTypeViewAndHash() {
-		final BallotBox box = box();
-
-		box.add(ballot(PREVOTE, 1, 0, A));
-		box.add(ballot(PREVOTE, 2, 0, A));
-		box.add(ballot(PREVOTE, 3, 0, B));
-		box.add(ballot(PREVOTE, 4, 1, A));
-		box.add(ballot(PRECOMMIT, 1, 0, A));
-
-		assertThat(box.count(PREVOTE, 0, A), equalTo(2));
-		assertThat(box.count(PREVOTE, 0, B), equalTo(1));
-		assertThat(box.countAny(PREVOTE, 0), equalTo(3));
-		assertThat(box.countAny(PREVOTE, 1), equalTo(1));
-		assertThat(box.count(PRECOMMIT, 0, A), equalTo(1));
+	private enum Fault {
+		NONE, SIGNATURE, HEIGHT
 	}
 
-	@Example
-	public void shouldHaveAQuorumAtMoreThanTwoThirds() {
-		final BallotBox box = box();
-
-		box.add(ballot(PREVOTE, 1, 0, A));
-		box.add(ballot(PREVOTE, 2, 0, A));
-		assertThat(box.quorumFor(PREVOTE, 0, A), is(false));
-
-		box.add(ballot(PREVOTE, 3, 0, A));
-		assertThat(box.quorumFor(PREVOTE, 0, A), is(true));
-		assertThat(box.quorumAny(PREVOTE, 0), is(true));
-		assertThat(box.quorumFor(PREVOTE, 0, B), is(false));
+	private sealed interface Step {
 	}
 
-	@Example
-	public void shouldCountMixedBallotsOnlyForAnyQuorum() {
-		final BallotBox box = box();
-
-		box.add(ballot(PRECOMMIT, 1, 0, A));
-		box.add(ballot(PRECOMMIT, 2, 0, B));
-		box.add(ballot(PRECOMMIT, 3, 0, null));
-
-		assertThat(box.quorumAny(PRECOMMIT, 0), is(true));
-		assertThat(box.quorumFor(PRECOMMIT, 0, A), is(false));
-		assertThat(box.quorumFor(PRECOMMIT, 0, Ballot.NIL), is(false));
+	private record Said(Ballot.Type type, int validator, int view, int hash, Fault fault) implements Step {
+		private Ballot ballot() {
+			return SIGNED.computeIfAbsent(this, said -> switch (fault) {
+				case NONE -> BallotBoxTest.ballot(type, validator, view, HASHES.get(hash));
+				case SIGNATURE -> forged(type, validator, view, HASHES.get(hash));
+				case HEIGHT -> Ballot.signed(type, seed(validator), CHAIN, 2, view, HASHES.get(hash));
+			});
+		}
 	}
 
-	@Example
-	public void shouldHaveAQuorumForNilLikeForAnyBlock() {
-		final BallotBox box = box();
+	private record Seen(int validator, int view) implements Step {
+		private AccountKey key() {
+			return KEYS.get(validator - 1);
+		}
+	}
 
-		box.add(ballot(PRECOMMIT, 1, 0, null));
-		box.add(ballot(PRECOMMIT, 2, 0, null));
-		box.add(ballot(PRECOMMIT, 3, 0, null));
+	private record Script(int validators, List<Step> steps) {
+	}
 
-		assertThat(box.quorumFor(PRECOMMIT, 0, Ballot.NIL), is(true));
-		assertThat(box.quorumFor(PRECOMMIT, 0, A), is(false));
+	/* What the box must answer, worked out anew for every question from plain lists of what it was told: the first
+	   ballot of each validator for each type and view, and the first one that contradicts it */
+	private static final class Told {
+		private final List<AccountKey> validators;
+		private final List<Ballot> first = new ArrayList<>();
+		private final List<BallotBox.Equivocation> contradictions = new ArrayList<>();
+		private final Map<AccountKey, Integer> reached = new HashMap<>();
+
+		private Told(List<AccountKey> validators) {
+			this.validators = validators;
+		}
+
+		private BallotBox.Result hears(Ballot ballot, Fault fault) {
+			final Ballot earlier = ballots(ballot.type(), ballot.view()).stream()
+				.filter(held -> held.validator().equals(ballot.validator())).findFirst().orElse(null);
+
+			if (fault == Fault.HEIGHT || !validators.contains(ballot.validator())) {
+				return BallotBox.Result.REFUSED;
+			}
+
+			if (earlier != null && (isFor(ballot.blockHash(), earlier)
+				|| contradictions.stream().anyMatch(known -> known.first().equals(earlier)))) {
+				return BallotBox.Result.DUPLICATE;
+			}
+
+			if (fault == Fault.SIGNATURE) {
+				return BallotBox.Result.REFUSED;
+			}
+
+			if (earlier != null) {
+				contradictions.add(new BallotBox.Equivocation(earlier, ballot));
+				return BallotBox.Result.EQUIVOCATION;
+			}
+
+			first.add(ballot);
+			sees(ballot.validator(), ballot.view());
+			return BallotBox.Result.ADDED;
+		}
+
+		private boolean sees(AccountKey validator, int view) {
+			final boolean raised = validators.contains(validator) && view > reached.getOrDefault(validator, -1);
+
+			if (raised) {
+				reached.put(validator, view);
+			}
+
+			return raised;
+		}
+
+		private List<Ballot> ballots(Ballot.Type type, int view) {
+			return first.stream().filter(ballot -> ballot.type() == type && ballot.view() == view).toList();
+		}
+
+		private boolean isQuorum(int count) {
+			return 3 * count > 2 * validators.size();
+		}
+
+		private boolean isReachedByOneThird(int view) {
+			return 3 * reached.values().stream().filter(highest -> highest >= view).count() > validators.size();
+		}
+
+		private OptionalInt skipTo(int current) {
+			return IntStream.rangeClosed(Math.max(0, current + 1), LAST_VIEW + 2).filter(this::isReachedByOneThird)
+				.max();
+		}
+	}
+
+	private static boolean isFor(byte[] hash, Ballot ballot) {
+		return Arrays.equals(hash, ballot.blockHash());
+	}
+
+	/* Most ballots are for one block in the first views, or there would hardly ever be a quorum. The validator past the
+	   last one is a stranger. */
+	private static Arbitrary<Step> steps(int validators) {
+		final Arbitrary<Integer> anyone = Arbitraries.integers().between(1, validators + 1);
+		final Arbitrary<Step> said = Combinators.combine(Arbitraries.of(Ballot.Type.class), anyone,
+			Arbitraries.frequency(Tuple.of(6, 0), Tuple.of(3, 1), Tuple.of(1, 2), Tuple.of(1, LAST_VIEW)),
+			Arbitraries.frequency(Tuple.of(6, 0), Tuple.of(1, 1), Tuple.of(3, 2)),
+			Arbitraries.frequency(Tuple.of(12, Fault.NONE), Tuple.of(1, Fault.SIGNATURE), Tuple.of(1, Fault.HEIGHT)))
+			.as(Said::new);
+		final Arbitrary<Step> seen = Combinators.combine(anyone, Arbitraries.integers().between(-1, LAST_VIEW + 2))
+			.as(Seen::new);
+
+		return Arbitraries.frequencyOf(Tuple.of(8, said), Tuple.of(1, seen));
+	}
+
+	@Provide
+	Arbitrary<Script> scripts() {
+		return Arbitraries.integers().between(1, MOST_VALIDATORS)
+			.flatMap(validators -> steps(validators).list().ofMaxSize(60)
+				.withSizeDistribution(RandomDistribution.uniform()).map(steps -> new Script(validators, steps)));
+	}
+
+	@Property(tries = 300, edgeCases = EdgeCasesMode.NONE)
+	public void shouldAnswerByTheFirstBallotOfEachValidatorWhateverItIsTold(@ForAll("scripts") Script script) {
+		final List<AccountKey> validators = KEYS.subList(0, script.validators());
+		final BallotBox box = new BallotBox(1, new ValidatorSet(validators), CHAIN);
+		final Told told = new Told(validators);
+
+		for (final Step step : script.steps()) {
+			switch (step) {
+				case Said said ->
+					assertThat(box.add(said.ballot()), equalTo(told.hears(said.ballot(), said.fault())));
+				case Seen seen ->
+					assertThat(box.seen(seen.key(), seen.view()), is(told.sees(seen.key(), seen.view())));
+			}
+		}
+
+		for (final Ballot.Type type : Ballot.Type.values()) {
+			IntStream.rangeClosed(0, LAST_VIEW + 1).forEach(view -> assertAnswersForASlot(box, told, type, view));
+		}
+
+		for (int view = -1; view <= LAST_VIEW + 3; view++) {
+			assertThat(box.skipTo(view), equalTo(told.skipTo(view)));
+			assertThat(box.oneThirdFrom(view), is(told.isReachedByOneThird(view)));
+		}
+
+		for (final AccountKey key : KEYS) {
+			assertThat(box.ballotsBy(key),
+				equalTo(told.first.stream().filter(ballot -> ballot.validator().equals(key)).toList()));
+		}
+
+		assertThat(box.evidence(), equalTo(told.contradictions));
+		assertThat(box.size(), equalTo(told.first.size()));
+
+		requireShare("a contradiction", !told.contradictions.isEmpty(), 40);
+		requireShare("a quorum for one block", box.quorumFor(PRECOMMIT, 0, A), 5);
+		requireShare("a quorum of ballots that differ", box.quorumAny(PREVOTE, 0)
+			&& HASHES.stream().noneMatch(hash -> box.quorumFor(PREVOTE, 0, hash)), 5);
+		requireShare("a view to skip to", box.skipTo(0).isPresent(), 50);
+	}
+
+	/* The answers say little if what they are about hardly ever comes up, so it must in this many percent of the tries */
+	private static void requireShare(String what, boolean cameUp, int least) {
+		Statistics.label(what).collect(cameUp)
+			.coverage(coverage -> coverage.check(true).percentage(share -> share > least));
+	}
+
+	private static void assertAnswersForASlot(BallotBox box, Told told, Ballot.Type type, int view) {
+		final List<Ballot> slot = told.ballots(type, view);
+
+		assertThat(box.countAny(type, view), equalTo(slot.size()));
+		assertThat(box.quorumAny(type, view), is(told.isQuorum(slot.size())));
+
+		for (final byte[] hash : HASHES) {
+			final List<Ballot> matching = slot.stream().filter(ballot -> isFor(hash, ballot)).toList();
+
+			assertThat(box.ballotsFor(type, view, hash), equalTo(matching));
+			assertThat(box.count(type, view, hash), equalTo(matching.size()));
+			assertThat(box.quorumFor(type, view, hash), is(told.isQuorum(matching.size())));
+			matching.forEach(ballot -> assertThat(box.holds(ballot), is(true)));
+
+			for (final AccountKey key : KEYS) {
+				final Ballot unsigned = new Ballot(type, 1, view, hash, key, new byte[Ed25519.SIGNATURE_SIZE]);
+
+				assertThat(box.has(unsigned), is(matching.stream().anyMatch(held -> held.validator().equals(key))));
+				assertThat(box.holds(unsigned), is(false));
+			}
+
+			if (type == PRECOMMIT) {
+				assertThat(box.endorsements(view, hash), equalTo(matching.stream().map(Ballot::endorsement)
+					.sorted(Comparator.comparing(endorsement -> endorsement.signer().toString())).toList()));
+			}
+		}
 	}
 
 	@Example
@@ -211,45 +375,6 @@ public class BallotBoxTest {
 	}
 
 	@Example
-	public void shouldSkipToTheViewMoreThanOneThirdHaveReached() {
-		final BallotBox box = box();
-
-		box.seen(key(1), 5);
-		assertThat(box.skipTo(0).isPresent(), is(false));
-
-		box.seen(key(2), 3);
-		assertThat(box.skipTo(0).getAsInt(), equalTo(3));
-
-		box.seen(key(3), 9);
-		assertThat(box.skipTo(0).getAsInt(), equalTo(5));
-		assertThat(box.skipTo(5).isPresent(), is(false));
-		assertThat(box.skipTo(4).getAsInt(), equalTo(5));
-	}
-
-	@Example
-	public void shouldCountAValidatorOnceAtItsHighestViewForASkip() {
-		final BallotBox box = box();
-
-		box.seen(key(1), 5);
-		box.seen(key(1), 9);
-		assertThat(box.skipTo(0).isPresent(), is(false));
-
-		box.seen(key(1), 2);
-		box.seen(key(2), 3);
-		assertThat(box.skipTo(0).getAsInt(), equalTo(3));
-	}
-
-	@Example
-	public void shouldNotCountAKeyOutsideTheSetForASkip() {
-		final BallotBox box = box();
-
-		box.seen(key(9), 7);
-		box.seen(key(1), 7);
-
-		assertThat(box.skipTo(0).isPresent(), is(false));
-	}
-
-	@Example
 	public void shouldIgnoreANegativeView() {
 		final BallotBox box = box();
 
@@ -260,59 +385,17 @@ public class BallotBoxTest {
 	}
 
 	@Example
-	public void shouldListTheBallotsOfOneValidator() {
+	public void shouldSayWhetherAViewSeenRaisedTheHighestViewOfThatValidator() {
 		final BallotBox box = box();
 
-		box.add(ballot(PREVOTE, 1, 0, A));
-		box.add(ballot(PRECOMMIT, 1, 0, A));
-		box.add(ballot(PREVOTE, 2, 0, A));
-
-		assertThat(box.ballotsBy(key(1)).size(), equalTo(2));
-		assertThat(box.ballotsBy(key(4)).size(), equalTo(0));
-	}
-
-	@Example
-	public void shouldListTheBallotsOfOneValidatorInTheOrderTheyWereAdded() {
-		final BallotBox box = box();
-		final Ballot first = ballot(PREVOTE, 1, 1, A);
-		final Ballot second = ballot(PRECOMMIT, 1, 0, A);
-		final Ballot third = ballot(PREVOTE, 1, 0, B);
-
-		box.add(ballot(PRECOMMIT, 2, 0, A));
-		box.add(ballot(PREVOTE, 2, 1, A));
-		box.add(first);
-		box.add(second);
-		box.add(third);
-
-		assertThat(box.ballotsBy(key(1)), equalTo(List.of(first, second, third)));
-	}
-
-	@Example
-	public void shouldNotListABallotThatWasNotStored() {
-		final BallotBox box = box();
-		final Ballot kept = ballot(PREVOTE, 1, 0, A);
-
-		box.add(kept);
-		box.add(ballot(PREVOTE, 1, 0, B));
-
-		assertThat(box.ballotsBy(key(1)), equalTo(List.of(kept)));
-	}
-
-	@Example
-	public void shouldListThePrevotesForOneHashAndViewInTheOrderTheyWereStored() {
-		final BallotBox box = box();
-		final Ballot first = ballot(PREVOTE, 3, 0, A);
-		final Ballot second = ballot(PREVOTE, 1, 0, A);
-		final Ballot third = ballot(PREVOTE, 4, 0, A);
-
-		box.add(first);
-		box.add(ballot(PREVOTE, 2, 0, B));
-		box.add(second);
-		box.add(ballot(PREVOTE, 2, 1, A));
-		box.add(ballot(PRECOMMIT, 2, 0, A));
-		box.add(third);
-
-		assertThat(box.ballotsFor(PREVOTE, 0, A), equalTo(List.of(first, second, third)));
+		assertThat(box.seen(key(1), 5), is(true));
+		assertThat(box.seen(key(1), 5), is(false));
+		assertThat(box.seen(key(1), 3), is(false));
+		assertThat(box.seen(key(1), 6), is(true));
+		assertThat(box.seen(key(2), 5), is(true));
+		assertThat(box.seen(key(9), 7), is(false));
+		assertThat(box.seen(key(3), -1), is(false));
+		assertThat(box.skipTo(0).getAsInt(), equalTo(5));
 	}
 
 	@Example
@@ -332,96 +415,5 @@ public class BallotBoxTest {
 		assertThat(box.polkaFor(0, A), equalTo(bySigner));
 		assertThat(box.polkaFor(0, B), equalTo(List.of()));
 		assertThat(box.polkaFor(1, A), equalTo(List.of()));
-	}
-
-	@Example
-	public void shouldListNoBallotsForAnotherHashViewOrType() {
-		final BallotBox box = box();
-
-		box.add(ballot(PREVOTE, 1, 0, A));
-		box.add(ballot(PRECOMMIT, 2, 0, A));
-
-		assertThat(box.ballotsFor(PREVOTE, 0, B).isEmpty(), is(true));
-		assertThat(box.ballotsFor(PREVOTE, 1, A).isEmpty(), is(true));
-		assertThat(box.ballotsFor(PRECOMMIT, 0, B).isEmpty(), is(true));
-		assertThat(box.ballotsFor(PREVOTE, 1_000_000, A).isEmpty(), is(true));
-		assertThat(box.size(), equalTo(2));
-	}
-
-	@Example
-	public void shouldNotListARefusedOrContradictingBallotForAHash() {
-		final BallotBox box = box();
-		final Ballot kept = ballot(PREVOTE, 1, 0, A);
-
-		box.add(kept);
-		box.add(ballot(PREVOTE, 1, 0, B));
-		box.add(forged(PREVOTE, 2, 0, A));
-		box.add(Ballot.signed(PREVOTE, seed(3), CHAIN, 2, 0, A));
-
-		assertThat(box.ballotsFor(PREVOTE, 0, A), equalTo(List.of(kept)));
-		assertThat(box.ballotsFor(PREVOTE, 0, B).isEmpty(), is(true));
-	}
-
-	@Example
-	public void shouldCountTheBallotsStoredInAllSlots() {
-		final BallotBox box = box();
-
-		assertThat(box.size(), equalTo(0));
-
-		box.add(ballot(PREVOTE, 1, 0, A));
-		box.add(ballot(PREVOTE, 1, 0, A));
-		box.add(ballot(PREVOTE, 1, 0, B));
-		box.add(ballot(PRECOMMIT, 1, 0, A));
-		box.add(ballot(PREVOTE, 2, 3, A));
-
-		assertThat(box.size(), equalTo(3));
-	}
-
-	@Example
-	public void shouldSayWhetherAViewSeenRaisedTheHighestViewOfThatValidator() {
-		final BallotBox box = box();
-
-		assertThat(box.seen(key(1), 5), is(true));
-		assertThat(box.seen(key(1), 5), is(false));
-		assertThat(box.seen(key(1), 3), is(false));
-		assertThat(box.seen(key(1), 6), is(true));
-		assertThat(box.seen(key(2), 5), is(true));
-		assertThat(box.seen(key(9), 7), is(false));
-		assertThat(box.seen(key(3), -1), is(false));
-		assertThat(box.skipTo(0).getAsInt(), equalTo(5));
-	}
-
-	@Example
-	public void shouldFindMoreThanOneThirdFromAViewOnlyWhenThatManyValidatorsWereHeardInItOrLater() {
-		final BallotBox box = box();
-
-		box.add(ballot(PREVOTE, 1, 1, A));
-		box.add(ballot(PRECOMMIT, 1, 7, null));
-		box.add(forged(PREVOTE, 3, 9, A));
-
-		assertThat(box.oneThirdFrom(0), is(false));
-
-		box.add(ballot(PRECOMMIT, 2, 2, null));
-
-		assertThat(box.oneThirdFrom(0), is(true));
-		assertThat(box.oneThirdFrom(2), is(true));
-		assertThat(box.oneThirdFrom(3), is(false));
-
-		box.seen(key(4), 8);
-		box.seen(key(9), 9);
-
-		assertThat(box.oneThirdFrom(7), is(true));
-		assertThat(box.oneThirdFrom(8), is(false));
-	}
-
-	@Example
-	public void shouldAnswerNothingForAViewNobodyBalloted() {
-		final BallotBox box = box();
-
-		assertThat(box.countAny(PREVOTE, 1_000_000), equalTo(0));
-		assertThat(box.quorumAny(PRECOMMIT, 1_000_000), is(false));
-		assertThat(box.has(ballot(PREVOTE, 1, 1_000_000, A)), is(false));
-		assertThat(box.endorsements(1_000_000, A).size(), equalTo(0));
-		assertThat(box.size(), equalTo(0));
 	}
 }
