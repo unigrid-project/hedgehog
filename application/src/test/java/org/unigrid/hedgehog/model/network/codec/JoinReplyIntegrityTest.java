@@ -21,10 +21,11 @@ package org.unigrid.hedgehog.model.network.codec;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
+import java.util.EnumSet;
 import java.util.Map;
 import mockit.Mocked;
+import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
-import net.jqwik.api.Assume;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
@@ -53,6 +54,16 @@ public class JoinReplyIntegrityTest extends BaseCodecTest<JoinReply> {
 		return ChainArbitraries.heads();
 	}
 
+	@Provide
+	public Arbitrary<Status> refusals() {
+		return Arbitraries.of(EnumSet.complementOf(EnumSet.of(Status.JOINED)));
+	}
+
+	@Provide
+	public Arbitrary<Integer> unknownStatusBytes() {
+		return Arbitraries.integers().between(Status.values().length, 0xFF);
+	}
+
 	@Property(tries = 30)
 	public void joinedReply(@ForAll long requestId, @ForAll("chainIds") ChainId chainId,
 		@ForAll("heads") Map<WriterId, Head> heads, @Mocked ChannelHandlerContext context) throws Exception {
@@ -75,10 +86,8 @@ public class JoinReplyIntegrityTest extends BaseCodecTest<JoinReply> {
 	}
 
 	@Property(tries = 30)
-	public void refusedReply(@ForAll long requestId, @ForAll Status status, @Mocked ChannelHandlerContext context)
-		throws Exception {
-
-		Assume.that(status != Status.JOINED);
+	public void refusedReply(@ForAll long requestId, @ForAll("refusals") Status status,
+		@Mocked ChannelHandlerContext context) throws Exception {
 
 		final JoinReply packet = JoinReply.builder().requestId(requestId).status(status).build();
 
@@ -138,9 +147,7 @@ public class JoinReplyIntegrityTest extends BaseCodecTest<JoinReply> {
 
 	@Property(tries = 30)
 	public void decoderMapsUnknownStatusBytesToAnError(@ForAll long requestId,
-		@ForAll @IntRange(max = 0xFF) int status, @Mocked ChannelHandlerContext context) throws Exception {
-
-		Assume.that(status >= Status.values().length);
+		@ForAll("unknownStatusBytes") int status, @Mocked ChannelHandlerContext context) throws Exception {
 
 		final ByteBuf in = Unpooled.buffer().writeLong(requestId).writeByte(status);
 
