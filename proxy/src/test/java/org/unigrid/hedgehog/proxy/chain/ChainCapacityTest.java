@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
@@ -108,6 +109,37 @@ public class ChainCapacityTest {
 		assertThat(ChainFixtures.largerBytes(chain), is(limits.capacityBytes()));
 		assertThat(chain.offer(opening).admission(), is(Admission.ACCEPTED));
 		assertThat(chain.bytes(), lessThanOrEqualTo(limits.capacityBytes() + limits.reserveBytes()));
+	}
+
+	/* The larger entries make way for a larger one, so an opening or an answer stays, however much older it is */
+	@Example
+	public void shouldKeepAnOlderSmallEntryWhenALargerOneMakesWayForAReleasedOne() {
+		final Chain chain = new Chain(CHAIN, TWO_CLASSES, () -> NOW);
+		final List<Entry> released = feed(WRITER, NOW + 20_000, TWO_CLASSES, 0, ENTRY_SIZE);
+		final List<Entry> others = feed(ChainFixtures.key(2), NOW, TWO_CLASSES, large(8));
+		final Entry opening = feed(ChainFixtures.key(3), NOW - 1000, TWO_CLASSES, 0).get(0);
+
+		assertThat(chain.offer(released.get(1)).admission(), is(Admission.AHEAD));
+		others.forEach(entry -> assertThat(chain.offer(entry).admission(), is(Admission.ACCEPTED)));
+		assertThat(chain.offer(opening).admission(), is(Admission.ACCEPTED));
+		assertThat(chain.offer(released.get(0)).appended(), equalTo(released));
+		assertThat(chain.entries(), equalTo(Stream.of(List.of(opening), others.subList(1, 8), released)
+			.flatMap(List::stream).toList()));
+	}
+
+	/* A released entry older than all it would take the room of goes at once, and its feed has taken it all the same */
+	@Example
+	public void shouldTellOfAReleasedEntryThatTheChainHasNoRoomToKeep() {
+		final Chain chain = new Chain(CHAIN, TWO_CLASSES, () -> NOW);
+		final List<Entry> released = feed(WRITER, NOW - 2000, TWO_CLASSES, 0, ENTRY_SIZE);
+		final List<Entry> others = feed(ChainFixtures.key(2), NOW, TWO_CLASSES, large(8));
+
+		assertThat(chain.offer(released.get(1)).admission(), is(Admission.AHEAD));
+		others.forEach(entry -> assertThat(chain.offer(entry).admission(), is(Admission.ACCEPTED)));
+		assertThat(chain.offer(released.get(0)), equalTo(new Offer(Admission.ACCEPTED, released)));
+		assertThat(chain.entries(), equalTo(Stream.concat(Stream.of(released.get(0)), others.stream()).toList()));
+		assertThat(chain.heldBytes(), is(0L));
+		assertThat(chain.offer(released.get(1)).admission(), is(Admission.DUPLICATE));
 	}
 
 	@Example
