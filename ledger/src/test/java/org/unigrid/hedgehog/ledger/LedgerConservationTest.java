@@ -20,84 +20,86 @@ package org.unigrid.hedgehog.ledger;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
-import java.util.stream.LongStream;
-import net.jqwik.api.Example;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
+import net.jqwik.api.Arbitrary;
+import net.jqwik.api.EdgeCasesMode;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
+import net.jqwik.api.Provide;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.greaterThan;
-import static org.hamcrest.Matchers.is;
-import static org.unigrid.hedgehog.ledger.LedgerFixtures.*;
+import static org.unigrid.hedgehog.ledger.Expect.assertThrows;
 
 public class LedgerConservationTest {
-	private static final int ACCOUNTS = 4;
+	/* What the chains must contain, each in at least this many of a hundred */
+	private enum Event {
+		TRANSFER(50, draft -> draft.taken(Transfer.class).findAny().isPresent()),
+		CLAIM(50, draft -> draft.taken(Claim.class).findAny().isPresent()),
+		CLAIM_OF_MORE_THAN_THE_SNAPSHOT(1, draft -> draft.taken(Claim.class)
+			.anyMatch(claim -> draft.before().balanceOf(claim.address()) > 0)),
+		MINT_TO_A_CLAIMED_ADDRESS(1, draft -> draft.taken(Mint.class)
+			.anyMatch(mint -> draft.before().isClaimed(mint.recipient()))),
+		TRANSFER_TO_A_CLAIMED_ADDRESS(1, draft -> draft.taken(Transfer.class)
+			.anyMatch(transfer -> draft.before().isClaimed(transfer.recipient()))),
+		MINT_ABOVE_THE_LARGEST_SUPPLY(1, draft -> draft.offered().stream().filter(Mint.class::isInstance)
+			.anyMatch(mint -> !draft.after().references().contains(((Mint) mint).reference()))),
+		VOTE(50, draft -> draft.taken(Vote.class).findAny().isPresent()),
+		LARGER_SET(35, draft -> draft.after().validators().size() > draft.before().validators().size()),
+		SMALLER_SET(1, draft -> draft.after().validators().size() < draft.before().validators().size()),
+		MISSING_SIGNER(10, draft -> draft.block().getEndorsements().size() < draft.before().validators().size()),
+		FEE_PAYOUT(50, draft -> draft.before().pool() > 0),
+		UNEVEN_FEE_PAYOUT(30, draft -> draft.before().pool() % Math.max(1,
+			draft.before().certificate().endorsements().size()) > 0),
+		EMPTY_BLOCK(10, draft -> draft.block().getTransactions().isEmpty());
 
-	/* Every balance that can exist in this test: the accounts, and the one validator that is paid the fees */
-	private static long held(LedgerState state) {
-		long total = state.pool() + state.unclaimed() + state.balanceOf(key(1));
+		private final double leastPercentage;
+		private final Predicate<LedgerScript.Draft> seen;
 
-		for (int n = 1; n <= ACCOUNTS; n++) {
-			total += state.balanceOf(account(n));
+		Event(double leastPercentage, Predicate<LedgerScript.Draft> seen) {
+			this.leastPercentage = leastPercentage;
+			this.seen = seen;
 		}
-
-		return total;
 	}
 
-	private static Transaction candidate(LedgerState state, Random random, int blockNumber, int index) {
-		final int from = 1 + random.nextInt(ACCOUNTS);
-
-		if (random.nextInt(3) == 0) {
-			return new Mint(account(from), 1 + random.nextInt(1000), reference(blockNumber * 10 + index));
-		}
-
-		return transfer(state, from, account(1 + random.nextInt(ACCOUNTS)), 1 + random.nextInt(300),
-			random.nextInt(20), state.nonceOf(account(from)) + random.nextInt(2));
+	@Provide
+	Arbitrary<LedgerScript> chains() {
+		return LedgerScript.chains(3, 9);
 	}
 
-	private static Outcome run(long seed) {
-		final Random random = new Random(seed);
-		final LedgerState state = soloState(ANY_MINT);
-		int transfers = 0;
-		boolean feesPaid = false;
+	/* The policy of the node lets everything into a block it makes and then refuses all of it, which changes nothing: a
+	   certified block stands whatever the policy of a node is */
+	@Property(tries = 70, edgeCases = EdgeCasesMode.NONE)
+	public void shouldHoldWhatTheMoneyRulesSayWhateverIsSent(@ForAll("chains") LedgerScript script) {
+		final AtomicBoolean open = new AtomicBoolean();
+		final LedgerState state = script.state(TestAuthority.open().withMints((mint, time) -> open.get())
+			.withClaims(claim -> open.get()).withTransfers(transfer -> open.get()));
+		final List<LedgerScript.Draft> chain = new ArrayList<>();
+		LedgerModel model = script.model();
 
-		for (int blockNumber = 0; blockNumber < 8; blockNumber++) {
-			final List<Transaction> candidates = new ArrayList<>();
+		for (final LedgerScript.Step step : script.steps()) {
+			final LedgerScript.Draft draft = step.after(model);
+			final Block block = draft.block();
 
-			for (int index = 0; index < 6; index++) {
-				candidates.add(candidate(state, random, blockNumber, index));
+			open.set(true);
+			assertThat(state.applicable(block.getTime(), draft.offered()), equalTo(block.getTransactions()));
+			open.set(false);
+
+			if (draft.isWanted()) {
+				state.apply(block);
+				model = draft.after();
+				chain.add(draft);
+			} else {
+				assertThat(assertThrows(InvalidBlockException.class, () -> state.apply(block)).getMessage(),
+					containsString("A block holds 1 to"));
 			}
 
-			final List<Transaction> kept = state.applicable(state.tipTime(), candidates);
-
-			if (!kept.isEmpty() || state.pool() > 0) {
-				state.apply(soloBlock(state, kept.toArray(new Transaction[0])));
-			}
-
-			transfers += (int) kept.stream().filter(Transfer.class::isInstance).count();
-			feesPaid |= state.balanceOf(key(1)) > 0;
-			assertThat(held(state), equalTo(state.supply()));
+			model.assertHeldBy(state, LedgerScript.EVERYONE);
 		}
 
-		return new Outcome(transfers, feesPaid);
-	}
-
-	@Property(tries = 40)
-	public void shouldNeverCreateOrLoseMoneyWhateverIsSent(@ForAll long seed) {
-		run(seed);
-	}
-
-	/* Money is trivially conserved when no transfer is ever applied and no fee ever paid, so the sequences
-	   must be shown to contain both */
-	@Example
-	public void shouldApplyTransfersAndPayFeesInTheSequencesItChecks() {
-		final List<Outcome> outcomes = LongStream.rangeClosed(1, 20).mapToObj(LedgerConservationTest::run).toList();
-
-		assertThat(outcomes.stream().mapToInt(Outcome::transfers).sum(), greaterThan(0));
-		assertThat(outcomes.stream().anyMatch(Outcome::feesPaid), is(true));
-	}
-
-	private record Outcome(int transfers, boolean feesPaid) {
+		for (final Event event : Event.values()) {
+			LedgerScript.require(event.name(), chain.stream().anyMatch(event.seen), event.leastPercentage);
+		}
 	}
 }

@@ -46,36 +46,6 @@ public class LedgerTransferTest {
 	}
 
 	@Example
-	public void shouldMoveTheAmountAndBankTheFee() {
-		final LedgerState state = funded();
-
-		state.apply(soloBlock(state, transfer(state, 1, account(2), 300, 10, 0)));
-
-		assertThat(state.balanceOf(account(1)), equalTo(690L));
-		assertThat(state.balanceOf(account(2)), equalTo(300L));
-		assertThat(state.pool(), equalTo(10L));
-		assertThat(state.nonceOf(account(1)), equalTo(1L));
-		assertThat(state.balanceOf(account(1)) + state.balanceOf(account(2)) + state.pool() + state.unclaimed(),
-			equalTo(state.supply()));
-	}
-
-	@Example
-	public void shouldCarryTheNonceAndThePoolFromBlockToBlock() {
-		final LedgerState state = funded();
-
-		state.apply(soloBlock(state, transfer(state, 1, account(2), 300, 10, 0)));
-		state.apply(soloBlock(state, transfer(state, 1, account(3), 200, 5, 1)));
-
-		assertThat(state.nonceOf(account(1)), equalTo(2L));
-		/* The second block paid the fee of the first to the one validator that signed it */
-		assertThat(state.pool(), equalTo(5L));
-		assertThat(state.balanceOf(key(1)), equalTo(10L));
-		assertThat(state.balanceOf(account(1)), equalTo(FUNDS - 300 - 10 - 200 - 5));
-		assertThat(state.balanceOf(account(2)), equalTo(300L));
-		assertThat(state.balanceOf(account(3)), equalTo(200L));
-	}
-
-	@Example
 	public void shouldLeaveTheStateAloneWhenALaterTransferOfTheBlockIsRefused() {
 		final LedgerState state = funded();
 		final byte[] root = state.stateRoot();
@@ -218,16 +188,6 @@ public class LedgerTransferTest {
 		assertThat(state.rejectionOfQueued(first).filter(Rejection::forged).isPresent(), is(false));
 		assertThat(reasonOf(state.rejectionOfQueued(unfunded)), containsString("does not cover"));
 		assertThat(state.rejectionOfQueued(unfunded).filter(Rejection::forged).isPresent(), is(false));
-	}
-
-	@Example
-	public void shouldLetAnAccountPayItselfAndCostOnlyTheFee() {
-		final LedgerState state = funded();
-
-		state.apply(soloBlock(state, transfer(state, 1, account(1), 300, 10, 0)));
-
-		assertThat(state.balanceOf(account(1)), equalTo(FUNDS - 10));
-		assertThat(state.pool(), equalTo(10L));
 	}
 
 	@Example

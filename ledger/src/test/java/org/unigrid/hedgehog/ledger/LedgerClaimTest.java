@@ -59,19 +59,6 @@ public class LedgerClaimTest {
 	}
 
 	@Example
-	public void shouldMoveTheSnapshotBalanceToTheRecipientWithoutGrowingTheSupply() {
-		final LedgerState state = claimState(ANY_MINT);
-
-		state.apply(soloBlock(state, claim(state, account(1))));
-
-		assertThat(state.balanceOf(account(1)), equalTo(OWED));
-		assertThat(state.balanceOf(LEGACY), equalTo(0L));
-		assertThat(state.supply(), equalTo(OWED));
-		assertThat(state.unclaimed(), equalTo(0L));
-		assertThat(state.hasMinted(Reference.ofClaim(SNAPSHOT_HASH, LEGACY)), is(true));
-	}
-
-	@Example
 	public void shouldRefuseASecondClaimOfTheSameAddress() {
 		final LedgerState state = claimState(ANY_MINT);
 
@@ -121,45 +108,6 @@ public class LedgerClaimTest {
 		final LedgerState state = stateWithSnapshot(ANY_MINT, seeds(1, 1), 400, Map.of(LEGACY, OWED));
 
 		assertThat(reasonOf(state.rejectionOf(claim(state, account(1)))), containsString("above"));
-	}
-
-	@Example
-	public void shouldMoveWhatWasMintedToTheAddressBeforeTheClaim() {
-		final LedgerState state = claimState(ANY_MINT);
-
-		state.apply(soloBlock(state, new Mint(LEGACY, 30, reference(1))));
-		state.apply(soloBlock(state, claim(state, account(1))));
-
-		assertThat(state.balanceOf(account(1)), equalTo(OWED + 30));
-		assertThat(state.balanceOf(LEGACY), equalTo(0L));
-		assertThat(state.supply(), equalTo(OWED + 30));
-	}
-
-	@Example
-	public void shouldPayAMintAfterTheClaimToTheRecipientAndGrowTheSupplyOnce() {
-		final LedgerState state = claimState(ANY_MINT);
-
-		state.apply(soloBlock(state, claim(state, account(1))));
-		state.apply(soloBlock(state, new Mint(LEGACY, 20, reference(1))));
-
-		assertThat(state.balanceOf(account(1)), equalTo(OWED + 20));
-		assertThat(state.balanceOf(LEGACY), equalTo(0L));
-		assertThat(state.supply(), equalTo(OWED + 20));
-	}
-
-	/* What the spork grants is granted to the address it names, so what is minted to it counts under that address
-	   whoever has claimed it */
-	@Example
-	public void shouldCountWhatIsMintedToAClaimedAddressUnderTheAddressAndNotUnderTheClaimer() {
-		final LedgerState state = claimState(ANY_MINT);
-
-		state.apply(soloBlock(state, new Mint(LEGACY, 30, reference(1))));
-		state.apply(soloBlock(state, claim(state, account(1))));
-		state.apply(soloBlock(state, new Mint(LEGACY, 20, reference(2))));
-
-		assertThat(state.balanceOf(account(1)), equalTo(OWED + 50));
-		assertThat(state.mintedTo(LEGACY), equalTo(50L));
-		assertThat(state.mintedTo(account(1)), equalTo(0L));
 	}
 
 	/* The blacklist is node-local policy: a validator holds to it before it signs, but a block that more than 2/3
@@ -297,19 +245,6 @@ public class LedgerClaimTest {
 	}
 
 	@Example
-	public void shouldClaimAnAddressThatHoldsOnlyMintsAndLeaveTheUnclaimedAlone() {
-		final LedgerState state = stateWithSnapshot(ANY_MINT, seeds(1, 1), OWED, Map.of(OTHER.address(), OWED));
-
-		state.apply(soloBlock(state, new Mint(LEGACY, 30, reference(1))));
-		state.apply(soloBlock(state, claim(state, account(1))));
-
-		assertThat(state.balanceOf(account(1)), equalTo(30L));
-		assertThat(state.balanceOf(LEGACY), equalTo(0L));
-		assertThat(state.unclaimed(), equalTo(OWED));
-		assertThat(state.hasMinted(Reference.ofClaim(SNAPSHOT_HASH, LEGACY)), is(true));
-	}
-
-	@Example
 	public void shouldRefuseTheSecondOfTwoSnapshotBalancesThatTogetherPassTheTotal() {
 		final Map<LegacyAddress, Long> balances = Map.of(LEGACY, OWED, OTHER.address(), 300L);
 		final LedgerState state = stateWithSnapshot(ANY_MINT, seeds(1, 1), 600, balances);
@@ -319,21 +254,6 @@ public class LedgerClaimTest {
 		assertThat(state.unclaimed(), equalTo(100L));
 		assertThat(reasonOf(state.rejectionOf(OTHER.claim(account(2), state.chainId()))),
 			containsString("above what the snapshot has left"));
-	}
-
-	@Example
-	public void shouldCreditTheRecipientOfAMintInTheBlockOfTheClaim() {
-		final LedgerState state = claimState(ANY_MINT);
-		final Claim claim = claim(state, account(1));
-		final Mint mint = new Mint(LEGACY, 20, reference(1));
-		final byte[] expected = state.rootAfter(1, state.tipTime(), List.of(claim, mint));
-
-		state.apply(soloBlock(state, claim, mint));
-
-		assertThat(state.stateRoot(), equalTo(expected));
-		assertThat(state.balanceOf(account(1)), equalTo(OWED + 20));
-		assertThat(state.balanceOf(LEGACY), equalTo(0L));
-		assertThat(state.supply(), equalTo(OWED + 20));
 	}
 
 	@Example

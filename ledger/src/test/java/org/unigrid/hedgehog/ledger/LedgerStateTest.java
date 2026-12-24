@@ -22,11 +22,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.IntStream;
 import net.jqwik.api.Example;
-import net.jqwik.api.ForAll;
-import net.jqwik.api.Property;
-import net.jqwik.api.constraints.IntRange;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
@@ -71,45 +67,6 @@ public class LedgerStateTest {
 	}
 
 	@Example
-	public void shouldAddUpMintsToTheSameAccount() {
-		final LedgerState state = soloState(ANY_MINT);
-		final Mint first = new Mint(account(1), 5, reference(1));
-		final Mint second = new Mint(account(1), 7, reference(2));
-
-		state.apply(soloBlock(state, first, second));
-		assertThat(state.balanceOf(account(1)), equalTo(12L));
-	}
-
-	@Example
-	public void shouldCountWhatIsMintedToEachRecipientAcrossBlocks() {
-		final LedgerState state = soloState(ANY_MINT);
-		final LegacyAddress legacy = new LegacyAddress(new byte[LegacyAddress.SIZE]);
-
-		assertThat(state.mintedTo(account(1)), equalTo(0L));
-
-		state.apply(soloBlock(state, new Mint(account(1), 5, reference(1)), new Mint(account(2), 7, reference(2)),
-			new Mint(account(1), 3, reference(3)), new Mint(legacy, 9, reference(4))));
-		state.apply(soloBlock(state, new Mint(account(1), 4, reference(5))));
-
-		assertThat(state.mintedTo(account(1)), equalTo(12L));
-		assertThat(state.mintedTo(account(2)), equalTo(7L));
-		assertThat(state.mintedTo(legacy), equalTo(9L));
-		assertThat(state.mintedTo(account(3)), equalTo(0L));
-	}
-
-	@Example
-	public void shouldCountMintsAndNotWhatATransferMoves() {
-		final LedgerState state = soloState(ANY_MINT);
-
-		state.apply(soloBlock(state, mint(1, 500)));
-		state.apply(soloBlock(state, transfer(state, 1, account(2), 100, 1, 0)));
-
-		assertThat(state.balanceOf(account(2)), equalTo(100L));
-		assertThat(state.mintedTo(account(2)), equalTo(0L));
-		assertThat(state.mintedTo(account(1)), equalTo(500L));
-	}
-
-	@Example
 	public void shouldLeaveTheTotalsAloneWhenABlockIsRefusedOrOnlyTried() {
 		final LedgerState state = soloState(ANY_MINT);
 		final Block block = soloBlock(state, mint(1, 5));
@@ -125,24 +82,6 @@ public class LedgerStateTest {
 		state.apply(block);
 
 		assertThat(state.mintedTo(account(1)), equalTo(5L));
-	}
-
-	@Example
-	public void shouldBuildTheTotalsByApplyingTheBlocksOfAnotherChainInOrder() {
-		final LedgerState maker = soloState(ANY_MINT);
-		final LedgerState follower = soloState(NO_MINT);
-		final Block first = soloBlock(maker, mint(1, 5), mint(2, 6));
-
-		maker.apply(first);
-
-		final Block second = soloBlock(maker, new Mint(account(1), 4, reference(3)));
-
-		maker.apply(second);
-		follower.apply(first);
-		follower.apply(second);
-
-		assertThat(follower.mintedTo(account(1)), equalTo(9L));
-		assertThat(follower.mintedTo(account(2)), equalTo(6L));
 	}
 
 	@Example
@@ -284,15 +223,6 @@ public class LedgerStateTest {
 	}
 
 	@Example
-	public void shouldStartTheSupplyAtTheSnapshotTotalAndGrowItWithEveryMint() {
-		final LedgerState state = stateWithSnapshotTotal(40);
-
-		assertThat(state.supply(), equalTo(40L));
-		state.apply(soloBlock(state, new Mint(account(1), 5, reference(1)), new Mint(account(2), 7, reference(2))));
-		assertThat(state.supply(), equalTo(52L));
-	}
-
-	@Example
 	public void shouldRefuseAMintThatWouldPassTheLargestSupply() {
 		final LedgerState state = stateWithSnapshotTotal(Long.MAX_VALUE - 4);
 
@@ -393,18 +323,6 @@ public class LedgerStateTest {
 	}
 
 	@Example
-	public void shouldGiveTheSameRootToTheSameHistory() {
-		final LedgerState one = soloState(ANY_MINT);
-		final LedgerState two = soloState(ANY_MINT);
-		final Block block = soloBlock(one, mint(1, 5));
-
-		one.apply(block);
-		two.apply(block);
-		assertThat(one.stateRoot(), equalTo(two.stateRoot()));
-		assertThat(one.tipHash(), equalTo(two.tipHash()));
-	}
-
-	@Example
 	public void shouldNotDependOnTheOrderOfMintsInTheRoot() {
 		final LedgerState state = soloState(ANY_MINT);
 
@@ -420,18 +338,5 @@ public class LedgerStateTest {
 		assertThat(state.rootAfter(1, state.tipTime(), List.of(new Mint(account(2), 5, reference(1)))), not(equalTo(base)));
 		assertThat(state.rootAfter(1, state.tipTime(), List.of(new Mint(account(1), 6, reference(1)))), not(equalTo(base)));
 		assertThat(state.rootAfter(1, state.tipTime(), List.of(new Mint(account(1), 5, reference(2)))), not(equalTo(base)));
-	}
-
-	@Property(tries = 30)
-	public void shouldHoldExactlyWhatWasMinted(@ForAll @IntRange(min = 1, max = 20) int mints,
-		@ForAll @IntRange(min = 1, max = 4) int accounts) {
-		final LedgerState state = soloState(ANY_MINT);
-		final List<Transaction> transactions = IntStream.range(0, mints)
-			.mapToObj(i -> (Transaction) new Mint(account(i % accounts), i + 1L, reference(i))).toList();
-
-		state.apply(soloBlock(state, transactions.toArray(new Transaction[0])));
-
-		assertThat(IntStream.range(0, accounts).mapToLong(i -> state.balanceOf(account(i))).sum(),
-			equalTo(IntStream.range(0, mints).mapToLong(i -> i + 1L).sum()));
 	}
 }
