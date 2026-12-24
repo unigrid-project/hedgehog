@@ -21,12 +21,25 @@ package org.unigrid.hedgehog.model.spork;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.SneakyThrows;
 import mockit.Mock;
 import mockit.MockUp;
+import net.jqwik.api.Arbitraries;
+import net.jqwik.api.Arbitrary;
+import net.jqwik.api.Combinators;
 import net.jqwik.api.Example;
+import net.jqwik.api.ForAll;
+import net.jqwik.api.From;
+import net.jqwik.api.Property;
+import net.jqwik.api.Provide;
+import net.jqwik.api.constraints.Size;
+import net.jqwik.api.lifecycle.BeforeContainer;
 import net.jqwik.api.lifecycle.BeforeProperty;
 import org.apache.commons.lang3.SerializationUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -40,14 +53,20 @@ public class PendingSporksTest {
 	private static Signature proposer;
 	private static Signature cosigner;
 
+	private final Map<Proposed, GridSpork> signed = new HashMap<>();
+	private MintSupply storedLongAgo;
 	private Instant now;
 	private PendingSporks pendingSporks;
 
 	@SneakyThrows
-	@BeforeProperty
-	public void before() {
+	@BeforeContainer
+	public static void makeKeys() {
 		proposer = new Signature();
 		cosigner = new Signature();
+	}
+
+	@BeforeProperty
+	public void before() {
 		now = NOW;
 		pendingSporks = new PendingSporks(() -> now);
 
@@ -56,6 +75,8 @@ public class PendingSporksTest {
 				return new String[] { proposer.getPublicKey(), cosigner.getPublicKey() };
 			}
 		};
+
+		storedLongAgo = stored(Duration.ofHours(2));
 	}
 
 	private static MintSupply proposal(Duration age, Signature signer) {
@@ -192,10 +213,10 @@ public class PendingSporksTest {
 		assertThat(pendingSporks.list(), empty());
 	}
 
-	/* What a node stores, made half an hour ago: signed by both keys */
+	/* What a node stores: signed by both keys */
 	@SneakyThrows
-	private static MintSupply stored() {
-		final MintSupply stored = proposal(Duration.ofMinutes(30));
+	private static MintSupply stored(Duration age) {
+		final MintSupply stored = proposal(age);
 
 		stored.cosign(cosigner.getPrivateKey());
 		return stored;
@@ -223,52 +244,58 @@ public class PendingSporksTest {
 		return renewal;
 	}
 
-	/* A renewal has the data of the stored spork. One that pushed out a change that waits for its co-signature would
-	   have the board co-sign the stored data again in its place, so the change stays, whichever of them is newer. */
-	@Example
-	public void shouldKeepAChangeThatWaitsOverANewerRenewal() {
-		final MintSupply stored = stored();
-		final GridSpork change = changeOf(stored, Duration.ofMinutes(2));
+	/* A proposal over the stored spork, by the minutes since it was made */
+	private record Proposed(boolean isChange, int age) { }
 
-		assertThat(pendingSporks.offer(change, stored), is(true));
-		assertThat(pendingSporks.offer(renewalOf(stored, Duration.ofMinutes(1)), stored), is(false));
-		assertThat(pendingSporks.list(), contains(change));
+	/* No two of them are made further apart than a proposal lives, as a change wins over no renewal made later than
+	   that */
+	@Provide
+	public Arbitrary<Proposed> proposed() {
+		return Combinators.combine(Arbitraries.of(true, false), Arbitraries.of(-2, -1, 0, 1, 7, 30, 31, 57, 58))
+			.as(Proposed::new);
 	}
 
-	@Example
-	public void shouldHoldAChangeInThePlaceOfANewerRenewalThatWaits() {
-		final MintSupply stored = stored();
-		final GridSpork renewal = renewalOf(stored, Duration.ofMinutes(1));
-		final GridSpork change = changeOf(stored, Duration.ofMinutes(2));
+	/* Each proposal is signed once, however often it is offered */
+	private GridSpork signed(Proposed proposed) {
+		final Duration age = Duration.ofMinutes(proposed.age());
 
-		assertThat(pendingSporks.offer(renewal, stored), is(true));
-		assertThat(pendingSporks.offer(change, stored), is(true));
-		assertThat(pendingSporks.offer(renewal, stored), is(false));
-		assertThat(pendingSporks.list(), contains(change));
+		return signed.computeIfAbsent(proposed, made -> made.isChange() ? changeOf(storedLongAgo, age)
+			: renewalOf(storedLongAgo, age));
 	}
 
-	/* Between two changes, and between two renewals, the newer one is held, as before */
-	@Example
-	public void shouldKeepTheNewerOfTwoChangesAndOfTwoRenewals() {
-		final MintSupply stored = stored();
-		final GridSpork change = changeOf(stored, Duration.ofMinutes(1));
-		final GridSpork renewal = renewalOf(stored, Duration.ZERO);
+	private static Proposed newestChangeOrElseNewestRenewal(List<Proposed> offered) {
+		final Comparator<Proposed> newest = Comparator.comparingInt(Proposed::age);
 
-		assertThat(pendingSporks.offer(change, stored), is(true));
-		assertThat(pendingSporks.offer(changeOf(stored, Duration.ofMinutes(3)), stored), is(false));
-		assertThat(pendingSporks.list(), contains(change));
+		return offered.stream().filter(Proposed::isChange).min(newest)
+			.or(() -> offered.stream().min(newest)).orElseThrow();
+	}
 
-		pendingSporks.remove(GridSpork.Type.MINT_SUPPLY);
-		assertThat(pendingSporks.offer(renewal, stored), is(true));
-		assertThat(pendingSporks.offer(renewalOf(stored, Duration.ofMinutes(3)), stored), is(false));
-		assertThat(pendingSporks.list(), contains(renewal));
+	/* Nodes hear the same proposals in another order each, and the board co-signs the one that they hold. A renewal has
+	   the data of the stored spork, so one that pushed out a change that waits for its co-signature would have the
+	   board co-sign the stored data again in its place. The sporks of a type are equal to each other, so the one held
+	   is told by its identity. */
+	@Property
+	public void shouldHoldTheNewestChangeOrElseTheNewestRenewalInWhateverOrderTheyCome(
+		@ForAll @Size(min = 1, max = 8) List<@From("proposed") Proposed> offered) {
+
+		final PendingSporks pending = new PendingSporks(() -> NOW);
+		GridSpork held = null;
+
+		for (int taken = 1; taken <= offered.size(); taken++) {
+			final GridSpork spork = signed(offered.get(taken - 1));
+			final GridSpork expected = signed(newestChangeOrElseNewestRenewal(offered.subList(0, taken)));
+
+			assertThat(pending.offer(spork, storedLongAgo), is(expected != held));
+			assertThat(pending.list(), contains(sameInstance(expected)));
+			held = expected;
+		}
 	}
 
 	/* A change that no one co-signed within its lifetime waits for nothing, and holds no place against the renewal
 	   that a board member proposes then, though the two were made within an hour of each other */
 	@Example
 	public void shouldHoldARenewalOnceTheChangeThatWaitedIsOutOfItsLifetime() {
-		final MintSupply stored = stored();
+		final MintSupply stored = stored(Duration.ofMinutes(30));
 		final GridSpork renewal = renewalOf(stored, Duration.ofMinutes(-30));
 
 		assertThat(pendingSporks.offer(changeOf(stored, Duration.ofMinutes(20)), stored), is(true));
