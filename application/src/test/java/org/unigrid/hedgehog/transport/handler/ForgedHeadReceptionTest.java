@@ -59,6 +59,9 @@ import org.unigrid.hedgehog.model.spork.SporkLag;
    but for the head itself: the entry that follows the stored log has to be the stored spork. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
 public class ForgedHeadReceptionTest {
+	/* How far apart two proposals can be stamped that a node holds at one time */
+	private static final Duration FURTHEST_APART = PendingSporks.LIFETIME.plus(PendingSporks.LEEWAY);
+
 	private static final String PEER = "198.51.100.7";
 	private static final Instant FIRST_MADE_AT = Instant.now().truncatedTo(ChronoUnit.MILLIS)
 		.minus(PendingSporks.LIFETIME.multipliedBy(3));
@@ -241,7 +244,7 @@ public class ForgedHeadReceptionTest {
 		final Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
 		final GridSpork before = cosigned(proposalOver(firstVersion(), 20,
 			now.minus(PendingSporks.LIFETIME.multipliedBy(2))));
-		final GridSpork head = cosigned(proposalOver(before, 30, now.minus(PendingSporks.LIFETIME).minusSeconds(1)));
+		final GridSpork head = cosigned(proposalOver(before, 30, now.minus(FURTHEST_APART).minusSeconds(1)));
 		final GridSpork rollback = proposalOver(before, 99, now);
 		final Node node = new Node(head);
 
@@ -251,14 +254,13 @@ public class ForgedHeadReceptionTest {
 	}
 
 	/* Two board members can co-sign different proposals over one version on two nodes before either node hears of the
-	   other. Every node takes the newer of them, as long as it was made within the lifetime of a proposal after the
-	   one it replaces. */
+	   other. Every node takes the newer of them, as long as both can have waited at one time. */
 	@Example
 	public void shouldConvergeOnTheNewerOfTwoVersionsCosignedOverTheSameVersion() {
 		final GridSpork base = secondVersionHoursAgo();
 		final GridSpork older = cosigned(proposalOver(base, 30, base.getTimeStamp().plusSeconds(1)));
-		final GridSpork newer = cosigned(proposalOver(base, 40, older.getTimeStamp().plus(PendingSporks.LIFETIME)));
-		final GridSpork tooLate = cosigned(proposalOver(base, 50, older.getTimeStamp().plus(PendingSporks.LIFETIME)
+		final GridSpork newer = cosigned(proposalOver(base, 40, older.getTimeStamp().plus(FURTHEST_APART)));
+		final GridSpork tooLate = cosigned(proposalOver(base, 50, older.getTimeStamp().plus(FURTHEST_APART)
 			.plusMillis(1)));
 
 		for (List<GridSpork> arrivals : List.of(List.of(older, newer), List.of(newer, older))) {
@@ -382,12 +384,12 @@ public class ForgedHeadReceptionTest {
 	   however much later it was made, and not of one that sets the data of the head again either: that is a
 	   version all the same, which the one after it names. */
 	@Example
-	public void shouldTakeANextVersionOverANewerRenewalWithinTheLifetimeOfAProposalOnly() {
+	public void shouldTakeANextVersionOverANewerRenewalOnlyWhileBothCanHaveWaited() {
 		final GridSpork head = secondVersionHoursAgo();
 		final GridSpork change = cosigned(proposalOver(head, 30, head.getTimeStamp().plusSeconds(1)));
 		final GridSpork sameData = cosigned(proposalOver(head, 20, head.getTimeStamp().plusSeconds(1)));
-		final GridSpork inTime = renewalOf(head, change.getTimeStamp().plus(PendingSporks.LIFETIME));
-		final GridSpork tooLate = renewalOf(head, change.getTimeStamp().plus(PendingSporks.LIFETIME).plusMillis(1));
+		final GridSpork inTime = renewalOf(head, change.getTimeStamp().plus(FURTHEST_APART));
+		final GridSpork tooLate = renewalOf(head, change.getTimeStamp().plus(FURTHEST_APART).plusMillis(1));
 
 		assertThat(List.of(new Node(inTime).receive(change), new Node(tooLate).receive(change)),
 			equalTo(List.of(true, false)));

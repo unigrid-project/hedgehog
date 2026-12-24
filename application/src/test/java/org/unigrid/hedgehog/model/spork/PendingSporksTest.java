@@ -223,15 +223,11 @@ public class PendingSporksTest {
 	}
 
 	/* The next version of the stored spork, as a board member proposes a change of it */
-	private static GridSpork changeOf(GridSpork stored, Duration age) {
-		return changeOf(stored, BigDecimal.ONE, age);
-	}
-
 	@SneakyThrows
-	private static GridSpork changeOf(GridSpork stored, BigDecimal maxSupply, Duration age) {
+	private static GridSpork changeOf(GridSpork stored, Duration age) {
 		final GridSpork change = GridSpork.nextVersion(GridSpork.Type.MINT_SUPPLY, stored, Optional.empty());
 
-		change.<MintSupply.SporkData>getData().setMaxSupply(maxSupply);
+		change.<MintSupply.SporkData>getData().setMaxSupply(BigDecimal.ONE);
 		change.setTimeStamp(NOW.minus(age));
 		change.sign(proposer.getPrivateKey());
 		return change;
@@ -292,37 +288,6 @@ public class PendingSporksTest {
 			assertThat(pending.list(), contains(sameInstance(expected)));
 			held = expected;
 		}
-	}
-
-	/* Versions that the board co-signed over one head, on nodes that had not heard of each other, from the oldest and
-	   the newest proposals that can wait at one time. The network settles only if one takes the place of the other. */
-	@Example
-	public void shouldSettleOnOneOfTwoVersionsCosignedOverOneHead() {
-		final GridSpork change = cosigned(changeOf(storedLongAgo, Duration.ofMinutes(60)));
-		final GridSpork renewal = cosigned(renewalOf(storedLongAgo, Duration.ofMinutes(-2)));
-		final GridSpork laterChange = cosigned(changeOf(storedLongAgo, BigDecimal.TWO, Duration.ofMinutes(-2)));
-
-		assertThat(change.canReplace(renewal), is(true));
-		assertThat(renewal.canReplace(change), is(false));
-		assertThat(laterChange.canReplace(change), is(true));
-		assertThat(change.canReplace(laterChange), is(false));
-	}
-
-	/* A version over the head that a stored one was made from undoes that one unseen, so it takes its place only while
-	   both can be of proposals that waited at one time */
-	@Example
-	public void shouldKeepAVersionAgainstOneOverTheSameHeadThatNeverWaitedBesideIt() {
-		final GridSpork change = cosigned(changeOf(storedLongAgo, Duration.ofMinutes(60)));
-		final Duration tooLate = Duration.ofMinutes(-2).minusMillis(1);
-
-		assertThat(cosigned(changeOf(storedLongAgo, BigDecimal.TWO, tooLate)).canReplace(change), is(false));
-		assertThat(change.canReplace(cosigned(renewalOf(storedLongAgo, tooLate))), is(false));
-	}
-
-	@SneakyThrows
-	private static GridSpork cosigned(GridSpork version) {
-		version.cosign(cosigner.getPrivateKey());
-		return version;
 	}
 
 	/* A change that no one co-signed within its lifetime waits for nothing, and holds no place against the renewal
