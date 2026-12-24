@@ -27,6 +27,7 @@ import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
+import net.jqwik.api.constraints.IntRange;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
@@ -45,6 +46,16 @@ public class TransactionCodecTest {
 
 		assertThat(TransactionCodec.decode(in), equalTo(transaction));
 		assertThat(in.hasRemaining(), is(false));
+	}
+
+	/* The array goes on behind the cut, so only the limit of the buffer tells where the bytes end */
+	@Property(tries = 300)
+	public void shouldRefuseEveryTruncation(@ForAll("transactions") Transaction transaction,
+		@ForAll @IntRange(min = 0, max = 10000) int cutSeed) {
+		final byte[] encoded = transaction.encode();
+		final ByteBuffer in = ByteBuffer.wrap(encoded, 0, cutSeed % encoded.length);
+
+		assertThrows(IllegalArgumentException.class, () -> TransactionCodec.decode(in));
 	}
 
 	@Example
