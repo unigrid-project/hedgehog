@@ -30,14 +30,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.SneakyThrows;
+import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
-import net.jqwik.api.Assume;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
+import net.jqwik.api.Tuple;
 import net.jqwik.api.constraints.IntRange;
-import net.jqwik.api.constraints.LongRange;
 import org.unigrid.hedgehog.ledger.AccountKey;
 import org.unigrid.hedgehog.ledger.Digests;
 import org.unigrid.hedgehog.ledger.LedgerGenesis;
@@ -48,6 +48,7 @@ import org.unigrid.hedgehog.model.bootstrap.SnapshotReader;
 
 public class SnapshotCheckTest {
 	private static final HexFormat HEX = HexFormat.of();
+	private static final long MOST_MISCOUNTED = 1_000_000;
 	private static final Map<String, Long> ONE_HOLDER = Map.of("11".repeat(20), 5L);
 
 	private record Written(Path file, SnapshotReader reader, byte[] hash, long total) {
@@ -67,6 +68,20 @@ public class SnapshotCheckTest {
 	@Provide
 	public Arbitrary<Map<String, Long>> provideHoldings() {
 		return AddressSnapshots.holdings(AddressSnapshots.MAX_UNITS);
+	}
+
+	private record Miscounted(Map<String, Long> holdings, long expected) { }
+
+	@Provide
+	public Arbitrary<Miscounted> provideMiscounted() {
+		return provideHoldings().flatMap(holdings -> {
+			final long total = holdings.values().stream().mapToLong(Long::longValue).sum();
+
+			return Arbitraries.frequencyOf(Tuple.of(1, Arbitraries.just(-total)),
+				Tuple.of(9, Arbitraries.longs().between(-Math.min(MOST_MISCOUNTED, total), MOST_MISCOUNTED)))
+				.filter(difference -> difference != 0)
+				.map(difference -> new Miscounted(holdings, total + difference));
+		});
 	}
 
 	@Property(tries = 30)
@@ -96,18 +111,13 @@ public class SnapshotCheckTest {
 	}
 
 	@Property(tries = 50)
-	public void shouldNameAWrongTotalAndPrintBothTotals(@ForAll("provideHoldings") Map<String, Long> holdings,
-		@ForAll @LongRange(min = -1_000_000, max = 1_000_000) long difference) {
-
-		final Written snapshot = Written.of(holdings);
-
-		Assume.that(difference != 0 && snapshot.total() + difference >= 0);
-
-		final String message = snapshot.verify(snapshot.hash(), snapshot.total() + difference).orElseThrow();
+	public void shouldNameAWrongTotalAndPrintBothTotals(@ForAll("provideMiscounted") Miscounted miscounted) {
+		final Written snapshot = Written.of(miscounted.holdings());
+		final String message = snapshot.verify(snapshot.hash(), miscounted.expected()).orElseThrow();
 
 		assertThat(message, containsString(snapshot.file().toString()));
 		assertThat(message, containsString("adds up to " + snapshot.total() + " units"));
-		assertThat(message, containsString("expects " + (snapshot.total() + difference)));
+		assertThat(message, containsString("expects " + miscounted.expected()));
 		assertThat(message, not(containsString("content hash")));
 	}
 
