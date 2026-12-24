@@ -21,7 +21,6 @@ package org.unigrid.hedgehog.ledger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import net.jqwik.api.Example;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -32,11 +31,6 @@ import static org.unigrid.hedgehog.ledger.LedgerFixtures.*;
 
 public class LedgerAuthorityTest {
 	/* Of a block, or of a transaction with its reason in a Rejection */
-	private static String reasonOf(Optional<?> rejection) {
-		return rejection.map(reason -> reason instanceof Rejection typed ? typed.reason() : (String) reason)
-			.orElse("");
-	}
-
 	@Example
 	public void shouldAskTheAuthorityAboutTheTimeItWasToldToAskAt() {
 		final LedgerState state = soloState(mintsWhen((mint, time) -> time >= 5000));

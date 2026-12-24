@@ -20,7 +20,6 @@ package org.unigrid.hedgehog.ledger;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
@@ -36,19 +35,13 @@ import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.hamcrest.Matchers.not;
 import static org.unigrid.hedgehog.ledger.Ballot.Type.PREVOTE;
 import static org.unigrid.hedgehog.ledger.Expect.assertThrows;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.filled;
 
 public class WireCodecTest {
 	private static final int STATUS_SIZE = 64 + 8 + 64;
 	private static final int REQUEST_SIZE = 8 + 4;
 	private static final int HEARTBEAT_SIZE = 32 + 8 + 64 + 8 + 64;
 	private static final int COUNT_SIZE = Short.BYTES;
-
-	private static byte[] filled(int fill) {
-		final byte[] bytes = new byte[Digests.HASH_SIZE];
-
-		Arrays.fill(bytes, (byte) fill);
-		return bytes;
-	}
 
 	private static Status status() {
 		return new Status(filled(1), 42, filled(2));

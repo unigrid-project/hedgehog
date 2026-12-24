@@ -40,6 +40,7 @@ import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.unigrid.hedgehog.ledger.Expect.assertThrows;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.key;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.mint;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.seed;
 
@@ -484,7 +485,7 @@ public class LedgerDriverDoorTest {
 
 	@Example
 	public void shouldSortWhatPeersSendByWhatTheDriverKnowsOfItsChain() throws IOException {
-		final Set<AccountKey> validators = Set.copyOf(Stream.of(1, 2, 3, 4).map(n -> Ed25519.publicKey(seed(n)))
+		final Set<AccountKey> validators = Set.copyOf(Stream.of(1, 2, 3, 4).map(n -> key(n))
 			.toList());
 		final Door door = new Door();
 

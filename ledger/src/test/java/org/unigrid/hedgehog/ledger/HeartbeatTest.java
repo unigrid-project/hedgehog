@@ -18,23 +18,17 @@
 
 package org.unigrid.hedgehog.ledger;
 
-import java.util.Arrays;
 import net.jqwik.api.Example;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.unigrid.hedgehog.ledger.Expect.assertThrows;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.filled;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.key;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.seed;
 
 public class HeartbeatTest {
 	private static final byte[] CHAIN = new byte[Digests.HASH_SIZE];
-
-	private static byte[] filled(int fill) {
-		final byte[] bytes = new byte[Digests.HASH_SIZE];
-
-		Arrays.fill(bytes, (byte) fill);
-		return bytes;
-	}
 
 	private static Heartbeat heartbeat() {
 		return Heartbeat.signed(seed(1), CHAIN, 7, filled(3), 5000);
@@ -51,7 +45,7 @@ public class HeartbeatTest {
 	@Example
 	public void shouldVerifyWhatItSigned() {
 		assertThat(heartbeat().hasValidSignature(CHAIN), is(true));
-		assertThat(heartbeat().validator(), equalTo(Ed25519.publicKey(seed(1))));
+		assertThat(heartbeat().validator(), equalTo(key(1)));
 		assertThat(heartbeat().height(), equalTo(7L));
 		assertThat(heartbeat().time(), equalTo(5000L));
 	}
@@ -71,7 +65,7 @@ public class HeartbeatTest {
 			.hasValidSignature(CHAIN), is(false));
 		assertThat(new Heartbeat(beat.validator(), beat.height(), beat.tipHash(), 5001, beat.signature())
 			.hasValidSignature(CHAIN), is(false));
-		assertThat(new Heartbeat(Ed25519.publicKey(seed(2)), beat.height(), beat.tipHash(), beat.time(),
+		assertThat(new Heartbeat(key(2), beat.height(), beat.tipHash(), beat.time(),
 			beat.signature()).hasValidSignature(CHAIN), is(false));
 	}
 
@@ -84,10 +78,10 @@ public class HeartbeatTest {
 	@Example
 	public void shouldRefuseTheWrongSizes() {
 		assertThrows(IllegalArgumentException.class,
-			() -> new Heartbeat(Ed25519.publicKey(seed(1)), 1, new byte[32], 1, new byte[64]));
+			() -> new Heartbeat(key(1), 1, new byte[32], 1, new byte[64]));
 		assertThrows(IllegalArgumentException.class,
-			() -> new Heartbeat(Ed25519.publicKey(seed(1)), 1, filled(1), 1, new byte[63]));
+			() -> new Heartbeat(key(1), 1, filled(1), 1, new byte[63]));
 		assertThrows(IllegalArgumentException.class,
-			() -> new Heartbeat(Ed25519.publicKey(seed(1)), -1, filled(1), 1, new byte[64]));
+			() -> new Heartbeat(key(1), -1, filled(1), 1, new byte[64]));
 	}
 }

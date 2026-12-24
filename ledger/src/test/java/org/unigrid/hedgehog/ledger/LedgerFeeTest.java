@@ -76,10 +76,6 @@ public class LedgerFeeTest {
 		return FOUR.stream().filter(seed -> Ed25519.publicKey(seed).equals(key)).findFirst().orElseThrow();
 	}
 
-	private static String reasonOf(Optional<String> rejection) {
-		return rejection.orElse("");
-	}
-
 	@Example
 	public void shouldPayTheFeesOfABlockToTheSignersOfItInTheNextBlock() {
 		final LedgerState state = chain();

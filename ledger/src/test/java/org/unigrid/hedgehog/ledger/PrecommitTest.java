@@ -18,28 +18,16 @@
 
 package org.unigrid.hedgehog.ledger;
 
-import java.util.Arrays;
 import net.jqwik.api.Example;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.filled;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.key;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.seed;
 
 public class PrecommitTest {
-	private static byte[] filled(int fill) {
-		final byte[] bytes = new byte[Digests.HASH_SIZE];
-
-		Arrays.fill(bytes, (byte) fill);
-		return bytes;
-	}
-
-	private static byte[] seed(int first) {
-		final byte[] seed = new byte[Ed25519.SEED_SIZE];
-
-		seed[0] = (byte) first;
-		return seed;
-	}
-
 	private static Endorsement endorsement() {
-		return new Endorsement(Ed25519.publicKey(seed(1)), Precommit.sign(seed(1), filled(1), 5, 2, filled(9)));
+		return new Endorsement(key(1), Precommit.sign(seed(1), filled(1), 5, 2, filled(9)));
 	}
 
 	@Example

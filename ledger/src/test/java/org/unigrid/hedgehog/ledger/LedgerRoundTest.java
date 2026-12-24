@@ -20,7 +20,6 @@ package org.unigrid.hedgehog.ledger;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Random;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
@@ -61,11 +60,6 @@ public class LedgerRoundTest {
 	}
 
 	/* Of a block, or of a transaction with its reason in a Rejection */
-	private static String reasonOf(Optional<?> rejection) {
-		return rejection.map(reason -> reason instanceof Rejection typed ? typed.reason() : (String) reason)
-			.orElse("");
-	}
-
 	private static Vote vote(LedgerState state, long round, byte[] voter, byte[] candidate, Vote.Action action) {
 		return Vote.signed(voter, Ed25519.publicKey(candidate), action, round, state.chainId());
 	}

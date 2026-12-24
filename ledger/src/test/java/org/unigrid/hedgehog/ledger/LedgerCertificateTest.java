@@ -21,7 +21,6 @@ package org.unigrid.hedgehog.ledger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 import net.jqwik.api.Example;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -34,10 +33,6 @@ import static org.unigrid.hedgehog.ledger.LedgerFixtures.*;
 public class LedgerCertificateTest {
 	private static final List<byte[]> FOUR = seeds(1, 4);
 	private static final List<byte[]> THREE = seeds(1, 3);
-
-	private static String reasonOf(Optional<String> rejection) {
-		return rejection.orElse("");
-	}
 
 	private static Block certified(LedgerState state, List<byte[]> seeds, int endorsers) {
 		return block(state, seeds, endorsers, state.tipTime(), List.of(mint(1, 5)));

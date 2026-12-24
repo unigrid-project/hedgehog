@@ -29,27 +29,16 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.unigrid.hedgehog.ledger.Expect.assertThrows;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.filled;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.key;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.seed;
 
 public class BlockTest {
 	private static final byte[] CHAIN = filled(7);
 
-	private static byte[] seed(int first) {
-		final byte[] seed = new byte[Ed25519.SEED_SIZE];
-
-		seed[0] = (byte) first;
-		return seed;
-	}
-
-	private static byte[] filled(int fill) {
-		final byte[] bytes = new byte[Digests.HASH_SIZE];
-
-		Arrays.fill(bytes, (byte) fill);
-		return bytes;
-	}
-
 	private static Block.BlockBuilder builder() {
 		return Block.builder().height(1).previousHash(filled(1)).time(10).stateRoot(filled(2))
-			.transactionRoot(filled(3)).transactions(List.of()).proposer(Ed25519.publicKey(seed(1)))
+			.transactionRoot(filled(3)).transactions(List.of()).proposer(key(1))
 			.endorsements(List.of());
 	}
 
@@ -61,7 +50,7 @@ public class BlockTest {
 	@Example
 	public void shouldHashTheLastCommitIntoTheHeader() {
 		final byte[] base = builder().build().hash();
-		final Certificate commit = new Certificate(1, List.of(new Endorsement(Ed25519.publicKey(seed(1)),
+		final Certificate commit = new Certificate(1, List.of(new Endorsement(key(1),
 			new byte[Ed25519.SIGNATURE_SIZE])));
 		final Block withCommit = builder().lastCommit(commit).build();
 
@@ -103,7 +92,7 @@ public class BlockTest {
 		assertThat(builder().time(11).build().hash(), not(equalTo(base)));
 		assertThat(builder().stateRoot(filled(9)).build().hash(), not(equalTo(base)));
 		assertThat(builder().transactionRoot(filled(9)).build().hash(), not(equalTo(base)));
-		assertThat(builder().proposer(Ed25519.publicKey(seed(9))).build().hash(), not(equalTo(base)));
+		assertThat(builder().proposer(key(9)).build().hash(), not(equalTo(base)));
 	}
 
 	@Example
@@ -111,7 +100,7 @@ public class BlockTest {
 		final Block block = builder().build().endorsedBy(seed(2), CHAIN);
 		final Endorsement endorsement = block.getEndorsements().get(0);
 
-		assertThat(endorsement.signer(), equalTo(Ed25519.publicKey(seed(2))));
+		assertThat(endorsement.signer(), equalTo(key(2)));
 		assertThat(block.isSigned(endorsement, CHAIN), is(true));
 		assertThat(block.isSigned(endorsement, filled(8)), is(false));
 		assertThat(builder().time(11).build().isSigned(endorsement, CHAIN), is(false));
@@ -168,15 +157,15 @@ public class BlockTest {
 
 	@Example
 	public void shouldRefuseAnEndorsementOfTheWrongSize() {
-		assertThrows(IllegalArgumentException.class, () -> new Endorsement(Ed25519.publicKey(seed(1)), new byte[63]));
+		assertThrows(IllegalArgumentException.class, () -> new Endorsement(key(1), new byte[63]));
 	}
 
 	@Example
 	public void shouldCompareEndorsementsByContent() {
-		final Endorsement one = new Endorsement(Ed25519.publicKey(seed(1)), new byte[64]);
+		final Endorsement one = new Endorsement(key(1), new byte[64]);
 
-		assertThat(one, equalTo(new Endorsement(Ed25519.publicKey(seed(1)), new byte[64])));
-		assertThat(one.hashCode(), equalTo(new Endorsement(Ed25519.publicKey(seed(1)), new byte[64]).hashCode()));
+		assertThat(one, equalTo(new Endorsement(key(1), new byte[64])));
+		assertThat(one.hashCode(), equalTo(new Endorsement(key(1), new byte[64]).hashCode()));
 	}
 
 	@Example

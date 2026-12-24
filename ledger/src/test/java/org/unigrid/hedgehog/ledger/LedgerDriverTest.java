@@ -65,44 +65,6 @@ import static org.unigrid.hedgehog.ledger.LedgerFixtures.seed;
 /* The driver is the only thing that calls a node, so these tests give it events the way peers and timers do, on a
    clock and a scheduler that the test moves, and look at what the node did and at what went out to the peers */
 public class LedgerDriverTest {
-	/* A peer of one driver that is the other driver: what it is sent is handed to the other, who sees the first one as
-	   the sender */
-	private static final class Link implements LedgerPeer {
-		private final String id;
-		private LedgerDriver target;
-		private Link back;
-
-		private Link(String id) {
-			this.id = id;
-		}
-
-		private void connect(LedgerDriver other, Link otherEnd) {
-			this.target = other;
-			this.back = otherEnd;
-		}
-
-		@Override
-		public String id() {
-			return id;
-		}
-
-		@Override
-		public void send(Object wire) {
-			switch (wire) {
-				case Transaction transaction -> target.onTransaction(back, transaction, DriverRig.FRAME);
-				case Heartbeat heartbeat -> target.onHeartbeat(back, heartbeat, DriverRig.FRAME);
-				case Message message -> target.onMessage(back, message, DriverRig.FRAME);
-				case Status status -> target.onStatus(back, status, DriverRig.FRAME);
-				default -> throw new IllegalArgumentException("Not a wire object: " + wire);
-			}
-		}
-
-		@Override
-		public CompletableFuture<BlockBatch> request(BlockRequest request) {
-			return new CompletableFuture<>();
-		}
-	}
-
 	/* The default limits, but a bucket of the kind that holds only so many; a score of 100 makes a penalty */
 	private static Policy burstOf(Kind kind, int capacity) {
 		final Map<Kind, Rate> rates = new EnumMap<>(Policy.DEFAULT.rates());
@@ -601,15 +563,12 @@ public class LedgerDriverTest {
 	public void shouldKeepTwoHonestNodesFromBanningEachOtherWhenAValidatorEquivocates() throws IOException {
 		try (DriverRig left = DriverRig.four(Policy.DEFAULT);
 			DriverRig right = DriverRig.four(3, Policy.DEFAULT)) {
-			final Link towardsRight = new Link("right");
-			final Link towardsLeft = new Link("left");
+			final DriverLink[] ends = DriverLink.connect(left.driver, "left", right.driver, "right");
 			final RecordingPeer byzantineToLeft = left.network.connect("byzantine");
 			final RecordingPeer byzantineToRight = right.network.connect("byzantine");
 
-			towardsRight.connect(right.driver, towardsLeft);
-			towardsLeft.connect(left.driver, towardsRight);
-			left.network.add(towardsRight);
-			right.network.add(towardsLeft);
+			left.network.add(ends[0]);
+			right.network.add(ends[1]);
 
 			for (final Ballot.Type type : Ballot.Type.values()) {
 				for (int view = 0; view <= Consensus.MAX_VIEW_AHEAD; view++) {

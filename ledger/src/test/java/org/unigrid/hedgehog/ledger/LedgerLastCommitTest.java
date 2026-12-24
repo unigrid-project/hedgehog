@@ -43,10 +43,6 @@ public class LedgerLastCommitTest {
 	private static final List<byte[]> FIVE = Stream.concat(FOUR.stream(), Stream.of(seed(200))).toList();
 	private static final long ROUND = 60_000;
 
-	private static String reasonOf(Optional<String> rejection) {
-		return rejection.orElse("");
-	}
-
 	private static LedgerState afterOneBlock(List<byte[]> seeds) {
 		final LedgerState state = state(1000, ANY_MINT, seeds);
 

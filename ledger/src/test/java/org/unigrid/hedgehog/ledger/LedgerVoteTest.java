@@ -19,7 +19,6 @@
 package org.unigrid.hedgehog.ledger;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.IntStream;
 import net.jqwik.api.Example;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -40,10 +39,6 @@ public class LedgerVoteTest {
 
 	private static Vote add(LedgerState state, int voter, AccountKey candidate) {
 		return Vote.signed(seed(voter), candidate, Vote.Action.ADD, state.round(), state.chainId());
-	}
-
-	private static String reasonOf(Optional<Rejection> rejection) {
-		return rejection.map(Rejection::reason).orElse("");
 	}
 
 	@Example
@@ -190,7 +185,7 @@ public class LedgerVoteTest {
 	public void shouldRefuseAVoteWithAnotherVotersSignature() {
 		final LedgerState state = freshState();
 		final Vote own = add(state, 1, GRIDNODE);
-		final Vote forged = new Vote(Ed25519.publicKey(seed(2)), own.candidate(), own.action(), own.round(),
+		final Vote forged = new Vote(key(2), own.candidate(), own.action(), own.round(),
 			own.signature());
 
 		assertThat(reasonOf(state.rejectionOf(forged)), containsString("signature"));

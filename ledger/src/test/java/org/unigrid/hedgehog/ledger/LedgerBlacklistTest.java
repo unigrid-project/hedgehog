@@ -53,11 +53,6 @@ public class LedgerBlacklistTest {
 	}
 
 	/* Of a block, or of a transaction with its reason in a Rejection */
-	private static String reasonOf(Optional<?> rejection) {
-		return rejection.map(reason -> reason instanceof Rejection typed ? typed.reason() : (String) reason)
-			.orElse("");
-	}
-
 	private static Block certified(Ledger ledger) {
 		return nextBlock(ledger, FOUNDATION, BLOCK_TIME);
 	}

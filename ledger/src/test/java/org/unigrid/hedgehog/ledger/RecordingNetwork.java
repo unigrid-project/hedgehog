@@ -33,7 +33,7 @@ final class RecordingNetwork implements LedgerNetwork {
 		private final Set<String> threads = ConcurrentHashMap.newKeySet();
 		private volatile boolean failing;
 
-		private RecordingPeer(String id) {
+		RecordingPeer(String id) {
 			this.id = id;
 		}
 

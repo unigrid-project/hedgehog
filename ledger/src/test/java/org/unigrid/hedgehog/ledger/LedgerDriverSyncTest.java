@@ -35,7 +35,6 @@ import java.util.HexFormat;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -69,6 +68,8 @@ import static org.unigrid.hedgehog.ledger.LedgerFixtures.seed;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.seeds;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.state;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.ANY_MINT;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.certifiedBy;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.spoiled;
 
 /* A node that is behind fetches the blocks of a peer and applies them as it would a decision, one by one and in
    order. The peer is a ledger of its own that answers from its log, so what it serves is a real chain, and a test
@@ -377,20 +378,6 @@ public class LedgerDriverSyncTest {
 
 	private static Policy scoringSixIsAPenalty() {
 		return new Policy(Policy.DEFAULT.rates(), Policy.DEFAULT.global(), 6, 10, 60_000, 100);
-	}
-
-	/* The same block with one signature of its certificate spoiled, which the hash does not cover */
-	private static Block spoiled(Block block) {
-		final List<Endorsement> endorsements = new ArrayList<>(block.getEndorsements());
-		final byte[] signature = endorsements.get(0).signature();
-
-		signature[10] ^= 1;
-		endorsements.set(0, new Endorsement(endorsements.get(0).signer(), signature));
-		return block.toBuilder().certificate(new Certificate(block.getCertificate().view(), endorsements)).build();
-	}
-
-	private static Block certifiedBy(Block block, List<Endorsement> endorsements) {
-		return block.toBuilder().certificate(new Certificate(block.getCertificate().view(), endorsements)).build();
 	}
 
 	private static List<Block> spoiling(List<Block> blocks, long height) {

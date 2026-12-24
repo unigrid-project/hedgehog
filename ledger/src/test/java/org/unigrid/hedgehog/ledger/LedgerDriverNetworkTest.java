@@ -47,6 +47,7 @@ import org.unigrid.hedgehog.ledger.MemoryNetwork.Station;
 import org.unigrid.hedgehog.ledger.PeerLimiter.Kind;
 import org.unigrid.hedgehog.ledger.PeerLimiter.Policy;
 import org.unigrid.hedgehog.ledger.PeerLimiter.Rate;
+import org.unigrid.hedgehog.ledger.RecordingNetwork.RecordingPeer;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
@@ -89,30 +90,6 @@ public class LedgerDriverNetworkTest {
 	private static final int FLOOD_FACTOR = 100;
 	private static final long FLOOD_BURST_MILLIS = 10;
 	private static final long FLOOD_MILLIS = 1_000;
-
-	/* A peer that the test speaks for: it takes what the driver sends it, and never answers a request */
-	private static final class Visitor implements LedgerPeer {
-		private final String id;
-
-		private Visitor(String id) {
-			this.id = id;
-		}
-
-		@Override
-		public String id() {
-			return id;
-		}
-
-		@Override
-		public void send(Object wire) {
-			/* What the driver passes on to this peer is of no interest here */
-		}
-
-		@Override
-		public CompletableFuture<BlockBatch> request(BlockRequest request) {
-			return new CompletableFuture<>();
-		}
-	}
 
 	/* Hands out transfers of the two funded accounts with the next nonce of each */
 	private static final class Payer {
@@ -355,7 +332,7 @@ public class LedgerDriverNetworkTest {
 			final Payer payer = new Payer(network);
 			final Station joiner = network.station(3);
 			final List<Station> three = network.stations().subList(0, 3);
-			final AccountKey joinerKey = Ed25519.publicKey(seed(4));
+			final AccountKey joinerKey = key(4);
 
 			start(network, funding(network), 0, 1, 2);
 			network.run(network.now() + WARM_UP_MILLIS);
@@ -608,7 +585,7 @@ public class LedgerDriverNetworkTest {
 			final long height = forked.ledger().height();
 			final Block rival = conflictingTip(network, forked.ledger());
 
-			forked.driver().onMessage(new Visitor("X"), new Decision(rival), DriverRig.FRAME);
+			forked.driver().onMessage(new RecordingPeer("X"), new Decision(rival), DriverRig.FRAME);
 
 			assertThat(forked.driver().halted(), is(true));
 			assertThat(forked.driver().haltReason().orElse(""),
@@ -799,10 +776,10 @@ public class LedgerDriverNetworkTest {
 
 		try (MemoryNetwork network = started(6, VALIDATORS, counting)) {
 			final Station victim = network.station(2);
-			final Visitor spammer = new Visitor("T");
-			final Visitor chatterer = new Visitor("C");
-			final Visitor asker = new Visitor("R");
-			final Set<Visitor> hostile = Set.of(spammer, chatterer, asker);
+			final RecordingPeer spammer = new RecordingPeer("T");
+			final RecordingPeer chatterer = new RecordingPeer("C");
+			final RecordingPeer asker = new RecordingPeer("R");
+			final Set<RecordingPeer> hostile = Set.of(spammer, chatterer, asker);
 			final Payer payer = new Payer(network);
 			final List<Transfer> farAhead = IntStream.range(0, 100)
 				.mapToObj(n -> Transfer.signed(accountSeed(1), account(2), 1, 0, HOSTILE_NONCE + n,
@@ -862,7 +839,7 @@ public class LedgerDriverNetworkTest {
 		}
 	}
 
-	private static void answered(Station victim, Visitor asker, AtomicInteger served) {
+	private static void answered(Station victim, RecordingPeer asker, AtomicInteger served) {
 		final CompletableFuture<BlockBatch> reply = victim.driver().onBlockRequest(asker, new BlockRequest(1, 16),
 			DriverRig.FRAME);
 
@@ -890,7 +867,7 @@ public class LedgerDriverNetworkTest {
 
 			final Decision decision = new Decision(nextBlock(rival, network.validators(), network.now()));
 
-			network.station(0).driver().onMessage(new Visitor("X"), decision, DriverRig.FRAME);
+			network.station(0).driver().onMessage(new RecordingPeer("X"), decision, DriverRig.FRAME);
 
 			assertThat(network.runUntil(() -> everyHeightIs(network, 2), network.now() + TEN_SECONDS), is(true));
 

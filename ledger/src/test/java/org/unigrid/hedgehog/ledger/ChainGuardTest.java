@@ -20,7 +20,6 @@ package org.unigrid.hedgehog.ledger;
 
 import java.io.IOException;
 import java.nio.file.FileSystem;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.jqwik.api.Example;
@@ -30,9 +29,11 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.ANY_MINT;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.certifiedBy;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.mint;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.newFileSystem;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.nextBlock;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.spoiled;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.state;
 
 /* The rules that decide that a block or a claim contradicts what a ledger holds, with no driver in the way: two
@@ -54,19 +55,6 @@ public class ChainGuardTest {
 
 	private static DriverOptions trusting(Checkpoint trusted) {
 		return new DriverOptions(1, 1, 1, 1, 1, 1, 1, Optional.ofNullable(trusted));
-	}
-
-	private static Block spoiled(Block block) {
-		final List<Endorsement> endorsements = new ArrayList<>(block.getEndorsements());
-		final byte[] signature = endorsements.get(0).signature();
-
-		signature[10] ^= 1;
-		endorsements.set(0, new Endorsement(endorsements.get(0).signer(), signature));
-		return block.toBuilder().certificate(new Certificate(block.getCertificate().view(), endorsements)).build();
-	}
-
-	private static Block certifiedBy(Block block, List<Endorsement> endorsements) {
-		return block.toBuilder().certificate(new Certificate(block.getCertificate().view(), endorsements)).build();
 	}
 
 	private static Block first(Ledger ledger, long height) {

@@ -41,10 +41,6 @@ public class LedgerTransferTest {
 		return state;
 	}
 
-	private static String reasonOf(Optional<Rejection> rejection) {
-		return rejection.map(Rejection::reason).orElse("");
-	}
-
 	@Example
 	public void shouldRefuseAUsedNonceInALaterBlock() {
 		final LedgerState state = funded();

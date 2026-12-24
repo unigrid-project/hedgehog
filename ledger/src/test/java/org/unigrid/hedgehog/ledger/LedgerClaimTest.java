@@ -48,11 +48,6 @@ public class LedgerClaimTest {
 	}
 
 	/* Of a block, or of a transaction with its reason in a Rejection */
-	private static String reasonOf(Optional<?> rejection) {
-		return rejection.map(reason -> reason instanceof Rejection typed ? typed.reason() : (String) reason)
-			.orElse("");
-	}
-
 	private static void addValidatorLeaves(LedgerState state, List<byte[]> leaves) {
 		state.validators().keys().forEach(key -> leaves.add(Bytes.concat(new byte[] { 'V' }, key.bytes())));
 		state.previousValidators().keys().forEach(key -> leaves.add(Bytes.concat(new byte[] { 'Q' }, key.bytes())));

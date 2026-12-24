@@ -81,6 +81,20 @@ final class LedgerFixtures {
 		return Jimfs.newFileSystem(Configuration.unix());
 	}
 
+	/* The reason, whether a check gives it as such or in a rejection, and nothing where there is no refusal */
+	static String reasonOf(Optional<?> refusal) {
+		return refusal.map(reason -> reason instanceof Rejection rejection ? rejection.reason() : (String) reason)
+			.orElse("");
+	}
+
+	/* A hash of that byte alone */
+	static byte[] filled(int fill) {
+		final byte[] bytes = new byte[Digests.HASH_SIZE];
+
+		Arrays.fill(bytes, (byte) fill);
+		return bytes;
+	}
+
 	static byte[] seed(int n) {
 		return ByteBuffer.allocate(Ed25519.SEED_SIZE).putInt(n).array();
 	}
@@ -215,6 +229,20 @@ final class LedgerFixtures {
 	/* The same, in the view the block was proposed in and on the chain of the ledger */
 	static Block certify(Block block, Ledger ledger, List<byte[]> seeds) {
 		return certify(block, block.getView(), ledger.chainId(), seeds);
+	}
+
+	/* The same block with one signature of its certificate spoiled, which the hash does not cover */
+	static Block spoiled(Block block) {
+		final List<Endorsement> endorsements = new ArrayList<>(block.getEndorsements());
+		final byte[] signature = endorsements.get(0).signature();
+
+		signature[10] ^= 1;
+		endorsements.set(0, new Endorsement(endorsements.get(0).signer(), signature));
+		return certifiedBy(block, endorsements);
+	}
+
+	static Block certifiedBy(Block block, List<Endorsement> endorsements) {
+		return block.toBuilder().certificate(new Certificate(block.getCertificate().view(), endorsements)).build();
 	}
 
 	/* What the engine asks the ledger for in the first view of the next height, for the validator whose turn it is */

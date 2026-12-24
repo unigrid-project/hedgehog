@@ -24,16 +24,10 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
 import static org.unigrid.hedgehog.ledger.Expect.assertThrows;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.key;
 
 public class LedgerGenesisTest {
 	private static final ValidatorSet VALIDATORS = new ValidatorSet(List.of(Ed25519.publicKey(new byte[32])));
-
-	private static byte[] seed(int first) {
-		final byte[] seed = new byte[32];
-
-		seed[0] = (byte) first;
-		return seed;
-	}
 
 	@Example
 	public void shouldHaveAStableChainId() {
@@ -47,11 +41,11 @@ public class LedgerGenesisTest {
 
 		assertThat(new LedgerGenesis(6, 10, VALIDATORS).chainId(), not(equalTo(base)));
 		assertThat(new LedgerGenesis(5, 11, VALIDATORS).chainId(), not(equalTo(base)));
-		assertThat(new LedgerGenesis(5, 10, new ValidatorSet(List.of(Ed25519.publicKey(seed(1))))).chainId(),
+		assertThat(new LedgerGenesis(5, 10, new ValidatorSet(List.of(key(1)))).chainId(),
 			not(equalTo(base)));
-		assertThat(new LedgerGenesis(5, 10, new ValidatorSet(List.of(Ed25519.publicKey(seed(1)),
-			Ed25519.publicKey(seed(2))))).chainId(), not(equalTo(new LedgerGenesis(5, 10,
-			new ValidatorSet(List.of(Ed25519.publicKey(seed(2)), Ed25519.publicKey(seed(1))))).chainId())));
+		assertThat(new LedgerGenesis(5, 10, new ValidatorSet(List.of(key(1),
+			key(2)))).chainId(), not(equalTo(new LedgerGenesis(5, 10,
+			new ValidatorSet(List.of(key(2), key(1)))).chainId())));
 	}
 
 	@Example
