@@ -35,15 +35,15 @@ import org.unigrid.hedgehog.service.ledger.LedgerService.Report;
    a vote of the round is judged by, which differs from them between the end of a round and the block that closes
    it. Before there is a ledger only what the service itself knows is there; the rest is left out, not made up. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record LedgerInfo(boolean running, boolean halted, String haltReason, boolean signing, String chainId,
-	long height, String tipHash, String supply, Long round, Long roundEnds, List<String> validators,
+public record LedgerInfo(boolean running, boolean halted, String haltReason, boolean signing, boolean progressing,
+	String chainId, long height, String tipHash, String supply, Long round, Long roundEnds, List<String> validators,
 	List<String> roundValidators, String minimumFee, long droppedInbound, List<String> unsetSporks,
 	List<String> laggingSporks) {
 
 	public static LedgerInfo of(final Report report) {
-		return new LedgerInfo(report.running(), report.halted(), report.haltReason(), report.signing(), null,
-			report.height(), report.tipHash(), null, null, null, null, null, null, report.droppedInbound(),
-			names(report.unsetSporks()), names(report.laggingSporks()));
+		return new LedgerInfo(report.running(), report.halted(), report.haltReason(), report.signing(),
+			report.progressing(), null, report.height(), report.tipHash(), null, null, null, null, null, null,
+			report.droppedInbound(), names(report.unsetSporks()), names(report.laggingSporks()));
 	}
 
 	public static LedgerInfo of(final Report report, final Ledger ledger, final String minimumFee) {
@@ -51,7 +51,7 @@ public record LedgerInfo(boolean running, boolean halted, String haltReason, boo
 		final Status tip = ledger.status();
 
 		return new LedgerInfo(report.running(), report.halted(), report.haltReason(), report.signing(),
-			hex.formatHex(tip.chainId()), tip.height(), hex.formatHex(tip.tipHash()),
+			report.progressing(), hex.formatHex(tip.chainId()), tip.height(), hex.formatHex(tip.tipHash()),
 			LedgerText.coins(ledger.supply()), ledger.round(), ledger.roundEnds(), keys(ledger.validators()),
 			keys(ledger.roundValidators()), minimumFee, report.droppedInbound(), names(report.unsetSporks()),
 			names(report.laggingSporks()));

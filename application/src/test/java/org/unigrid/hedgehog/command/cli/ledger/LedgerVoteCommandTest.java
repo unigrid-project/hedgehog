@@ -103,7 +103,7 @@ public class LedgerVoteCommandTest {
 	}
 
 	private static Response info(long roundEnds, long round, List<String> validators, List<String> roundValidators) {
-		final LedgerInfo info = new LedgerInfo(true, false, "", true, CHAIN_ID, 3, "22".repeat(64), "12.50000000",
+		final LedgerInfo info = new LedgerInfo(true, false, "", true, true, CHAIN_ID, 3, "22".repeat(64), "12.50000000",
 			round, roundEnds, validators, roundValidators, "0.00100000", 0, List.of(), List.of());
 
 		return Response.ok(info).build();

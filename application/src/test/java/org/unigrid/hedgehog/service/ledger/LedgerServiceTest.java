@@ -111,7 +111,7 @@ public class LedgerServiceTest {
 	private static final String DIRECTORY = "/data/ledger";
 	private static final String EVENTS = "ledger-events";
 	private static final String TIMERS = "ledger-timers";
-	private static final Report INACTIVE = new Report(false, false, "", false, 0, "", 0, List.of(), List.of());
+	private static final Report INACTIVE = new Report(false, false, "", false, false, 0, "", 0, List.of(), List.of());
 
 	/* A tick every 100 ms and a grace period of 300 ms, so that a node with a key votes within moments */
 	private static final DriverOptions FAST = new DriverOptions(100, 1_000, 1_000, 300, 10_000, 10_000, 100,
@@ -505,6 +505,30 @@ public class LedgerServiceTest {
 			assertThat(report.droppedInbound(), is(0L));
 			assertThat(service.balanceOf(Ed25519.publicKey(SEED)), equalTo(OptionalLong.of(0)));
 			assertThat(rig.builders, contains(EVENTS, EVENTS));
+		}
+	}
+
+	@Example
+	public void shouldTellThatTheChainMakesProgressOnceItsValidatorsAreHeard() {
+		try (Rig rig = Rig.ready()) {
+			final LedgerService service = rig.started(true);
+
+			eventually(() -> service.status().progressing());
+			assertThat(service.height(), equalTo(OptionalLong.of(0)));
+			service.stop();
+			assertThat(service.status().progressing(), is(false));
+		}
+	}
+
+	/* The only validator of the genesis is not there, so nobody makes a block or sends a heartbeat */
+	@Example
+	public void shouldTellThatTheChainMakesNoProgressWhileItsValidatorsAreSilent() {
+		try (Rig rig = Rig.ready()) {
+			final LedgerService service = rig.started(false);
+
+			eventually(() -> service.status().running());
+			Awaitility.await().during(Duration.ofMillis(1_500)).atMost(PATIENCE)
+				.until(() -> service.status().running() && !service.status().progressing());
 		}
 	}
 

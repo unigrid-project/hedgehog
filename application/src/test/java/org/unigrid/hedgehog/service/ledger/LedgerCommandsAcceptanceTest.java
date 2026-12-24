@@ -22,6 +22,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.nio.file.FileSystem;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
@@ -254,6 +255,15 @@ public class LedgerCommandsAcceptanceTest extends BaseLedgerAcceptanceTest {
 			assertThat(info.minimumFee(), equalTo(LedgerText.coins(FEE)));
 			assertThat(info.signing(), is(node < fleet().validators()));
 		});
+	}
+
+	/* Also a node that only follows hears the heartbeats of the validators */
+	@Example
+	public void shouldTellOnEveryNodeThatTheChainMakesProgress() {
+		ready();
+
+		IntStream.range(0, fleet().size()).forEach(node -> await().atMost(Duration.ofSeconds(60))
+			.until(() -> answer(cli(node, "info"), LedgerInfo.class).progressing()));
 	}
 
 	@Example

@@ -295,8 +295,11 @@ public final class Ledger implements ConsensusApp {
 		return state.tipHash();
 	}
 
+	/* A block forgets the heartbeats before it, so a chain that makes one after the other is told by its newest block,
+	   and a quiet one by its heartbeats. The time of the genesis is no sign of either. */
 	public synchronized boolean isProgressing(long now, long window) {
-		return mempool.isProgressing(state, now, window);
+		return mempool.isProgressing(state, now, window)
+			|| state.height() > 0 && Math.abs(now - state.tipTime()) <= window;
 	}
 
 	/* What votes and heartbeats are signed for */

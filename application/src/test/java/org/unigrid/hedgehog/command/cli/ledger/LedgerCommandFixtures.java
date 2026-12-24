@@ -59,7 +59,7 @@ final class LedgerCommandFixtures {
 	/* The end of a round that no test outlasts, so a vote is never too late for it */
 	static final long ROUND_ENDS = Long.MAX_VALUE;
 
-	static final LedgerInfo INFO = new LedgerInfo(true, false, "", true, "11".repeat(32), 3, "22".repeat(64),
+	static final LedgerInfo INFO = new LedgerInfo(true, false, "", true, true, "11".repeat(32), 3, "22".repeat(64),
 		"12.50000000", 0L, ROUND_ENDS, List.of("33".repeat(32)), List.of("33".repeat(32)), "0.00100000", 0,
 		List.of(), List.of());
 
@@ -118,7 +118,7 @@ final class LedgerCommandFixtures {
 	}
 
 	static Response noLedger() {
-		final LedgerInfo info = new LedgerInfo(false, false, null, false, null, 0, null, null, null, null, null,
+		final LedgerInfo info = new LedgerInfo(false, false, null, false, false, null, 0, null, null, null, null, null,
 			null, null, 0, List.of(), List.of());
 
 		return Response.ok(info).build();

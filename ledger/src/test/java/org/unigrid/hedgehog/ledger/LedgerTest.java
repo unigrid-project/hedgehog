@@ -31,6 +31,9 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 import net.jqwik.api.Example;
+import net.jqwik.api.ForAll;
+import net.jqwik.api.Property;
+import net.jqwik.api.constraints.LongRange;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
@@ -681,8 +684,24 @@ public class LedgerTest {
 			}
 
 			ledger.submit(mint(1, 5));
+			seal(ledger, FOUNDATION, 2950);
+			assertThat(ledger.isProgressing(3050, 60), is(false));
+		}
+	}
+
+	/* A block forgets the heartbeats before it, so a chain that makes one after the other is told by its blocks */
+	@Property(tries = 50)
+	public void shouldBeProgressingWhileItsTipIsRecent(@ForAll @LongRange(min = 0, max = 10_000) long now,
+		@ForAll @LongRange(min = 0, max = 2_000) long window) throws IOException {
+		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
+			final Ledger ledger = open(fileSystem);
+
+			assertThat(ledger.isProgressing(now, window), is(false));
+			ledger.submit(mint(1, 5));
 			seal(ledger, FOUNDATION, 3000);
-			assertThat(ledger.isProgressing(3000, 60), is(false));
+			assertThat(ledger.isProgressing(now, window), is(Math.abs(now - 3000) <= window));
+			assertThat(ledger.isProgressing(3000 + window, window), is(true));
+			assertThat(ledger.isProgressing(3001 + window, window), is(false));
 		}
 	}
 

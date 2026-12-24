@@ -88,6 +88,7 @@ public class LedgerService {
 	private static final HexFormat HEX = HexFormat.of();
 	private static final long POLL_MILLIS = 5_000;
 	private static final long REPORT_MILLIS = 60_000;
+	private static final int PROGRESS_HEARTBEATS = 3;
 	private static final long STOP_MILLIS = 10_000;
 	private static final long TICK_MILLIS = 1_000;
 	private static final long GRACE_MILLIS = 30_000;
@@ -104,12 +105,15 @@ public class LedgerService {
 
 	/* What an operator wants to know of the ledger of the node. Before there is a ledger the height is 0 and the tip
 	   hash empty; the reason is empty unless the driver has halted. A driver that has halted serves the blocks it has,
-	   the node goes on, and the ledger starts again a few times before it stays halted. While the ledger runs,
-	   `unsetSporks` and `laggingSporks` name the sporks that it depends on and that are not set here, or of which a
-	   newer version is known and is not here yet. Nothing that depends on such a spork is minted, claimed or paid for,
+	   the node goes on, and the ledger starts again a few times before it stays halted. A running ledger is
+	   `progressing` when its newest block is no older than three heartbeats take to come, or more than 2/3 of the
+	   validators have sent a heartbeat for its tip in that time: so the chain is quiet, and not stalled, when it makes
+	   no block. A node that is behind the chain does not see that. While the ledger runs, `unsetSporks` and
+	   `laggingSporks` name the sporks that it depends on and that are not set here, or of which a newer version is
+	   known and is not here yet. Nothing that depends on such a spork is minted, claimed or paid for,
 	   which is why a chain on a running node may stand still. */
-	public record Report(boolean running, boolean halted, String haltReason, boolean signing, long height,
-		String tipHash, long droppedInbound, List<Type> unsetSporks, List<Type> laggingSporks) {
+	public record Report(boolean running, boolean halted, String haltReason, boolean signing, boolean progressing,
+		long height, String tipHash, long droppedInbound, List<Type> unsetSporks, List<Type> laggingSporks) {
 	}
 
 	@Inject private LedgerGateway gateway;
@@ -127,6 +131,7 @@ public class LedgerService {
 	private LongSupplier clock;
 	private Runnable reattach;
 	private long pollMillis;
+	private long progressWindow;
 	private long waits;
 
 	public LedgerService() {
@@ -247,6 +252,7 @@ public class LedgerService {
 
 		key = Optional.ofNullable(seed).map(Ed25519::publicKey);
 		clock = setup.clock();
+		progressWindow = PROGRESS_HEARTBEATS * setup.options().heartbeatMillis();
 		reattach = () -> attach(setup, genesis, reader);
 
 		final LedgerSnapshot ledgerSnapshot = new LedgerSnapshot(reader);
@@ -264,6 +270,10 @@ public class LedgerService {
 		gateway.attach(driver);
 		driver.start();
 		later(pollMillis, this::watch);
+	}
+
+	private boolean progresses() {
+		return read(held -> held.isProgressing(clock.getAsLong(), progressWindow)).orElse(false);
 	}
 
 	private long committedSupply() {
@@ -413,9 +423,9 @@ public class LedgerService {
 		final boolean running = started.isPresent() && !stopped && !halted;
 
 		return new Report(running, halted, started.flatMap(LedgerDriver::haltReason).orElse(""),
-			running && signs(), height().orElse(0), tipHash().map(HEX::formatHex).orElse(""),
-			started.map(LedgerDriver::droppedInbound).orElse(0L), sporksThat(running, this::isUnset),
-			sporksThat(running, type -> lag.isBehind(type, sporks)));
+			running && signs(), running && progresses(), height().orElse(0),
+			tipHash().map(HEX::formatHex).orElse(""), started.map(LedgerDriver::droppedInbound).orElse(0L),
+			sporksThat(running, this::isUnset), sporksThat(running, type -> lag.isBehind(type, sporks)));
 	}
 
 	/* A node signs when it holds a key and the key is one of the validators now, of the genesis or voted in since:

@@ -54,6 +54,8 @@ import mockit.Invocation;
 import mockit.Mock;
 import mockit.MockUp;
 import net.jqwik.api.Example;
+import net.jqwik.api.ForAll;
+import net.jqwik.api.Property;
 import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeContainer;
 import net.jqwik.api.lifecycle.BeforeTry;
@@ -238,7 +240,7 @@ public class LedgerResourceTest extends BaseRestClientTest {
 	}
 
 	private static Report reportOf(final Ledger ledger) {
-		return new Report(ledger != null, false, "", false, ledger == null ? 0 : ledger.height(),
+		return new Report(ledger != null, false, "", false, false, ledger == null ? 0 : ledger.height(),
 			ledger == null ? "" : hex(ledger.tipHash()), 0, List.of(), List.of());
 	}
 
@@ -457,10 +459,10 @@ public class LedgerResourceTest extends BaseRestClientTest {
 	@Example
 	@SneakyThrows
 	public void shouldTellThatNoLedgerRunsWhileThereIsNone() {
-		assertThat(info(), equalTo(new LedgerInfo(false, false, "", false, null, 0, "", null, null, null, null, null,
+		assertThat(info(), equalTo(new LedgerInfo(false, false, "", false, false, null, 0, "", null, null, null, null, null,
 			null, 0, List.of(), List.of())));
 		assertThat(client.getEntity("/ledger", Map.class).keySet(), equalTo(Set.of("running", "halted", "haltReason",
-			"signing", "height", "tipHash", "droppedInbound", "unsetSporks", "laggingSporks")));
+			"signing", "progressing", "height", "tipHash", "droppedInbound", "unsetSporks", "laggingSporks")));
 	}
 
 	@Example
@@ -485,6 +487,19 @@ public class LedgerResourceTest extends BaseRestClientTest {
 		assertThat(shown.roundValidators(), equalTo(ledger.roundValidators().keys().stream()
 			.map(AccountKey::toString).toList()));
 		assertThat(shown.minimumFee(), equalTo("0.00100000"));
+	}
+
+	@Property(tries = 20)
+	@SneakyThrows
+	public void shouldTellWhetherTheChainMakesProgressWithAndWithoutALedger(@ForAll final boolean progressing,
+		@ForAll final boolean signing, @ForAll final boolean held) {
+
+		newest = held ? chainOf(1) : null;
+		reported = new Report(true, false, "", signing, progressing, 1, "", 0, List.of(), List.of());
+
+		assertThat(info().progressing(), equalTo(progressing));
+		assertThat(info().signing(), equalTo(signing));
+		assertThat(client.getEntity("/ledger", Map.class).get("progressing"), equalTo(progressing));
 	}
 
 	@Example
@@ -513,7 +528,7 @@ public class LedgerResourceTest extends BaseRestClientTest {
 	@Example
 	public void shouldPassOnWhatTheServiceReportsOfItsState() {
 		newest = chainOf(2);
-		reported = new Report(false, true, "The block log is behind", false, 2, "", 5, List.of(Type.LEDGER_FEE),
+		reported = new Report(false, true, "The block log is behind", false, false, 2, "", 5, List.of(Type.LEDGER_FEE),
 			List.of(Type.MINT_SUPPLY, Type.LEDGER_BLACKLIST));
 
 		final LedgerInfo shown = info();

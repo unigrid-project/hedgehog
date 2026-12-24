@@ -307,7 +307,7 @@ public class LedgerClientTest {
 
 	@Property(tries = 50)
 	public void refusesAChainIdThatIsNoHexOfAChainId(@ForAll("notChainIds") String chainId) {
-		final LedgerInfo odd = new LedgerInfo(true, false, "", true, chainId, 3, "22".repeat(64), "12.50000000", 0L,
+		final LedgerInfo odd = new LedgerInfo(true, false, "", true, true, chainId, 3, "22".repeat(64), "12.50000000", 0L,
 			ROUND_ENDS, List.of(), List.of(), "0.00100000", 0, List.of(), List.of());
 
 		assertThat(assertThrows(LedgerClient.Refused.class,
@@ -317,11 +317,11 @@ public class LedgerClientTest {
 
 	@Example
 	public void refusesAnAnswerThatLacksWhatTheCommandNeeds() {
-		final LedgerInfo noRound = new LedgerInfo(true, false, "", true, "11".repeat(64), 3, "22".repeat(64),
+		final LedgerInfo noRound = new LedgerInfo(true, false, "", true, true, "11".repeat(64), 3, "22".repeat(64),
 			"12.50000000", null, ROUND_ENDS, List.of(), List.of(), "0.00100000", 0, List.of(), List.of());
-		final LedgerInfo noRoundEnd = new LedgerInfo(true, false, "", true, "11".repeat(64), 3, "22".repeat(64),
+		final LedgerInfo noRoundEnd = new LedgerInfo(true, false, "", true, true, "11".repeat(64), 3, "22".repeat(64),
 			"12.50000000", 0L, null, List.of(), List.of(), "0.00100000", 0, List.of(), List.of());
-		final LedgerInfo noRoundValidators = new LedgerInfo(true, false, "", true, "11".repeat(64), 3,
+		final LedgerInfo noRoundValidators = new LedgerInfo(true, false, "", true, true, "11".repeat(64), 3,
 			"22".repeat(64), "12.50000000", 0L, ROUND_ENDS, List.of(), null, "0.00100000", 0, List.of(), List.of());
 		final LedgerAccount noNonce = new LedgerAccount("ab".repeat(32), "account", "6.99900000", null,
 			"10.00000000", null, null);
