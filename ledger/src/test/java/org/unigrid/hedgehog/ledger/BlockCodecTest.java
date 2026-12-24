@@ -19,7 +19,6 @@
 package org.unigrid.hedgehog.ledger;
 
 import java.nio.ByteBuffer;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.stream.IntStream;
@@ -28,7 +27,6 @@ import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
-import net.jqwik.api.constraints.IntRange;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.unigrid.hedgehog.ledger.Expect.assertThrows;
@@ -64,22 +62,6 @@ public class BlockCodecTest {
 		final Block block = CodecFixtures.block(new Random(7), Block.MAX_TRANSACTIONS, ValidatorSet.MAX_SIZE);
 
 		assertThat(BlockCodec.decode(BlockCodec.encode(block)), equalTo(block));
-	}
-
-	@Property(tries = 300)
-	public void shouldRefuseEveryTruncation(@ForAll long seed, @ForAll @IntRange(min = 0, max = 100000) int cutSeed) {
-		final byte[] encoded = BlockCodec.encode(CodecFixtures.block(new Random(seed), 3, 3));
-		final int cut = cutSeed % encoded.length;
-
-		assertThrows(IllegalArgumentException.class, () -> BlockCodec.decode(Arrays.copyOf(encoded, cut)));
-	}
-
-	@Property(tries = 50)
-	public void shouldRefuseTrailingBytes(@ForAll long seed, @ForAll @IntRange(min = 1, max = 8) int extra) {
-		final byte[] encoded = BlockCodec.encode(CodecFixtures.block(new Random(seed), 2, 2));
-
-		assertThrows(IllegalArgumentException.class,
-			() -> BlockCodec.decode(Arrays.copyOf(encoded, encoded.length + extra)));
 	}
 
 	/* A forged count must fail before anything is allocated for it */

@@ -20,6 +20,7 @@ package org.unigrid.hedgehog.ledger;
 
 import java.util.List;
 import java.util.Random;
+import java.util.stream.IntStream;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Builders;
@@ -55,8 +56,12 @@ final class CodecFixtures {
 	}
 
 	static Arbitrary<Integer> views() {
-		return Arbitraries.oneOf(Arbitraries.of(0, 1, Integer.MAX_VALUE),
-			Arbitraries.integers().between(0, Integer.MAX_VALUE).withDistribution(RandomDistribution.uniform()));
+		return viewsUpTo(Integer.MAX_VALUE);
+	}
+
+	private static Arbitrary<Integer> viewsUpTo(int last) {
+		return Arbitraries.oneOf(Arbitraries.of(0, Math.min(1, last), last),
+			Arbitraries.integers().between(0, last).withDistribution(RandomDistribution.uniform()));
 	}
 
 	/* A block takes any height and any time, below 0 too: whether they are right is for the ledger to say */
@@ -139,6 +144,104 @@ final class CodecFixtures {
 	static Arbitrary<Block> blocks(int maxTransactions, int maxEndorsements) {
 		return blocks(transactions().list().ofMaxSize(maxTransactions), certificates(maxEndorsements),
 			certificates(maxEndorsements));
+	}
+
+	/* Blocks of consecutive heights, of which the last may be the highest there is */
+	static Arbitrary<BlockBatch> batches(Arbitrary<Block> any, int maxBlocks) {
+		return Combinators.combine(anyLongs(), any.list().ofMaxSize(maxBlocks))
+			.as((height, blocks) -> {
+				final long first = Math.min(height, Long.MAX_VALUE - Math.max(0, blocks.size() - 1));
+
+				return new BlockBatch(IntStream.range(0, blocks.size())
+					.mapToObj(i -> blocks.get(i).toBuilder().height(first + i).build()).toList());
+			});
+	}
+
+	static Arbitrary<Status> statuses() {
+		return Combinators.combine(bytes(Digests.HASH_SIZE), longsFrom(0), bytes(Digests.HASH_SIZE)).as(Status::new);
+	}
+
+	static Arbitrary<BlockRequest> blockRequests() {
+		return Combinators.combine(longsFrom(1), Arbitraries.integers().between(1, BlockBatch.MAX_BLOCKS))
+			.as(BlockRequest::new);
+	}
+
+	static Arbitrary<Heartbeat> heartbeats() {
+		return Combinators.combine(accounts(), longsFrom(0), bytes(Digests.HASH_SIZE), longsFrom(0),
+			bytes(Ed25519.SIGNATURE_SIZE)).as(Heartbeat::new);
+	}
+
+	private static Arbitrary<Ballot> ballots(Arbitrary<Long> heights, Arbitrary<Integer> views) {
+		final Arbitrary<byte[]> hashes = Arbitraries.oneOf(Arbitraries.just(Ballot.NIL), bytes(Digests.HASH_SIZE));
+
+		return Combinators.combine(Arbitraries.of(Ballot.Type.class), heights, views, hashes, accounts(),
+			bytes(Ed25519.SIGNATURE_SIZE)).as(Ballot::new);
+	}
+
+	static Arbitrary<Ballot> ballots() {
+		return ballots(longsFrom(1), views());
+	}
+
+	/* The valid round is one of those that the view allows, and a proof goes only with an earlier view */
+	private static Proposal proposal(long height, int view, long round, Block block, List<Endorsement> proof,
+		AccountKey sender, byte[] signature) {
+		final Block proposed = block.toBuilder().height(height).build();
+		final int validRound = (int) (round % (view + 1L)) - 1;
+		final List<Ballot> polka = validRound == Proposal.NO_ROUND ? List.of()
+			: prevotes(proposed, validRound, proof);
+
+		return new Proposal(height, view, validRound, proposed, polka, sender, signature);
+	}
+
+	private static List<Ballot> prevotes(Block block, int view, List<Endorsement> signatures) {
+		return signatures.stream().map(prevote -> new Ballot(Ballot.Type.PREVOTE, block.getHeight(), view,
+			block.hash(), prevote.signer(), prevote.signature())).toList();
+	}
+
+	private static Arbitrary<Proposal> proposals(Arbitrary<Long> heights, Arbitrary<Integer> views,
+		Arbitrary<Block> blocks, int maxProof) {
+		return Combinators.combine(heights, views, longsFrom(0), blocks, endorsements().list().ofMaxSize(maxProof),
+			accounts(), bytes(Ed25519.SIGNATURE_SIZE)).as(CodecFixtures::proposal);
+	}
+
+	static Arbitrary<Proposal> proposals(Arbitrary<Block> blocks, int maxProof) {
+		return proposals(longsFrom(1), views(), blocks, maxProof);
+	}
+
+	private record HeldBlock(Block block, int view) {
+		/* Nobody votes at height 0 */
+		List<Ballot> prevotes(List<Endorsement> signatures) {
+			return block == null || block.getHeight() == 0 ? List.of()
+				: CodecFixtures.prevotes(block, view, signatures);
+		}
+	}
+
+	private static Arbitrary<HeldBlock> heldBlocks(long height, int view, Arbitrary<Block> blocks) {
+		return Combinators.combine(blocks.injectNull(0.3), viewsUpTo(view)).as((block, heldView) -> block == null
+			? new HeldBlock(null, Proposal.NO_ROUND)
+			: new HeldBlock(block.toBuilder().height(height).build(), heldView));
+	}
+
+	/* A node signs one proposal and one ballot of each type in a view, and nothing at height 0 */
+	private static Arbitrary<SignState> signStates(long height, int view, Arbitrary<Block> blocks, int maxProof) {
+		final int mostProposals = height == 0 ? 0 : (int) Math.min(2, view + 1L);
+		final Arbitrary<List<Proposal>> proposals = proposals(Arbitraries.just(height), viewsUpTo(view), blocks,
+			maxProof).list().ofMaxSize(mostProposals).uniqueElements(Proposal::view);
+		final Arbitrary<List<Ballot>> ballots = ballots(Arbitraries.just(height), viewsUpTo(view)).list()
+			.ofMaxSize(2 * mostProposals).uniqueElements(ballot -> List.of(ballot.type(), ballot.view()));
+		final Arbitrary<List<Endorsement>> prevotes = endorsements().list().ofMaxSize(maxProof)
+			.uniqueElements(Endorsement::signer);
+
+		return Combinators.combine(Arbitraries.of(true, false), Arbitraries.of(Consensus.Step.class), views(),
+			heldBlocks(height, view, blocks), heldBlocks(height, view, blocks), proposals, ballots,
+			prevotes).as((running, step, nextView, locked, valid, own, votes, polka) -> new SignState(height,
+				running, view, step, nextView, locked.block(), locked.view(), valid.block(), valid.view(), own,
+				votes, valid.prevotes(polka)));
+	}
+
+	static Arbitrary<SignState> signStates(Arbitrary<Block> blocks, int maxProof) {
+		return Combinators.combine(longsFrom(0), views())
+			.flatAs((height, view) -> signStates(height, view, blocks, maxProof));
 	}
 
 	/* The one value that the state of the random source leads to, for a test that needs the same value twice */

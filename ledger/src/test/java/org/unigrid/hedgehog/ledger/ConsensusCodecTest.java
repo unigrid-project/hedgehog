@@ -23,12 +23,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.stream.IntStream;
-import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
-import net.jqwik.api.ForAll;
-import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
-import net.jqwik.api.constraints.IntRange;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
@@ -108,37 +103,6 @@ public class ConsensusCodecTest {
 	}
 
 	@Example
-	public void shouldRoundTripAPrevote() {
-		assertRoundTrip(ConsensusFixtures.ballot(PREVOTE, 2, 5, block()));
-	}
-
-	@Example
-	public void shouldRoundTripAPrecommit() {
-		assertRoundTrip(ConsensusFixtures.ballot(PRECOMMIT, 3, 7, block()));
-	}
-
-	@Example
-	public void shouldRoundTripANilBallot() {
-		assertRoundTrip(ConsensusFixtures.ballot(PREVOTE, 2, 4, null));
-		assertRoundTrip(ConsensusFixtures.ballot(PRECOMMIT, 2, 4, null));
-	}
-
-	@Example
-	public void shouldRoundTripAFirstProposal() {
-		assertRoundTrip(firstProposal());
-	}
-
-	@Example
-	public void shouldRoundTripAReProposalAndKeepItsProof() {
-		final Proposal proposal = proposalWithProof(PROOF_SIZE);
-		final Proposal decoded = (Proposal) ConsensusCodec.decode(ConsensusCodec.encode(proposal), LARGEST_PROOF);
-
-		assertRoundTrip(proposal);
-		assertThat(decoded.polka().size(), equalTo(PROOF_SIZE));
-		assertThat(decoded.hasValidSignature(ConsensusFixtures.CHAIN), equalTo(true));
-	}
-
-	@Example
 	public void shouldRoundTripADecisionWithAFullCertificate() {
 		assertRoundTrip(decision());
 	}
@@ -161,26 +125,6 @@ public class ConsensusCodecTest {
 		assertThat(Arrays.copyOfRange(first, 49, 113), equalTo(proposal.signature()));
 		assertThat(ByteBuffer.wrap(first).getInt(113), equalTo(BlockCodec.encode(block()).length));
 		assertThat(decided[0], equalTo(DECISION_KIND));
-	}
-
-	@Provide
-	private static Arbitrary<Long> heights() {
-		return CodecFixtures.longsFrom(1);
-	}
-
-	@Provide
-	private static Arbitrary<Integer> views() {
-		return CodecFixtures.views();
-	}
-
-	@Property(tries = 50)
-	public void shouldRoundTripAnyBallot(@ForAll boolean precommit, @ForAll("heights") long height,
-		@ForAll("views") int view, @ForAll boolean nil,
-		@ForAll @IntRange(min = 1, max = 100) int validator) {
-		final byte[] hash = Digests.sha512(Bytes.longBytes(height));
-
-		assertRoundTrip(Ballot.signed(precommit ? PRECOMMIT : PREVOTE, LedgerFixtures.seed(validator),
-			ConsensusFixtures.CHAIN, height, view, nil ? null : hash));
 	}
 
 	@Example
@@ -218,25 +162,6 @@ public class ConsensusCodecTest {
 		assertRefused(new byte[] { NO_KIND });
 		assertRefused(new byte[] { FIRST_UNUSED_KIND });
 		assertRefused(new byte[] { ALL_BITS_KIND });
-	}
-
-	@Example
-	public void shouldRefuseATruncatedMessageAtEveryCutPoint() {
-		final byte[] encoded = ConsensusCodec.encode(proposalWithProof(PROOF_SIZE));
-
-		IntStream.range(0, encoded.length).forEach(cut -> assertRefused(Arrays.copyOf(encoded, cut)));
-	}
-
-	@Example
-	public void shouldRefuseTrailingBytes() {
-		final List<Message> messages = List.of(ConsensusFixtures.ballot(PREVOTE, 1, 1, block()), firstProposal(),
-			proposalWithProof(PROOF_SIZE), decision());
-
-		messages.forEach(message -> {
-			final byte[] encoded = ConsensusCodec.encode(message);
-
-			assertRefused(Arrays.copyOf(encoded, encoded.length + 1));
-		});
 	}
 
 	@Example

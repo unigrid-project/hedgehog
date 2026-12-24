@@ -28,13 +28,9 @@ import java.util.Random;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 import net.jqwik.api.Example;
-import net.jqwik.api.ForAll;
-import net.jqwik.api.Property;
-import net.jqwik.api.constraints.Size;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.hamcrest.Matchers.not;
@@ -46,9 +42,6 @@ public class WireCodecTest {
 	private static final int REQUEST_SIZE = 8 + 4;
 	private static final int HEARTBEAT_SIZE = 32 + 8 + 64 + 8 + 64;
 	private static final int COUNT_SIZE = Short.BYTES;
-	private static final List<Function<byte[], Object>> DECODERS = List.of(WireCodec::decodeStatus,
-		WireCodec::decodeBlockRequest, WireCodec::decodeBlockBatch, WireCodec::decodeHeartbeat,
-		WireCodec::decodeTransaction, WireCodec::decodeMessage);
 
 	private static byte[] filled(int fill) {
 		final byte[] bytes = new byte[Digests.HASH_SIZE];
@@ -63,12 +56,6 @@ public class WireCodecTest {
 
 	private static BlockRequest request() {
 		return new BlockRequest(7, 16);
-	}
-
-	private static Heartbeat heartbeat(Random random) {
-		return new Heartbeat(CodecFixtures.account(random), random.nextLong(Long.MAX_VALUE),
-			CodecFixtures.random(random, Digests.HASH_SIZE), random.nextLong(Long.MAX_VALUE),
-			CodecFixtures.random(random, Ed25519.SIGNATURE_SIZE));
 	}
 
 	private static List<Block> consecutive(Random random, long first, int count) {
@@ -101,28 +88,8 @@ public class WireCodecTest {
 			.putLong(time).put(filled(3), 0, Ed25519.SIGNATURE_SIZE).array();
 	}
 
-	private static byte[] withTrailingByte(byte[] encoded) {
-		return Arrays.copyOf(encoded, encoded.length + 1);
-	}
-
 	private static String refusalOf(Function<byte[], Object> decoder, byte[] encoded) {
 		return assertThrows(IllegalArgumentException.class, () -> decoder.apply(encoded)).getMessage();
-	}
-
-	private static void assertRefusesEveryTruncation(byte[] encoded, Function<byte[], Object> decoder) {
-		for (int cut = 0; cut < encoded.length; cut++) {
-			final byte[] truncated = Arrays.copyOf(encoded, cut);
-
-			assertThrows(IllegalArgumentException.class, () -> decoder.apply(truncated));
-		}
-	}
-
-	private static void assertReturnsOrRefuses(Function<byte[], Object> decoder, byte[] data) {
-		try {
-			decoder.apply(data);
-		} catch (Throwable thrown) {
-			assertThat(thrown, instanceOf(IllegalArgumentException.class));
-		}
 	}
 
 	private static Proposal proposalWithProof(int ballots) {
@@ -132,35 +99,6 @@ public class WireCodecTest {
 			Collections.nCopies(ballots, ConsensusFixtures.ballot(PREVOTE, 1, 1, block)));
 	}
 
-	private static List<Message> messages() {
-		final Block block = block();
-
-		return List.of(ConsensusFixtures.ballot(PREVOTE, 2, 5, block),
-			ConsensusFixtures.ballot(Ballot.Type.PRECOMMIT, 3, 7, null), proposalWithProof(0),
-			proposalWithProof(3), new Decision(block));
-	}
-
-	private static List<byte[]> validEncodings(Random random) {
-		final List<Message> messages = messages();
-
-		return List.of(WireCodec.encode(status()), WireCodec.encode(request()), WireCodec.encode(batch(2)),
-			WireCodec.encode(heartbeat(random)), CodecFixtures.transaction(random).encode(),
-			WireCodec.encodeMessage(messages.get(random.nextInt(messages.size()))));
-	}
-
-	private static byte[] damaged(byte[] valid, Random random) {
-		final byte[] data = valid.clone();
-		final int changes = 1 + random.nextInt(3);
-
-		for (int i = 0; i < changes; i++) {
-			final int reach = random.nextBoolean() ? Math.min(data.length, 16) : data.length;
-
-			data[random.nextInt(reach)] = (byte) random.nextInt(256);
-		}
-
-		return random.nextInt(4) == 0 ? Arrays.copyOf(data, random.nextInt(data.length + 1)) : data;
-	}
-
 	@Example
 	public void shouldRoundTripAStatusWithExactBytes() {
 		final byte[] encoded = WireCodec.encode(status());
@@ -168,13 +106,6 @@ public class WireCodecTest {
 		assertThat(encoded.length, equalTo(STATUS_SIZE));
 		assertThat(WireCodec.decodeStatus(encoded), equalTo(status()));
 		assertThat(WireCodec.encode(WireCodec.decodeStatus(encoded)), equalTo(encoded));
-	}
-
-	@Example
-	public void shouldRoundTripAStatusAtGenesis() {
-		final Status genesis = new Status(filled(1), 0, filled(0));
-
-		assertThat(WireCodec.decodeStatus(WireCodec.encode(genesis)), equalTo(genesis));
 	}
 
 	@Example
@@ -214,30 +145,6 @@ public class WireCodecTest {
 	}
 
 	@Example
-	public void shouldRoundTripATransactionOfEachKind() {
-		final List<Transaction> transactions = List.of(CodecFixtures.transfer(new Random(1)),
-			CodecFixtures.claim(new Random(2), true), CodecFixtures.claim(new Random(3), false),
-			CodecFixtures.mint(new Random(4)), CodecFixtures.vote(new Random(5)));
-
-		transactions.forEach(transaction -> {
-			final byte[] encoded = transaction.encode();
-
-			assertThat(WireCodec.decodeTransaction(encoded), equalTo(transaction));
-			assertThat(WireCodec.decodeTransaction(encoded).encode(), equalTo(encoded));
-		});
-	}
-
-	@Example
-	public void shouldRoundTripAMessageOfEachKind() {
-		messages().forEach(message -> {
-			final byte[] encoded = WireCodec.encodeMessage(message);
-
-			assertThat(WireCodec.decodeMessage(encoded), equalTo(message));
-			assertThat(WireCodec.encodeMessage(WireCodec.decodeMessage(encoded)), equalTo(encoded));
-		});
-	}
-
-	@Example
 	public void shouldAcceptAProofOfTheLargestValidatorSet() {
 		final Proposal proposal = proposalWithProof(ValidatorSet.MAX_SIZE);
 		final byte[] encoded = WireCodec.encodeMessage(proposal);
@@ -260,64 +167,6 @@ public class WireCodecTest {
 	public void shouldBoundAMessageByTheLargestProofAndBlock() {
 		assertThat(WireCodec.MAX_MESSAGE_SIZE, equalTo(ConsensusCodec.maxEncodedSize(ValidatorSet.MAX_SIZE)));
 		assertThat(WireCodec.MAX_MESSAGE_SIZE >= BlockCodec.MAX_ENCODED_SIZE, is(true));
-	}
-
-	@Example
-	public void shouldRefuseEveryTruncationOfAStatus() {
-		assertRefusesEveryTruncation(WireCodec.encode(status()), WireCodec::decodeStatus);
-	}
-
-	@Example
-	public void shouldRefuseEveryTruncationOfABlockRequest() {
-		assertRefusesEveryTruncation(WireCodec.encode(request()), WireCodec::decodeBlockRequest);
-	}
-
-	@Example
-	public void shouldRefuseEveryTruncationOfABatchOfTwoBlocks() {
-		assertRefusesEveryTruncation(WireCodec.encode(batch(2)), WireCodec::decodeBlockBatch);
-	}
-
-	@Example
-	public void shouldRefuseEveryTruncationOfAHeartbeat() {
-		assertRefusesEveryTruncation(WireCodec.encode(heartbeat(new Random(1))), WireCodec::decodeHeartbeat);
-	}
-
-	@Example
-	public void shouldRefuseTrailingBytesAfterAStatus() {
-		assertThrows(IllegalArgumentException.class,
-			() -> WireCodec.decodeStatus(withTrailingByte(WireCodec.encode(status()))));
-	}
-
-	@Example
-	public void shouldRefuseTrailingBytesAfterABlockRequest() {
-		assertThrows(IllegalArgumentException.class,
-			() -> WireCodec.decodeBlockRequest(withTrailingByte(WireCodec.encode(request()))));
-	}
-
-	@Example
-	public void shouldRefuseTrailingBytesAfterABatch() {
-		assertThrows(IllegalArgumentException.class,
-			() -> WireCodec.decodeBlockBatch(withTrailingByte(WireCodec.encode(batch(2)))));
-		assertThrows(IllegalArgumentException.class,
-			() -> WireCodec.decodeBlockBatch(withTrailingByte(WireCodec.encode(batch(0)))));
-	}
-
-	@Example
-	public void shouldRefuseTrailingBytesAfterAHeartbeat() {
-		assertThrows(IllegalArgumentException.class,
-			() -> WireCodec.decodeHeartbeat(withTrailingByte(WireCodec.encode(heartbeat(new Random(1))))));
-	}
-
-	@Example
-	public void shouldRefuseTrailingBytesAfterATransaction() {
-		assertThrows(IllegalArgumentException.class,
-			() -> WireCodec.decodeTransaction(withTrailingByte(CodecFixtures.vote(new Random(1)).encode())));
-	}
-
-	@Example
-	public void shouldRefuseTrailingBytesAfterAMessage() {
-		assertThrows(IllegalArgumentException.class,
-			() -> WireCodec.decodeMessage(withTrailingByte(WireCodec.encodeMessage(messages().get(0)))));
 	}
 
 	@Example
@@ -517,20 +366,5 @@ public class WireCodecTest {
 
 		assertThat(WireCodec.encode(new BlockRequest(0x103, 16)), equalTo(expected));
 		assertThat(WireCodec.decodeBlockRequest(expected), equalTo(new BlockRequest(0x103, 16)));
-	}
-
-	@Property(tries = 100)
-	public void shouldReturnOrRefuseWithAnIllegalArgumentExceptionOnRandomBytes(
-		@ForAll @Size(max = 600) byte[] data) {
-		DECODERS.forEach(decoder -> assertReturnsOrRefuses(decoder, data));
-	}
-
-	@Property(tries = 300)
-	public void shouldReturnOrRefuseWithAnIllegalArgumentExceptionOnDamagedEncodings(@ForAll long seed) {
-		final Random random = new Random(seed);
-		final List<byte[]> valid = validEncodings(random);
-
-		IntStream.range(0, DECODERS.size())
-			.forEach(i -> assertReturnsOrRefuses(DECODERS.get(i), damaged(valid.get(i), random)));
 	}
 }

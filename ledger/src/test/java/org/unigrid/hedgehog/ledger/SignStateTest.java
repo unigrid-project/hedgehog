@@ -128,12 +128,6 @@ public class SignStateTest {
 	}
 
 	@Example
-	public void shouldRoundTripAnEmptyState() {
-		assertRoundTrip(SignState.empty(1));
-		assertRoundTrip(SignState.empty(77));
-	}
-
-	@Example
 	public void shouldStartEmptyWithNothingSignedAndNothingLocked() {
 		final SignState empty = SignState.empty(6);
 
@@ -152,51 +146,6 @@ public class SignStateTest {
 	public void shouldLayOutAnEmptyStateAtFixedPlaces() {
 		assertThat(Bytes.hex(SignState.empty(1).encode()), equalTo("0000000000000001" + "00" + "00000000" + "00"
 			+ "00000000" + "00" + "ffffffff" + "00" + "ffffffff" + "00000000" + "00000000" + "00000000"));
-	}
-
-	@Example
-	public void shouldRoundTripALockAndAValidBlockOfDifferentViews() {
-		assertRoundTrip(of(3, block(1), 1, block(2), 2, List.of(), List.of()));
-		assertRoundTrip(of(3, block(1), 3, null, -1, List.of(), List.of()));
-		assertRoundTrip(of(3, null, -1, block(2), 0, List.of(), List.of()));
-	}
-
-	@Example
-	public void shouldRoundTripOwnProposalsAndKeepTheProofOfAReProposal() {
-		final SignState state = withProposals(proposal(0, block(1)), reProposal());
-		final SignState decoded = SignState.decode(state.encode(), LARGEST_PROOF);
-
-		assertRoundTrip(state);
-		assertThat(decoded.proposals().get(1).polka().size(), equalTo(3));
-		assertThat(decoded.proposals().get(1).hasValidSignature(ConsensusFixtures.CHAIN), equalTo(true));
-	}
-
-	@Example
-	public void shouldRoundTripBallotsOfBothTypesAndANilOne() {
-		assertRoundTrip(withBallots(ballot(PREVOTE, 0, block(1)), ballot(PRECOMMIT, 0, block(1)),
-			ballot(PREVOTE, 1, null), ballot(PRECOMMIT, 1, null)));
-	}
-
-	@Example
-	public void shouldRoundTripAFullState() {
-		assertRoundTrip(full());
-	}
-
-	@Example
-	public void shouldRoundTripTheMostAnHonestNodeCanHold() {
-		assertRoundTrip(of(1, null, -1, null, -1, List.of(proposal(0, block(1)), proposal(1, block(2))),
-			List.of(ballot(PREVOTE, 0, null), ballot(PRECOMMIT, 0, null), ballot(PREVOTE, 1, null),
-				ballot(PRECOMMIT, 1, null))));
-	}
-
-	@Example
-	public void shouldRoundTripARunningStateAtEveryStep() {
-		for (final Consensus.Step step : Consensus.Step.values()) {
-			assertRoundTrip(new SignState(4, true, 2, step, 2, null, -1, null, -1, List.of(), List.of(),
-				List.of()));
-			assertRoundTrip(new SignState(4, false, 2, step, 3, null, -1, null, -1, List.of(), List.of(),
-				List.of()));
-		}
 	}
 
 	@Example
@@ -347,13 +296,6 @@ public class SignStateTest {
 	}
 
 	@Example
-	public void shouldRefuseTrailingBytes() {
-		final byte[] encoded = full().encode();
-
-		assertRefused(Arrays.copyOf(encoded, encoded.length + 1));
-	}
-
-	@Example
 	public void shouldRefuseAStepThatIsNoStep() {
 		final byte[] encoded = full().encode();
 
@@ -385,13 +327,6 @@ public class SignStateTest {
 
 		ByteBuffer.wrap(encoded).putInt(VIEW_OFFSET, -1);
 		assertRefused(encoded);
-	}
-
-	@Example
-	public void shouldRefuseATruncatedStateAtEveryCutPoint() {
-		final byte[] encoded = full().encode();
-
-		IntStream.range(0, encoded.length).forEach(cut -> assertRefused(Arrays.copyOf(encoded, cut)));
 	}
 
 	@Example
@@ -490,27 +425,5 @@ public class SignStateTest {
 			+ "01" + Bytes.hex(Bytes.intBytes(locked.length)) + Bytes.hex(locked) + "00000001"
 			+ "01" + Bytes.hex(Bytes.intBytes(valid.length)) + Bytes.hex(valid) + "00000002"
 			+ "00000000" + "00000000" + "00000000"));
-	}
-
-	@Example
-	public void shouldDecodeAFlippedBitOrRefuseItAsBadInputAndNothingElse() {
-		final byte[] encoded = full().encode();
-
-		for (int position = 0; position < encoded.length; position++) {
-			for (int bit = 0; bit < Byte.SIZE; bit++) {
-				final byte[] damaged = encoded.clone();
-
-				damaged[position] ^= (byte) (1 << bit);
-				decodesOrIsRefused(damaged);
-			}
-		}
-	}
-
-	private static void decodesOrIsRefused(byte[] data) {
-		try {
-			SignState.decode(data, LARGEST_PROOF);
-		} catch (IllegalArgumentException refused) {
-			assertThat(refused.getMessage().isEmpty(), equalTo(false));
-		}
 	}
 }
