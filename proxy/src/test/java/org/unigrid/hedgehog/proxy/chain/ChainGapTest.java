@@ -125,6 +125,22 @@ public class ChainGapTest {
 			is(Admission.BROKEN));
 	}
 
+	/* A writer that marks a second entry as its last gets no further than the first */
+	@Example
+	public void shouldEndAFeedAtTheFirstOfTwoLastEntriesThatWaited() {
+		final AtomicLong clock = new AtomicLong(NOW);
+		final Chain chain = new Chain(CHAIN, LIMITS, clock::get);
+		final Entry first = WRITER.sign(new EntryHeader(CHAIN, WRITER.id(), 1, 7, NOW, tag(1), true), padded(1));
+		final Entry second = WRITER.sign(new EntryHeader(CHAIN, WRITER.id(), 2, first.hash(), NOW, tag(2), true), padded(2));
+
+		chain.offer(second);
+		chain.offer(first);
+		clock.set(NOW + 31_000);
+
+		assertThat(chain.expireGaps(), equalTo(List.of(new Gap(WRITER.id(), 0, 1, Set.of(tag(1), tag(2))))));
+		assertThat(chain.heads(), equalTo(Map.of(WRITER.id(), new Head(1, first.hash()))));
+	}
+
 	@Example
 	public void shouldSkipAGapThatOutlivedTheRetentionWindow() {
 		final AtomicLong clock = new AtomicLong(NOW);
