@@ -143,11 +143,11 @@ public final class Chain {
 		return Feed.canStartAfter(head) && feeds.putIfAbsent(writer, new Feed(writer, head)) == null;
 	}
 
-	/* Forgets the feeds that ended, so that the room their writers take comes free: each writer whose last entry is
-	   stamped before the cutoff loses its feed, its head and what the chain retained or held of it. A feed that did
-	   not end is never forgotten, as its writer may write again however long it was quiet. The cutoff is never later than the
-	   start of the retention window, and the stamps of a feed never run back, so all a forgotten writer wrote is
-	   refused as EXPIRED from then on and never starts a feed again. */
+	/* Forgets the feeds that ended, so that the room their writers take comes free: each writer whose latest stamp is
+	   before the cutoff loses its feed, its head and what the chain retained or held of it. A feed that did not end is
+	   never forgotten, as its writer may write again however long it was quiet. The cutoff is never later than the
+	   start of the retention window, so all that a forgotten feed took or skipped is refused as EXPIRED from then on
+	   and never starts a feed again. */
 	public synchronized Set<WriterId> forgetEnded(long cutoffMillis) {
 		final long cutoff = Math.min(cutoffMillis, clock.getAsLong() - limits.retentionMillis());
 		final Set<WriterId> ended = feeds.values().stream()
@@ -290,21 +290,26 @@ public final class Chain {
 		}
 
 		return waiting.firstEntry().getValue().header().timestamp() < cutoff
-			? Optional.of(skip(writer, nextSeq)) : Optional.empty();
+			? Optional.of(skip(feed)) : Optional.empty();
 	}
 
 	/* The feed goes on after the last entry that waited, or ends at the first one that ends it, as nothing past that
-	   can follow */
-	private Gap skip(WriterId writer, long fromSeq) {
+	   can follow. No feed checked the stamps of what waited, so the latest of them counts, and of what the feed took
+	   before: a writer that stamps an entry past the gap earlier could otherwise have its feed forgotten while older
+	   entries of it are still taken. */
+	private Gap skip(Feed feed) {
+		final WriterId writer = feed.writer();
 		final NavigableMap<Long, Entry> waiting = held.remove(writer);
 		final Entry last = waiting.values().stream().filter(entry -> entry.header().last()).findFirst()
 			.orElse(waiting.lastEntry().getValue());
 		final Set<Tag> tags = waiting.values().stream().map(entry -> entry.header().tag())
 			.collect(Collectors.toSet());
+		final long latest = waiting.values().stream().mapToLong(entry -> entry.header().timestamp())
+			.reduce(feed.timestamp(), Math::max);
 
 		dropHeld(waiting);
-		feeds.put(writer, Feed.after(last));
-		return new Gap(writer, fromSeq, last.header().seq(), tags);
+		feeds.put(writer, Feed.after(last, latest));
+		return new Gap(writer, feed.nextSeq(), last.header().seq(), tags);
 	}
 
 	private void forgetFeed(WriterId writer) {

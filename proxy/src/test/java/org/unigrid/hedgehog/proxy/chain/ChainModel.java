@@ -77,7 +77,14 @@ final class ChainModel {
 	/* All that each writer signed, one entry after the other, whether the chain was ever offered it or not */
 	private final Map<WriterId, List<Entry>> feeds = new HashMap<>();
 	private final Map<WriterId, Head> heads = new HashMap<>();
+
+	/* The latest stamp that each feed took or skipped, which nothing that follows may be older than. It is unknown to a
+	   feed that somebody named the head of, unless nothing follows that. */
+	private final Map<WriterId, Long> latest = new HashMap<>();
 	private final Map<WriterId, NavigableMap<Long, Entry>> waiting = new HashMap<>();
+
+	/* All that the feeds took or skipped */
+	private final Set<Entry> seen = new HashSet<>();
 	private List<Entry> kept = List.of();
 
 	ChainModel(long capacityBytes) {
@@ -136,6 +143,7 @@ final class ChainModel {
 
 		if (starts) {
 			start(entry);
+			latest.put(writer(entry), entry.header().last() ? stamp(entry) : Long.MIN_VALUE);
 			Statistics.collect(Event.ANCHORED);
 		}
 
@@ -154,6 +162,8 @@ final class ChainModel {
 
 				gaps.add(new Gap(writer, next(writer), seq(last), waits.values().stream()
 					.map(entry -> entry.header().tag()).collect(Collectors.toSet())));
+				waits.values().forEach(entry -> latest.merge(writer, stamp(entry), Math::max));
+				seen.addAll(waits.values());
 				waits.clear();
 				start(last);
 				Statistics.collect(Event.SKIPPED);
@@ -168,22 +178,22 @@ final class ChainModel {
 	void forgetEnded(int leadMillis) {
 		final long cutoff = clock.get() - WINDOW + leadMillis;
 		final Map<WriterId, Head> ended = heads.entrySet().stream().filter(feed -> feed.getValue().last()
-			&& feed.getValue().timestamp() < Math.min(cutoff, clock.get() - WINDOW))
+			&& latest.get(feed.getKey()) < Math.min(cutoff, clock.get() - WINDOW))
 			.collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
 
 		assertThat(chain.forgetEnded(cutoff), equalTo(ended.keySet()));
 		heads.keySet().removeAll(ended.keySet());
+		latest.keySet().removeAll(ended.keySet());
+		waiting.forEach((writer, waits) -> waits.keySet().removeIf(seq -> ended.containsKey(writer)));
 		kept = kept.stream().filter(entry -> !ended.containsKey(writer(entry))).toList();
 		assertAgrees();
 
-		ended.forEach((writer, head) -> {
-			for (final Entry entry : feeds.get(writer).subList(0, (int) head.seq() + 1)) {
-				assertThat(chain.offer(entry).admission(), is(Admission.EXPIRED));
-			}
-
+		seen.stream().filter(entry -> ended.containsKey(writer(entry))).forEach(entry -> {
+			assertThat(chain.offer(entry).admission(), is(Admission.EXPIRED));
 			dropAged();
-			Statistics.collect(Event.FORGOTTEN);
 		});
+
+		ended.forEach((writer, head) -> Statistics.collect(Event.FORGOTTEN));
 	}
 
 	private Entry entry(Draft draft) {
@@ -222,13 +232,12 @@ final class ChainModel {
 		};
 	}
 
-	/* A second before the entry it follows, where the feed took that one. Past a gap, or after a head that somebody
-	   named, no feed can tell that the time ran back, so there the writer stamps its entry as it should. */
+	/* A second before the latest that the feed knows. After a head that somebody named no feed can tell that the time
+	   ran back, so there the writer stamps its entry as it should. */
 	private long backdated(Entry entry) {
-		final Head head = heads.get(writer(entry));
+		final long known = latest.getOrDefault(writer(entry), Long.MIN_VALUE);
 
-		return head != null && seq(entry) == head.seq() + 1 && head.timestamp() > 0
-			? head.timestamp() - Entry.STAMP_MILLIS : stamp(entry);
+		return known > 0 ? known - Entry.STAMP_MILLIS : stamp(entry);
 	}
 
 	private static Entry signed(WriterKey key, ChainId chainId, EntryHeader header, long prev, long stamp,
@@ -263,7 +272,7 @@ final class ChainModel {
 		}
 
 		if (place == -1) {
-			return flaw == Flaw.FORKED ? Admission.BROKEN : Admission.DUPLICATE;
+			return entry.hash() == head.hash() ? Admission.DUPLICATE : Admission.BROKEN;
 		}
 
 		if (head != null && head.last() || place == 0 && !follows(entry, head)) {
@@ -295,6 +304,8 @@ final class ChainModel {
 
 			taken.add(next);
 			heads.put(writer, head(next));
+			latest.put(writer, stamp(next));
+			seen.add(next);
 			kept = squeezed(Stream.concat(kept.stream(), Stream.of(next)).sorted(ORDER).toList());
 		}
 
@@ -337,12 +348,12 @@ final class ChainModel {
 			equalTo(kept.stream().filter(entry -> writer(entry).equals(writer)).toList())));
 	}
 
-	/* The feed goes on after an entry it never saw linked, so of that it knows the time only if nothing follows. The
-	   writer goes on from there as well, also where a forked entry took the place of its own. */
+	/* The feed goes on after an entry it never saw linked, and the writer goes on from there as well, also where a
+	   forked entry took the place of its own */
 	private void start(Entry entry) {
 		final List<Entry> feed = feeds.get(writer(entry));
 
-		heads.put(writer(entry), entry.header().last() ? head(entry) : new Head(seq(entry), entry.hash()));
+		heads.put(writer(entry), head(entry));
 
 		if (!feed.get((int) seq(entry)).equals(entry)) {
 			feed.subList((int) seq(entry), feed.size()).clear();
@@ -362,9 +373,9 @@ final class ChainModel {
 		kept = kept.stream().filter(entry -> age(entry) <= WINDOW).toList();
 	}
 
-	private static boolean follows(Entry entry, Head head) {
+	private boolean follows(Entry entry, Head head) {
 		return head == null ? entry.header().prev() == 0
-			: !head.last() && entry.header().prev() == head.hash() && stamp(entry) >= head.timestamp();
+			: !head.last() && entry.header().prev() == head.hash() && stamp(entry) >= latest.get(writer(entry));
 	}
 
 	private static Head head(Entry entry) {

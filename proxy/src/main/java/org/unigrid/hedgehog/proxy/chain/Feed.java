@@ -57,9 +57,13 @@ public final class Feed {
 		}
 	}
 
-	/* A feed that starts after an entry it never saw linked, as when a gap skips to it */
-	public static Feed after(Entry entry) {
-		return new Feed(entry.header().writer(), headOf(entry));
+	/* A feed that starts after an entry it never saw linked, as when a gap skips to it. The stamp is the latest known of
+	   the writer, which nothing that follows may be older than. */
+	public static Feed after(Entry entry, long timestamp) {
+		final Feed feed = new Feed(entry.header().writer(), headOf(entry));
+
+		feed.timestamp = timestamp;
+		return feed;
 	}
 
 	private static Head headOf(Entry entry) {
@@ -87,7 +91,7 @@ public final class Feed {
 		return ended;
 	}
 
-	/* The stamp of the last entry the feed took, Long.MIN_VALUE while it took none */
+	/* The latest stamp that the feed took or skipped, Long.MIN_VALUE while it knows none */
 	public long timestamp() {
 		return timestamp;
 	}

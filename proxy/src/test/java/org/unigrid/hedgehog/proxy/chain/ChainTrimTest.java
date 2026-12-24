@@ -319,6 +319,47 @@ public class ChainTrimTest {
 		assertThat(chain.heads().containsKey(WRITER.id()), is(false));
 	}
 
+	/* A writer that stamps the last entry of its feed before entries it wrote earlier, past a gap, is forgotten only
+	   once all that the chain saw of it is too old, or what it wrote could start its feed again */
+	@Example
+	public void forgetsNoFeedThatAGapSkippedToAnOlderEntryBeforeAllItWroteAgedOut() {
+		final AtomicLong clock = new AtomicLong(NOW);
+		final Chain chain = new Chain(CHAIN, LIMITS, clock::get);
+		final Entry first = ChainFixtures.signed(WRITER, CHAIN, 0, 0, NOW + 20_000);
+		final Entry last = WRITER.sign(new EntryHeader(CHAIN, WRITER.id(), 2, 7, NOW, ChainFixtures.TAG, true),
+			Padding.padded(new byte[1], ChainFixtures.MAX_ENTRY_BYTES));
+
+		assertThat(chain.offer(first).admission(), is(Admission.ACCEPTED));
+		assertThat(chain.offer(last).admission(), is(Admission.AHEAD));
+		clock.set(NOW + LIMITS.retentionMillis() + 1000);
+		assertThat(chain.expireGaps(), hasSize(1));
+
+		assertThat(chain.forgetEnded(clock.get() - LIMITS.retentionMillis()), is(empty()));
+		assertThat(chain.offer(first).appended(), is(empty()));
+
+		clock.set(NOW + 20_000 + LIMITS.retentionMillis() + 1000);
+		assertThat(chain.forgetEnded(clock.get() - LIMITS.retentionMillis()), equalTo(Set.of(WRITER.id())));
+		assertThat(chain.offer(first).admission(), is(Admission.EXPIRED));
+	}
+
+	/* The entries of a writer stay in the order it wrote them, also past a gap that was skipped to an older one */
+	@Example
+	public void refusesAnEntryStampedBeforeWhatTheFeedTookAheadOfAGap() {
+		final AtomicLong clock = new AtomicLong(NOW);
+		final Chain chain = new Chain(CHAIN, LIMITS, clock::get);
+		final Entry waited = ChainFixtures.signed(WRITER, CHAIN, 2, 7, NOW);
+
+		chain.offer(ChainFixtures.signed(WRITER, CHAIN, 0, 0, NOW + 20_000));
+		chain.offer(waited);
+		clock.set(NOW + LIMITS.retentionMillis() + 1000);
+		assertThat(chain.expireGaps(), hasSize(1));
+
+		assertThat(chain.offer(ChainFixtures.signed(WRITER, CHAIN, 3, waited.hash(), NOW + 19_000)).admission(),
+			is(Admission.BROKEN));
+		assertThat(chain.offer(ChainFixtures.signed(WRITER, CHAIN, 3, waited.hash(), NOW + 20_000)).admission(),
+			is(Admission.ACCEPTED));
+	}
+
 	/* What waited for a writer whose feed a member named as ended goes with the feed, and starts no other one */
 	@Example
 	public void forgetsWhatWaitedForAWriterWithItsFeed() {
