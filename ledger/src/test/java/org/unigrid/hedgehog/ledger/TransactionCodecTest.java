@@ -40,6 +40,11 @@ public class TransactionCodecTest {
 		return CodecFixtures.transactions();
 	}
 
+	private static String refusalOf(byte[] encoded) {
+		return assertThrows(IllegalArgumentException.class, () -> TransactionCodec.decode(ByteBuffer.wrap(encoded)))
+			.getMessage();
+	}
+
 	@Property(tries = 200)
 	public void shouldRoundTripAnyTransaction(@ForAll("transactions") Transaction transaction) {
 		final ByteBuffer in = ByteBuffer.wrap(transaction.encode());
@@ -71,7 +76,7 @@ public class TransactionCodecTest {
 		final byte[] encoded = CodecFixtures.mint(new Random(1)).encode();
 
 		encoded[1] = 9;
-		assertThrows(IllegalArgumentException.class, () -> TransactionCodec.decode(ByteBuffer.wrap(encoded)));
+		assertThat(refusalOf(encoded), containsString("address type 9"));
 	}
 
 	@Example
@@ -104,7 +109,7 @@ public class TransactionCodecTest {
 		final byte[] encoded = CodecFixtures.transfer(new Random(1)).encode();
 
 		encoded[1 + AccountKey.SIZE] = 9;
-		assertThrows(IllegalArgumentException.class, () -> TransactionCodec.decode(ByteBuffer.wrap(encoded)));
+		assertThat(refusalOf(encoded), containsString("address type 9"));
 	}
 
 	@Example
