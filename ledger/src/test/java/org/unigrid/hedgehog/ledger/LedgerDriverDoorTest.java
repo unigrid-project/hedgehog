@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import net.jqwik.api.Example;
@@ -66,6 +67,16 @@ public class LedgerDriverDoorTest {
 
 		serial.drain();
 		return rig;
+	}
+
+	/* The flooders say the same thing so many times each, and the executor has a turn after every one of them */
+	private static void flood(DriverRig rig, QueuedSerial serial, int times, Consumer<RecordingPeer> word) {
+		for (int flooder = 0; flooder < FLOODERS; flooder++) {
+			final RecordingPeer peer = rig.network.connect("F" + flooder);
+
+			IntStream.range(0, times).forEach(n -> word.accept(peer));
+			serial.drain();
+		}
 	}
 
 	/* A turn of the executor in which a peer that connects is told the status, a moment later than the last */
@@ -123,12 +134,7 @@ public class LedgerDriverDoorTest {
 			rig.driver.onMessage(rig.network.connect("first"), held, DriverRig.FRAME);
 			serial.drain();
 
-			for (int flooder = 0; flooder < FLOODERS; flooder++) {
-				final RecordingPeer peer = rig.network.connect("C" + flooder);
-
-				IntStream.range(0, copies).forEach(n -> rig.driver.onMessage(peer, held, DriverRig.FRAME));
-				serial.drain();
-			}
+			flood(rig, serial, copies, peer -> rig.driver.onMessage(peer, held, DriverRig.FRAME));
 
 			for (int n = 0; n < honest.size(); n++) {
 				rig.driver.onMessage(rig.network.connect("H" + n), honest.get(n), DriverRig.FRAME);
@@ -154,12 +160,7 @@ public class LedgerDriverDoorTest {
 			rig.driver.onTransaction(rig.network.connect("first"), waiting, DriverRig.FRAME);
 			serial.drain();
 
-			for (int flooder = 0; flooder < FLOODERS; flooder++) {
-				final RecordingPeer peer = rig.network.connect("C" + flooder);
-
-				IntStream.range(0, copies).forEach(n -> rig.driver.onTransaction(peer, waiting, DriverRig.FRAME));
-				serial.drain();
-			}
+			flood(rig, serial, copies, peer -> rig.driver.onTransaction(peer, waiting, DriverRig.FRAME));
 
 			rig.driver.onTransaction(rig.network.connect("honest"), mint(2, 500), DriverRig.FRAME);
 			serial.drain();
@@ -185,12 +186,7 @@ public class LedgerDriverDoorTest {
 			rig.driver.onMessage(relay, rig.ballot(Ballot.Type.PREVOTE, 2), DriverRig.FRAME);
 			serial.drain();
 
-			for (int flooder = 0; flooder < FLOODERS; flooder++) {
-				final RecordingPeer peer = rig.network.connect("F" + flooder);
-
-				IntStream.range(0, floods).forEach(n -> rig.driver.onMessage(peer, ahead, DriverRig.FRAME));
-				serial.drain();
-			}
+			flood(rig, serial, floods, peer -> rig.driver.onMessage(peer, ahead, DriverRig.FRAME));
 
 			rig.driver.onMessage(rig.network.connect("stranger"), rig.ballot(Ballot.Type.PREVOTE, 1),
 				DriverRig.FRAME);
@@ -229,12 +225,7 @@ public class LedgerDriverDoorTest {
 
 			serial.drain();
 
-			for (int flooder = 0; flooder < FLOODERS; flooder++) {
-				final RecordingPeer peer = rig.network.connect("F" + flooder);
-
-				IntStream.range(0, floods).forEach(n -> rig.driver.onMessage(peer, ahead, DriverRig.FRAME));
-				serial.drain();
-			}
+			flood(rig, serial, floods, peer -> rig.driver.onMessage(peer, ahead, DriverRig.FRAME));
 
 			for (int validator = 1; validator <= 4; validator++) {
 				final RecordingPeer peer = rig.network.connect("A" + validator);

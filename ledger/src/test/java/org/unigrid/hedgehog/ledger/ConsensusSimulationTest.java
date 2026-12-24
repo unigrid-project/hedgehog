@@ -30,6 +30,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -396,6 +397,22 @@ public class ConsensusSimulationTest {
 		final Stream<Message> told = Stream.of(liar.proposal(0, -1, block), liar.vote(PREVOTE, 0, block));
 
 		return Stream.concat(told, Arrays.stream(more)).toArray(Message[]::new);
+	}
+
+	/* The liar, who proposes in view 0, says one thing about one block to node 1 and the same about another block, which
+	   is given back, to nodes 2 and 3 */
+	private static Block tellTwoBlocks(SimulatedNetwork net, Liar liar, Function<Block, Message[]> words) {
+		final Block two = liar.block(0, "two");
+
+		net.latency(LINK_MILLIS, LINK_MILLIS);
+		net.begin();
+		net.after(50, () -> {
+			liar.tell(1, words.apply(liar.block(0, "one")));
+			liar.tell(2, words.apply(two));
+			liar.tell(3, words.apply(two));
+		});
+
+		return two;
 	}
 
 	/* The relay sits on the path to the node, so its copy takes one millisecond while the real message, sent at the
@@ -940,17 +957,9 @@ public class ConsensusSimulationTest {
 	public void shouldMoveOnWhenTheProposerTellsTwoHalvesOfTheNetworkTwoBlocks() {
 		final SimulatedNetwork net = network(4, 3, 6);
 		final Liar liar = liar(net, 0);
-		final Block one = liar.block(0, "one");
-		final Block two = liar.block(0, "two");
 		final Set<Integer> honest = Set.of(1, 2, 3);
 
-		net.latency(LINK_MILLIS, LINK_MILLIS);
-		net.begin();
-		net.after(50, () -> {
-			liar.tell(1, liar.proposal(0, -1, one));
-			liar.tell(2, liar.proposal(0, -1, two));
-			liar.tell(3, liar.proposal(0, -1, two));
-		});
+		tellTwoBlocks(net, liar, block -> new Message[] { liar.proposal(0, -1, block) });
 		net.run(100);
 
 		assertThat(allInStep(net, honest, Consensus.Step.PREVOTE), is(true));
@@ -968,17 +977,9 @@ public class ConsensusSimulationTest {
 	public void shouldAgreeOnTheLockedBlockWhenTheProposerProposesAndPrevotesTwoBlocks() {
 		final SimulatedNetwork net = network(4, 3, 6);
 		final Liar liar = liar(net, 0);
-		final Block one = liar.block(0, "one");
-		final Block two = liar.block(0, "two");
 		final Set<Integer> honest = Set.of(1, 2, 3);
+		final Block two = tellTwoBlocks(net, liar, block -> story(liar, block));
 
-		net.latency(LINK_MILLIS, LINK_MILLIS);
-		net.begin();
-		net.after(50, () -> {
-			liar.tell(1, story(liar, one));
-			liar.tell(2, story(liar, two));
-			liar.tell(3, story(liar, two));
-		});
 		net.run(100);
 
 		assertThat(allInStep(net, honest, Consensus.Step.PREVOTE), is(true));
@@ -997,17 +998,10 @@ public class ConsensusSimulationTest {
 	public void shouldAgreeOnTheLockedBlockWhenTheProposerAlsoPrecommitsTwice() {
 		final SimulatedNetwork net = network(4, 3, 6);
 		final Liar liar = liar(net, 0);
-		final Block one = liar.block(0, "one");
-		final Block two = liar.block(0, "two");
 		final Set<Integer> honest = Set.of(1, 2, 3);
+		final Block two = tellTwoBlocks(net, liar,
+			block -> story(liar, block, liar.vote(PRECOMMIT, 0, null), liar.vote(PRECOMMIT, 0, block)));
 
-		net.latency(LINK_MILLIS, LINK_MILLIS);
-		net.begin();
-		net.after(50, () -> {
-			liar.tell(1, story(liar, one, liar.vote(PRECOMMIT, 0, null), liar.vote(PRECOMMIT, 0, one)));
-			liar.tell(2, story(liar, two, liar.vote(PRECOMMIT, 0, null), liar.vote(PRECOMMIT, 0, two)));
-			liar.tell(3, story(liar, two, liar.vote(PRECOMMIT, 0, null), liar.vote(PRECOMMIT, 0, two)));
-		});
 		net.run(100);
 
 		assertThat(allInStep(net, honest, Consensus.Step.PREVOTE), is(true));
@@ -1028,17 +1022,8 @@ public class ConsensusSimulationTest {
 	public void shouldDecideAlthoughARelayDeliversEveryReProposalWithoutItsProofFirst() {
 		final SimulatedNetwork net = network(4, 3, 6);
 		final Liar liar = liar(net, 0);
-		final Block one = liar.block(0, "one");
-		final Block two = liar.block(0, "two");
 		final Set<Proposal> relayed = new HashSet<>();
-
-		net.latency(LINK_MILLIS, LINK_MILLIS);
-		net.begin();
-		net.after(50, () -> {
-			liar.tell(1, story(liar, one));
-			liar.tell(2, story(liar, two));
-			liar.tell(3, story(liar, two));
-		});
+		final Block two = tellTwoBlocks(net, liar, block -> story(liar, block));
 
 		for (long step = 0; step < LIAR_SETTLE_MILLIS && !net.everyoneReached(3, Set.of(0)); step++) {
 			net.run(net.now() + 1);
