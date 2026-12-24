@@ -23,7 +23,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -34,13 +38,24 @@ import java.util.stream.IntStream;
 import lombok.SneakyThrows;
 import mockit.Mock;
 import mockit.MockUp;
+import net.jqwik.api.Arbitraries;
+import net.jqwik.api.Arbitrary;
+import net.jqwik.api.Combinators;
 import net.jqwik.api.Example;
+import net.jqwik.api.ForAll;
+import net.jqwik.api.From;
+import net.jqwik.api.Property;
+import net.jqwik.api.Provide;
+import net.jqwik.api.Tuple;
+import net.jqwik.api.constraints.Size;
+import net.jqwik.api.lifecycle.BeforeContainer;
 import net.jqwik.api.lifecycle.BeforeProperty;
 import org.apache.commons.lang3.SerializationUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
+import org.unigrid.hedgehog.model.crypto.SigningException;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 
 public class SporkLagTest {
@@ -53,21 +68,28 @@ public class SporkLagTest {
 
 	private static Signature proposer;
 	private static Signature cosigner;
+	private static Signature outsider;
 
 	/* How often the current network keys were asked for: once for each spork the lag has to check, as both of its
 	   signatures are checked against one reading of the keys */
 	private static final int LOOKUPS_PER_CHECK = 1;
 	private static int keyLookups;
 
+	private final Map<Sent, GridSpork> signed = new HashMap<>();
 	private Instant now;
 	private SporkLag lag;
 	private SporkDatabase database;
 
 	@SneakyThrows
-	@BeforeProperty
-	public void before() {
+	@BeforeContainer
+	public static void makeKeys() {
 		proposer = new Signature();
 		cosigner = new Signature();
+		outsider = new Signature();
+	}
+
+	@BeforeProperty
+	public void before() {
 		now = NOW;
 		lag = new SporkLag(() -> now);
 		database = SporkDatabase.builder().build();
@@ -126,144 +148,108 @@ public class SporkLagTest {
 		return lag.isBehind(Type.MINT_SUPPLY, database);
 	}
 
-	@Example
-	public void isNotBehindWhenNothingWasSeen() {
-		assertThat(isBehind(), is(false));
+	private enum Signer { NOBODY, PROPOSER, COSIGNER, OUTSIDER }
 
-		database.set(agreement(ago(Duration.ofHours(1))));
-		assertThat(isBehind(), is(false));
+	/* A spork by the minutes since it was made and by who signed it, and whether it was given that time after it was
+	   signed */
+	private record Sent(Type type, int age, Signer first, Signer second, boolean isRestamped) {
+		private static Sent agreed(Type type, int age) {
+			return new Sent(type, age, Signer.PROPOSER, Signer.COSIGNER, false);
+		}
+
+		private boolean isAgreed() {
+			return !isRestamped && EnumSet.of(first, second).equals(EnumSet.of(Signer.PROPOSER, Signer.COSIGNER));
+		}
 	}
 
-	@Example
-	public void isBehindWhenANewerAgreedSporkIsNotStored() {
-		database.set(agreement(ago(Duration.ofHours(2))));
-		record(agreement(ago(Duration.ofHours(1))));
+	private enum Act { HEAR, STORE, WAIT }
 
-		assertThat(isBehind(), is(true));
+	private record Step(Act act, Sent spork) { }
+
+	@Provide
+	public Arbitrary<Step> steps() {
+		final Arbitrary<Type> types = Arbitraries.of(Type.MINT_SUPPLY, Type.LEDGER_FEE);
+		final Arbitrary<Integer> ages = Arbitraries.of(-9, 0, 5, 60, 600);
+		final Arbitrary<Signer> signers = Arbitraries.of(Signer.class);
+
+		return Combinators.combine(
+			Arbitraries.frequency(Tuple.of(8, Act.HEAR), Tuple.of(3, Act.STORE), Tuple.of(1, Act.WAIT)),
+			Arbitraries.oneOf(Combinators.combine(types, ages).as(Sent::agreed),
+				Combinators.combine(types, ages, signers, signers).as((type, age, first, second) ->
+					new Sent(type, age, first, second, false)),
+				Combinators.combine(types, ages).as((type, age) ->
+					new Sent(type, age, Signer.PROPOSER, Signer.COSIGNER, true)))
+		).as(Step::new);
 	}
 
-	@Example
-	public void stopsBeingBehindWhenTheDatabaseHoldsTheNewerSpork() {
-		final MintSupply newer = agreement(ago(Duration.ofHours(1)));
-
-		database.set(agreement(ago(Duration.ofHours(2))));
-		record(newer);
-		database.set(newer);
-
-		assertThat(isBehind(), is(false));
+	private static byte[] signatureOf(Signer signer, GridSpork spork) throws SigningException {
+		return switch (signer) {
+			case NOBODY -> null;
+			case PROPOSER -> proposer.sign(spork.getSignable());
+			case COSIGNER -> cosigner.sign(spork.getSignable());
+			case OUTSIDER -> outsider.sign(spork.getSignable());
+		};
 	}
 
-	@Example
-	public void isNotBehindForASporkOlderThanOrEqualToTheStoredOne() {
-		final MintSupply stored = agreement(ago(Duration.ofHours(1)));
+	@SneakyThrows
+	private static GridSpork sign(Sent sent) {
+		final Instant stamp = NOW.minus(Duration.ofMinutes(sent.age()));
+		final GridSpork spork = proposal(sent.type() == Type.MINT_SUPPLY ? new MintSupply() : new LedgerFee(),
+			sent.isRestamped() ? stamp.minus(Duration.ofHours(1)) : stamp, proposer);
 
-		database.set(stored);
-		record(agreement(ago(Duration.ofHours(2))));
-		record(stored);
-
-		assertThat(isBehind(), is(false));
+		spork.setSignature(signatureOf(sent.first(), spork));
+		spork.setCosignature(signatureOf(sent.second(), spork));
+		spork.setTimeStamp(stamp);
+		return spork;
 	}
 
-	@Example
-	public void isBehindForATypeUnsetInTheDatabase() {
-		record(agreement(ago(Duration.ofHours(1))));
-
-		assertThat(isBehind(), is(true));
+	/* Each spork is signed once, however often it is sent */
+	private GridSpork signed(Sent sent) {
+		return signed.computeIfAbsent(sent, SporkLagTest::sign);
 	}
 
-	@Example
-	public void keepsTheTypesApart() {
-		record(agreement(ago(Duration.ofHours(1))));
-		record(agreed(proposal(new LedgerFee(), ago(Duration.ofMinutes(5)), proposer)));
+	/* A node learns that it is behind from a spork that two board keys signed as it is, and from nothing else that a
+	   peer sends. It stays behind, however long that takes, until it stores one as new. */
+	@Property
+	public void isBehindExactlyWhileTheNewestSporkThatTwoBoardKeysSignedIsNewerThanTheStoredOne(
+		@ForAll @Size(min = 1, max = 30) List<@From("steps") Step> steps) {
 
-		assertThat(lag.isBehind(Type.MINT_SUPPLY, database), is(true));
-		assertThat(lag.isBehind(Type.LEDGER_FEE, database), is(true));
-		assertThat(lag.isBehind(Type.MINT_STORAGE, database), is(false));
-		assertThat(lag.isBehind(Type.UNDEFINED, database), is(false));
-	}
+		final Map<Type, Integer> heard = new EnumMap<>(Type.class);
+		final Map<Type, Integer> stored = new EnumMap<>(Type.class);
 
-	/* A proposal waits on the network for its cosignature and changes nothing until it has it */
-	@Example
-	public void isNotBehindForAProposalUntilItIsCosigned() {
-		final MintSupply spork = proposal(ago(Duration.ofMinutes(5)));
+		now = NOW;
+		lag = new SporkLag(() -> now);
+		database = SporkDatabase.builder().build();
 
-		database.set(agreement(ago(Duration.ofHours(2))));
-		record(spork);
-		assertThat(isBehind(), is(false));
+		for (final Step step : steps) {
+			final Type type = step.spork().type();
+			final int age = step.spork().age();
 
-		record(agreed(spork));
-		assertThat(isBehind(), is(true));
-	}
+			switch (step.act()) {
+				case HEAR -> {
+					record(signed(step.spork()));
 
-	@Example
-	public void isNotBehindForAProposalOfATypeUnsetInTheDatabase() {
-		record(proposal(ago(Duration.ofMinutes(5))));
+					if (step.spork().isAgreed()) {
+						heard.merge(type, age, Math::min);
+					}
+				}
+				case STORE -> {
+					stored.merge(type, age, Math::min);
+					database.set(signed(Sent.agreed(type, stored.get(type))));
+				}
+				case WAIT -> now = now.plus(Duration.ofDays(365));
+			}
 
-		assertThat(isBehind(), is(false));
-	}
-
-	@Example
-	public void staysBehindForAnAgreedSporkWhileALaterProposalWaits() {
-		database.set(agreement(ago(Duration.ofHours(2))));
-		record(agreement(ago(Duration.ofMinutes(30))));
-		record(proposal(ago(Duration.ofMinutes(5))));
-
-		assertThat(isBehind(), is(true));
-	}
-
-	@Example
-	public void remembersAnAgreedSporkUntilTheDatabaseCatchesUp() {
-		final MintSupply newer = agreement(ago(Duration.ofHours(1)));
-
-		record(newer);
-		now = NOW.plus(Duration.ofDays(365));
-		assertThat(isBehind(), is(true));
-
-		database.set(newer);
-		assertThat(isBehind(), is(false));
-	}
-
-	@Example
-	public void ignoresAnUnsignedSpork() {
-		final MintSupply spork = new MintSupply();
-
-		spork.setTimeStamp(now);
-		record(spork);
-
-		spork.setCosignature(new byte[] { 1, 2, 3 });
-		record(spork);
-
-		assertThat(isBehind(), is(false));
+			for (final Type each : Type.values()) {
+				assertThat(lag.isBehind(each, database), is(heard.containsKey(each)
+					&& heard.get(each) < stored.getOrDefault(each, Integer.MAX_VALUE)));
+			}
+		}
 	}
 
 	@Example
 	public void ignoresASporkWithoutTimeStamp() {
 		record(new MintSupply());
-
-		assertThat(isBehind(), is(false));
-	}
-
-	@SneakyThrows
-	@Example
-	public void ignoresASporkSignedByAnUnknownKey() {
-		final Signature outsider = new Signature();
-		final MintSupply spork = proposal(new MintSupply(), ago(Duration.ofMinutes(5)), outsider);
-
-		record(spork);
-		assertThat(isBehind(), is(false));
-
-		spork.setCosignature(new Signature(Optional.of(outsider.getPrivateKey()), Optional.empty())
-			.sign(spork.getSignable()));
-		record(spork);
-		assertThat(isBehind(), is(false));
-	}
-
-	@Example
-	public void ignoresASporkSignedTwiceByTheSameKey() {
-		final MintSupply spork = proposal(ago(Duration.ofHours(1)));
-
-		spork.setCosignature(spork.getSignature().clone());
-		record(spork);
 
 		assertThat(isBehind(), is(false));
 	}
@@ -276,14 +262,6 @@ public class SporkLagTest {
 		data.setMaxSupply(BigDecimal.TEN);
 		spork.setData(data);
 		record(spork);
-
-		assertThat(isBehind(), is(false));
-	}
-
-	@SneakyThrows
-	@Example
-	public void ignoresAProposalSignedByAnUnknownKey() {
-		record(proposal(new MintSupply(), ago(Duration.ofMinutes(5)), new Signature()));
 
 		assertThat(isBehind(), is(false));
 	}
