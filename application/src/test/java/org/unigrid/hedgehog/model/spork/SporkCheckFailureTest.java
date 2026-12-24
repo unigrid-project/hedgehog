@@ -34,7 +34,6 @@ import mockit.Mock;
 import mockit.MockUp;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AfterTry;
-import net.jqwik.api.lifecycle.BeforeTry;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
@@ -45,20 +44,14 @@ import org.slf4j.LoggerFactory;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 import org.unigrid.hedgehog.model.crypto.ChecksSpentException;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
-import static org.unigrid.hedgehog.model.spork.SporkCountingTest.supply;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.supplyBy;
 
 /* A spork whose signatures cannot be checked is none the network took. What a peer or a file can send is no reason to
    warn, while any other failure of the checks is told of by its class alone. */
-public class SporkCheckFailureTest {
+public class SporkCheckFailureTest implements BoardKeysFixture.TwoKeysBuiltIn {
 	private static final String DETAIL = "detail that stays out of the log";
-
-	@BeforeTry
-	public void before() {
-		buildIn(keys(0, 1));
-	}
 
 	@AfterTry
 	public void after() {
@@ -109,7 +102,7 @@ public class SporkCheckFailureTest {
 
 	@Example
 	public void shouldTakeNoSporkThatCannotBeEncodedWithoutAWarning() {
-		final GridSpork unknown = supply(key(0), key(1));
+		final GridSpork unknown = supplyBy(key(0), key(1));
 
 		unknown.setType((short) 0);
 
@@ -121,7 +114,7 @@ public class SporkCheckFailureTest {
 
 	@Example
 	public void shouldTakeNoSporkOverAMalformedKeyWithoutAWarning() {
-		final GridSpork spork = supply(key(0), key(1));
+		final GridSpork spork = supplyBy(key(0), key(1));
 
 		NetworkKey.install(NetworkKey.getActiveKeys().after(List.of("not a key")));
 		assertThat(warningsWhile(() -> assertThat(spork.isTakenByTheNetwork(), is(false))), empty());
@@ -129,7 +122,7 @@ public class SporkCheckFailureTest {
 
 	@Example
 	public void shouldTakeNoSporkWhoseChecksAreSpentWithoutAWarning() {
-		final GridSpork spork = supply(key(0), key(1));
+		final GridSpork spork = supplyBy(key(0), key(1));
 
 		failSignerOf(spork, ChecksSpentException::new);
 		assertThat(warningsWhile(() -> assertThat(spork.isTakenByTheNetwork(), is(false))), empty());
@@ -137,7 +130,7 @@ public class SporkCheckFailureTest {
 
 	@Example
 	public void shouldTakeNoSporkWhoseChecksFailedOtherwiseAndWarnOfTheClass() {
-		final GridSpork spork = supply(key(0), key(1));
+		final GridSpork spork = supplyBy(key(0), key(1));
 
 		failLogOf(spork, () -> new IllegalStateException(DETAIL));
 
@@ -151,7 +144,7 @@ public class SporkCheckFailureTest {
 
 	@Example
 	public void shouldCountNoSporkThatCannotBeEncodedWithoutAWarning() {
-		final GridSpork unknown = supply(key(0), key(1));
+		final GridSpork unknown = supplyBy(key(0), key(1));
 
 		unknown.setType((short) 0);
 		assertThat(warningsWhile(() -> assertStandsForNothing(unknown)), empty());
@@ -159,7 +152,7 @@ public class SporkCheckFailureTest {
 
 	@Example
 	public void shouldCountNoSporkOverAMalformedKeyWithoutAWarning() {
-		final GridSpork spork = supply(key(0), key(1));
+		final GridSpork spork = supplyBy(key(0), key(1));
 
 		NetworkKey.install(NetworkKey.getActiveKeys().after(List.of("not a key")));
 		assertThat(warningsWhile(() -> assertStandsForNothing(spork)), empty());
@@ -168,7 +161,7 @@ public class SporkCheckFailureTest {
 	/* No standing is worked out of checks that were not paid for, so the next read checks again */
 	@Example
 	public void shouldGiveASporkWhoseChecksAreSpentNoStandingYet() {
-		final GridSpork spork = supply(key(0), key(1));
+		final GridSpork spork = supplyBy(key(0), key(1));
 
 		failSignerOf(spork, ChecksSpentException::new);
 		assertThrows(ChecksSpentException.class, spork::isCounting);
@@ -177,7 +170,7 @@ public class SporkCheckFailureTest {
 
 	@Example
 	public void shouldCountNoSporkWhoseChecksFailedOtherwiseAndWarnOfTheClassOnce() {
-		final GridSpork spork = supply(key(0), key(1));
+		final GridSpork spork = supplyBy(key(0), key(1));
 
 		failSignerOf(spork, () -> new IllegalStateException(DETAIL));
 

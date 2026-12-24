@@ -46,6 +46,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.sameInstance;
 import org.unigrid.hedgehog.jqwik.BaseMockedWeldTest;
+import org.unigrid.hedgehog.model.network.ChainProviders;
 import org.unigrid.hedgehog.model.network.codec.ChainArbitraries;
 import org.unigrid.hedgehog.model.network.codec.JoinReplyEncoder;
 import org.unigrid.hedgehog.model.network.packet.ChainHeads;
@@ -59,7 +60,7 @@ import org.unigrid.hedgehog.proxy.chain.WriterId;
 import org.unigrid.hedgehog.service.chain.ChainHost;
 import org.unigrid.hedgehog.service.chain.ChainService;
 
-public class ChainMembershipHandlerTest extends BaseMockedWeldTest {
+public class ChainMembershipHandlerTest extends BaseMockedWeldTest implements ChainProviders {
 	private record Call(Channel peer, Packet packet) {
 		/* One packet a handler handed to the chain service, with the stream it arrived on */
 	}
@@ -71,16 +72,6 @@ public class ChainMembershipHandlerTest extends BaseMockedWeldTest {
 	/* Starts the container the handlers resolve the service from */
 	@Inject
 	private ChainService chainService;
-
-	@Provide
-	public Arbitrary<WriterId> writers() {
-		return ChainArbitraries.writers();
-	}
-
-	@Provide
-	public Arbitrary<ChainId> chainIds() {
-		return ChainArbitraries.chainIds();
-	}
 
 	@Provide
 	public Arbitrary<ChainId> anyOrOneChain() {

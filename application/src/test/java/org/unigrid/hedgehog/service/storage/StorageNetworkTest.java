@@ -40,7 +40,6 @@ import net.jqwik.api.Provide;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.ShrinkingMode;
 import net.jqwik.api.lifecycle.BeforeProperty;
-import org.jboss.weld.environment.se.WeldContainer;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
@@ -49,6 +48,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
+import static org.unigrid.hedgehog.service.ledger.FleetContainers.bean;
 import org.unigrid.hedgehog.client.p2p.P2PClient;
 import org.unigrid.hedgehog.jqwik.NamedCDIProvider;
 import org.unigrid.hedgehog.jqwik.WeldSetup;
@@ -127,10 +127,6 @@ public class StorageNetworkTest extends BaseServerTest {
 	@Provide
 	Arbitrary<byte[]> files() {
 		return StorageArbitraries.files(PARAMETERS);
-	}
-
-	private <T> T bean(String container, Class<T> type) {
-		return WeldContainer.instance(container).select(type).get();
 	}
 
 	@SneakyThrows

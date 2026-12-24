@@ -35,7 +35,6 @@ import java.util.stream.Stream;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -57,6 +56,7 @@ import org.unigrid.hedgehog.model.JsonConfiguration;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.model.option.BoardKeyEnvironment;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.KeyChange;
 import org.unigrid.hedgehog.model.spork.MintSupply;
@@ -73,7 +73,7 @@ import picocli.CommandLine;
 /* A change of the board keys as the board makes it online: one key of the new board proposes it, a second co-signs it.
    The release builds in keys 0 and 1, and the change adds key 2 and switches key 0 off. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class BoardKeysSporkTest {
+public class BoardKeysSporkTest implements BoardKeysFixture.KeysPutBack {
 	private static final String NAME = "board-keys";
 	private static final String FILE = "/change.json";
 	private static final KeyChange CHANGE = change(rootOf(keys(0, 1)), List.of(), keys(1, 2), keys(0, 1, 2));
@@ -82,11 +82,6 @@ public class BoardKeysSporkTest {
 	public void before() {
 		buildIn(keys(0, 1));
 		BoardKeyEnvironment.isEmpty();
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
 	}
 
 	@SneakyThrows

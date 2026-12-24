@@ -36,7 +36,6 @@ import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -59,6 +58,7 @@ import org.unigrid.hedgehog.command.util.RestCommandFixture;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Request;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Result;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.supplyOf;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.Address;
 import org.unigrid.hedgehog.model.bootstrap.LegacyAddress;
@@ -67,12 +67,11 @@ import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.MintStorage;
 import org.unigrid.hedgehog.model.spork.MintStorage.SporkData.Location;
-import org.unigrid.hedgehog.model.spork.MintSupply;
 import org.unigrid.hedgehog.model.spork.PendingSporks;
 import picocli.CommandLine;
 
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class GridSporkCosignTest {
+public class GridSporkCosignTest implements SporkCommands.FakedBoard {
 	private static final int DIGEST_LENGTH = 128;
 
 	@Provide
@@ -81,23 +80,11 @@ public class GridSporkCosignTest {
 			.ofMaxSize(3);
 	}
 
-	@BeforeTry
-	public void fakeTheBoard() {
-		SporkCommands.fakeTheBoard();
-	}
-
 	private static GridSporkCosign cosign(String key, List<String> digests) {
 		final GridSporkCosign command = new GridSporkCosign();
 
 		new CommandLine(command).parseArgs(Stream.concat(Stream.of("-k", key), digests.stream()).toArray(String[]::new));
 		return command;
-	}
-
-	private static MintSupply.SporkData supplyOf(long maxSupply) {
-		final MintSupply.SporkData data = new MintSupply.SporkData();
-
-		data.setMaxSupply(BigDecimal.valueOf(maxSupply));
-		return data;
 	}
 
 	private static MintStorage.SporkData mintsOf(Map<String, Integer> mints) {

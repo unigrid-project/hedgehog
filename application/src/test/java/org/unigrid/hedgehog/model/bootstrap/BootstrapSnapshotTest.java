@@ -35,21 +35,16 @@ import mockit.Mock;
 import mockit.MockUp;
 import net.jqwik.api.Assume;
 import net.jqwik.api.Example;
-import net.jqwik.api.lifecycle.AfterTry;
 import org.apache.commons.lang3.SystemUtils;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.publicKeysOf;
 
-public class BootstrapSnapshotTest {
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
-
+public class BootstrapSnapshotTest implements BoardKeysFixture.KeysPutBack {
 	@Example
 	@SneakyThrows
 	public void shouldServeAnUnsignedSnapshot() {

@@ -40,6 +40,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
+import static org.unigrid.hedgehog.service.ledger.LedgerKeyFixtures.posixFileSystem;
 
 public class SealingKeyFileTest {
 	private static final String OWNER_ONLY = "rw-------";
@@ -50,12 +51,6 @@ public class SealingKeyFileTest {
 	/* The key pair of RFC 7748, section 6.1 */
 	private static final String ALICE_PRIVATE = "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a";
 	private static final String ALICE_PUBLIC = "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a";
-
-	/* The plain unix configuration has no permission attributes, which the key file check reads */
-	private static FileSystem posixFileSystem() {
-		return Jimfs.newFileSystem(Configuration.unix().toBuilder()
-			.setAttributeViews("basic", "owner", "posix", "unix").build());
-	}
 
 	@SneakyThrows
 	private static Path write(FileSystem fs, String content, String permissions) {

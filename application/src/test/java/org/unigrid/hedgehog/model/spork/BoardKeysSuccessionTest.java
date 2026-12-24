@@ -22,13 +22,9 @@ import java.util.Comparator;
 import java.util.List;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
-import net.jqwik.api.lifecycle.AfterTry;
-import net.jqwik.api.lifecycle.BeforeTry;
 import org.apache.commons.lang3.SerializationUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import org.unigrid.hedgehog.model.crypto.NetworkKey;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.chainOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.change;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
@@ -39,21 +35,11 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signed;
 
 /* The release builds in keys 0 and 1. The first change adds key 2, the second switches key 0 off, and another first
    change adds key 3 instead of key 2. */
-public class BoardKeysSuccessionTest {
+public class BoardKeysSuccessionTest implements BoardKeysFixture.TwoKeysBuiltIn {
 	private static final byte[] ROOT = rootOf(keys(0, 1));
 	private static final KeyChange ADDING = change(ROOT, List.of(), keys(0, 1, 2), keys(0, 1, 2));
 	private static final KeyChange SWITCHING_OFF = change(ROOT, List.of(ADDING), keys(1, 2), keys(1, 2));
 	private static final KeyChange ADDING_ANOTHER = change(ROOT, List.of(), keys(0, 1, 3), keys(0, 1, 3));
-
-	@BeforeTry
-	public void before() {
-		buildIn(keys(0, 1));
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
 
 	/* A version made a while after the one before it */
 	private static BoardKeys later(BoardKeys.SporkData chain) {

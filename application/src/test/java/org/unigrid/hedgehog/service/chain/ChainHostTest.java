@@ -39,6 +39,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import org.unigrid.hedgehog.jqwik.BaseMockedWeldTest;
+import org.unigrid.hedgehog.model.network.ChainProviders;
 import org.unigrid.hedgehog.model.network.codec.ChainArbitraries;
 import org.unigrid.hedgehog.model.network.codec.ChainCodecs;
 import org.unigrid.hedgehog.model.network.packet.ChainEntry;
@@ -54,7 +55,7 @@ import org.unigrid.hedgehog.proxy.chain.Entry;
 import org.unigrid.hedgehog.proxy.chain.Head;
 import org.unigrid.hedgehog.proxy.chain.WriterId;
 
-public class ChainHostTest extends BaseMockedWeldTest {
+public class ChainHostTest extends BaseMockedWeldTest implements ChainProviders {
 	private static final ChainId CHAIN = new ChainId(new byte[ChainId.SIZE]);
 	private static final WriterId WRITER = new WriterId(new byte[WriterId.SIZE]);
 
@@ -62,33 +63,13 @@ public class ChainHostTest extends BaseMockedWeldTest {
 	private ChainService chainService;
 
 	@Provide
-	public Arbitrary<WriterId> writers() {
-		return ChainArbitraries.writers();
-	}
-
-	@Provide
 	public Arbitrary<ChainId> anyOrOneChain() {
 		return ChainArbitraries.chainIds().injectNull(0.5);
 	}
 
 	@Provide
-	public Arbitrary<ChainId> chainIds() {
-		return ChainArbitraries.chainIds();
-	}
-
-	@Provide
-	public Arbitrary<List<Entry>> entryLists() {
-		return ChainArbitraries.entryLists();
-	}
-
-	@Provide
 	public Arbitrary<List<Entry>> fullPacketEntries() {
 		return ChainArbitraries.entries().list().ofSize(ChainCodecs.MAX_ENTRIES_PER_PACKET);
-	}
-
-	@Provide
-	public Arbitrary<Map<WriterId, Head>> heads() {
-		return ChainArbitraries.heads();
 	}
 
 	@Example

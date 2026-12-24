@@ -33,12 +33,15 @@ import mockit.Mock;
 import mockit.MockUp;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
+import net.jqwik.api.Provide;
+import net.jqwik.api.lifecycle.BeforeTry;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
 import org.unigrid.hedgehog.client.rest.ResponseOddityException;
 import org.unigrid.hedgehog.model.option.BoardKeyEnvironment;
 import org.unigrid.hedgehog.command.util.FakeSporkNode;
@@ -46,6 +49,7 @@ import org.unigrid.hedgehog.command.util.RestCommandFixture;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Answer;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Request;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Result;
+import org.unigrid.hedgehog.command.cli.spork.GridSporkGet;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.model.network.codec.SporkWire;
@@ -60,17 +64,12 @@ import picocli.CommandLine;
    pair takes a dozen tries to generate. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SporkCommands {
-	public static final Signature PROPOSER = keyPair();
-	public static final Signature COSIGNER = keyPair();
-	public static final Signature STRANGER = keyPair();
+	public static final Signature PROPOSER = newKey();
+	public static final Signature COSIGNER = newKey();
+	public static final Signature STRANGER = newKey();
 
 	private static final String[] BOARD = { PROPOSER.getPublicKey(), COSIGNER.getPublicKey() };
 	private static final ObjectMapper MAPPER = new ObjectMapper();
-
-	@SneakyThrows
-	private static Signature keyPair() {
-		return new Signature();
-	}
 
 	/* The proposer and the co-signer are the board, built into the release, and the environment gives no key */
 	public static void fakeTheBoard() {
@@ -231,5 +230,33 @@ public final class SporkCommands {
 		assertThat(result.connection(), equalTo(Optional.empty()));
 		assertThat(message.get(), notNullValue());
 		return message.get();
+	}
+
+	/* The get command asks the node for the spork at the location and prints what the node answers */
+	public static void assertPrints(String name, String location, String spork) {
+		final Result result = RestCommandFixture.run(subcommand(new GridSporkGet(), name),
+			Response.ok(spork).build());
+
+		assertThat(result.request(), equalTo(Optional.of(new Request(HttpMethod.GET, location, Optional.empty(),
+			Optional.empty()))));
+
+		assertThat(tree(result.out()), equalTo(tree(spork)));
+		assertThat(result.err(), equalTo(""));
+	}
+
+	/* A test that signs with board keys the tests made, as the real ones are kept by the board */
+	public interface FakedBoard {
+		@BeforeTry
+		default void fakeTheBoard() {
+			SporkCommands.fakeTheBoard();
+		}
+	}
+
+	/* A test of what a command prints of the JSON that a node answers */
+	public interface Reports {
+		@Provide
+		default Arbitrary<String> reports() {
+			return SporkCommands.reports();
+		}
 	}
 }

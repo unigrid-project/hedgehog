@@ -24,7 +24,6 @@ import java.util.stream.Stream;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -37,9 +36,9 @@ import org.unigrid.hedgehog.command.util.FakeSporkNode;
 import org.unigrid.hedgehog.command.util.RestCommandFixture;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Result;
 import org.unigrid.hedgehog.jqwik.MockitHook;
-import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.option.BoardKeyEnvironment;
 import org.unigrid.hedgehog.model.spork.BoardKeys;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.MintSupply;
@@ -55,18 +54,13 @@ import picocli.CommandLine;
 /* What a co-signer's command line takes over a version that two keys signed which the board switched off since: keys 0
    and 1 are switched off, keys 2 and 3 are active, and key 3 co-signs */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class ForgedVersionCommandTest {
+public class ForgedVersionCommandTest implements BoardKeysFixture.KeysPutBack {
 	private BoardKeys boardKeys;
 
 	@BeforeTry
 	public void before() {
 		boardKeys = installTheBoardKeys();
 		BoardKeyEnvironment.isEmpty();
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
 	}
 
 	private static GridSporkCosign cosign(GridSpork proposal, String... switchedOff) {

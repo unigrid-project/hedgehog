@@ -18,7 +18,6 @@
 
 package org.unigrid.hedgehog.command.cli.spork;
 
-import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import java.math.BigDecimal;
@@ -37,7 +36,6 @@ import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.LongRange;
 import net.jqwik.api.constraints.Positive;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
@@ -52,10 +50,8 @@ import static org.unigrid.hedgehog.command.cli.SporkCommands.PROPOSER;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.proposed;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.stored;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.subcommand;
-import static org.unigrid.hedgehog.command.cli.SporkCommands.tree;
 import org.unigrid.hedgehog.command.util.FakeSporkNode;
 import org.unigrid.hedgehog.command.util.RestCommandFixture;
-import org.unigrid.hedgehog.command.util.RestCommandFixture.Request;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Result;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 import org.unigrid.hedgehog.jqwik.MockitHook;
@@ -69,7 +65,7 @@ import picocli.CommandLine;
 import picocli.CommandLine.Model.CommandSpec;
 
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class MintStorageTest {
+public class MintStorageTest implements SporkCommands.FakedBoard, SporkCommands.Reports {
 	private static final String NAME = "mint-storage";
 	private static final String LOCATION = "/gridspork/mint-storage";
 	private static final int ACCOUNT_LENGTH = 64;
@@ -90,11 +86,6 @@ public class MintStorageTest {
 	}
 
 	@Provide
-	public Arbitrary<String> sporks() {
-		return SporkCommands.reports();
-	}
-
-	@Provide
 	public Arbitrary<String> accounts() {
 		return Arbitraries.strings().withChars("0123456789abcdef").ofLength(ACCOUNT_LENGTH);
 	}
@@ -102,11 +93,6 @@ public class MintStorageTest {
 	@Provide
 	public Arbitrary<String> oldAddresses() {
 		return Arbitraries.bytes().array(byte[].class).ofSize(HASH_LENGTH).map(LegacyAddress::encode);
-	}
-
-	@BeforeTry
-	public void fakeTheBoard() {
-		SporkCommands.fakeTheBoard();
 	}
 
 	/* Most of what is tested here is about the number, and a time that has passed is allowed for it */
@@ -172,14 +158,8 @@ public class MintStorageTest {
 	}
 
 	@Property(tries = 10)
-	public void getsAndPrintsTheMintStorage(@ForAll("sporks") String spork) {
-		final Result result = RestCommandFixture.run(subcommand(new GridSporkGet(), NAME), Response.ok(spork).build());
-
-		assertThat(result.request(), equalTo(Optional.of(new Request(HttpMethod.GET, LOCATION, Optional.empty(),
-			Optional.empty()))));
-
-		assertThat(tree(result.out()), equalTo(tree(spork)));
-		assertThat(result.err(), equalTo(""));
+	public void getsAndPrintsTheMintStorage(@ForAll("reports") String spork) {
+		SporkCommands.assertPrints(NAME, LOCATION, spork);
 	}
 
 	@Property(tries = 10)
@@ -481,7 +461,7 @@ public class MintStorageTest {
 	}
 
 	@Property(tries = 4)
-	public void exitsWithWhatTheReadCameTo(@ForAll("sporks") String spork, @ForAll boolean found) {
+	public void exitsWithWhatTheReadCameTo(@ForAll("reports") String spork, @ForAll boolean found) {
 		final Runnable command = subcommand(new GridSporkGet(), NAME);
 
 		RestCommandFixture.run(command, Response.status(found ? Status.OK : Status.NOT_FOUND).entity(spork).build());

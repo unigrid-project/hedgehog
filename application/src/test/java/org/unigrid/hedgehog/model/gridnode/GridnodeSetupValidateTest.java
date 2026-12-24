@@ -18,8 +18,6 @@
 
 package org.unigrid.hedgehog.model.gridnode;
 
-import com.google.common.jimfs.Configuration;
-import com.google.common.jimfs.Jimfs;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
 import java.nio.file.Files;
@@ -36,7 +34,9 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
+import static org.unigrid.hedgehog.service.ledger.LedgerKeyFixtures.posixFileSystem;
 import org.unigrid.hedgehog.model.option.GridnodeOptions;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.InMemoryDataDirectoryMockUp;
@@ -51,17 +51,7 @@ public class GridnodeSetupValidateTest {
 	private static final String OLD_SEALING_KEY = "ab".repeat(SealingKeyFile.KEY_SIZE);
 
 	/* Generating a key pair takes many tries, so one is shared; validation does not care whose it is */
-	private static final Signature KEY = key();
-
-	@SneakyThrows
-	private static Signature key() {
-		return new Signature();
-	}
-
-	private static FileSystem posixFileSystem() {
-		return Jimfs.newFileSystem(Configuration.unix().toBuilder()
-			.setAttributeViews("basic", "owner", "posix", "unix").build());
-	}
+	private static final Signature KEY = newKey();
 
 	@SneakyThrows
 	private static Path write(FileSystem fs, String name, String content, String permissions) {

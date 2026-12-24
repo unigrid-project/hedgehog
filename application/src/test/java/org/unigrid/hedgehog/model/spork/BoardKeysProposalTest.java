@@ -23,14 +23,12 @@ import java.util.Optional;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.apache.commons.lang3.SerializationUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import org.unigrid.hedgehog.jqwik.MockitHook;
-import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
@@ -46,7 +44,7 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signed;
    the first change, which adds key 2, and the proposal adds the second, which switches key 0 off, or another one,
    which adds key 3. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class BoardKeysProposalTest {
+public class BoardKeysProposalTest implements BoardKeysFixture.KeysPutBack {
 	private static final byte[] ROOT = rootOf(keys(0, 1));
 	private static final KeyChange ADDING = change(ROOT, List.of(), keys(0, 1, 2), keys(0, 1, 2));
 	private static final KeyChange SWITCHING_OFF = change(ROOT, List.of(ADDING), keys(1, 2), keys(1, 2));
@@ -60,11 +58,6 @@ public class BoardKeysProposalTest {
 		buildIn(keys(0, 1));
 		stored = signed(chainOf(ADDING), key(0), key(1));
 		pending = new PendingSporks();
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
 	}
 
 	/* Over the stored spork, a millisecond after the proposal given, as later proposals are */

@@ -24,13 +24,13 @@ import java.util.List;
 import java.util.Optional;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import org.apache.commons.lang3.SerializationUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.sameInstance;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.MintSupply;
@@ -45,7 +45,7 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.publicKeysOf;
 
 /* The release builds in keys 0 and 1. The node holds the second version of the mint supply, whose log holds the
    first; then the board switches one of its signers off, or both. */
-public class SporkAnchorTest {
+public class SporkAnchorTest implements BoardKeysFixture.KeysPutBack {
 	private final PublishSporkChannelHandler handler = new PublishSporkChannelHandler();
 	private SporkDatabase database;
 	private PendingSporks pending;
@@ -57,11 +57,6 @@ public class SporkAnchorTest {
 		buildIn(keys(0, 1));
 		database = SporkDatabase.builder().build();
 		pending = new PendingSporks();
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
 	}
 
 	private static void activate(int... keys) {

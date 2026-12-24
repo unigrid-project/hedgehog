@@ -55,6 +55,8 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
+import static org.unigrid.hedgehog.service.chain.ChainFleet.awaitIn;
+import static org.unigrid.hedgehog.service.chain.ChainFleet.packet;
 import org.unigrid.hedgehog.model.network.packet.ChainEntry;
 import org.unigrid.hedgehog.model.network.packet.EntryRefused;
 import org.unigrid.hedgehog.model.network.packet.JoinChain;
@@ -131,11 +133,6 @@ public class ChainHostListenerTest {
 		}
 	}
 
-	@SneakyThrows
-	private static void awaitIn(final CountDownLatch latch) {
-		assertThat(latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), is(true));
-	}
-
 	private static byte[] padded(final byte[] payload) {
 		return ChainFleet.padded(payload, ProxySettings.DEFAULTS.chainLimits().maxEntryBytes());
 	}
@@ -161,10 +158,6 @@ public class ChainHostListenerTest {
 
 	private static List<Entry> entriesOf(final ChainId chainId, final int count) {
 		return ChainFleet.entries(ChainFleet.key(1), chainId, count, ChainFleet.NOW);
-	}
-
-	private static ChainEntry packet(final List<Entry> entries) {
-		return ChainEntry.builder().entries(entries).build();
 	}
 
 	private static void post(final ChainFleet fleet, final String member, final EmbeddedChannel stream,

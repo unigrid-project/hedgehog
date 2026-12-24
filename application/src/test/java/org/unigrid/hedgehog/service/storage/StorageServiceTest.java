@@ -66,21 +66,10 @@ import org.unigrid.hedgehog.model.storage.GroupKey;
 import org.unigrid.hedgehog.model.storage.erasure.ReedSolomon;
 import org.unigrid.hedgehog.model.storage.placement.Placement;
 
-public class StorageServiceTest {
-	@Provide
-	Arbitrary<Tuple2<StorageSpork.SporkData, byte[]>> scenarios() {
-		return StorageArbitraries.parameters().flatMap(parameters -> StorageArbitraries.files(parameters)
-			.map(file -> Tuple.of(parameters, file)));
-	}
-
+public class StorageServiceTest implements StorageArbitraries.Scenarios {
 	@Provide
 	Arbitrary<Tuple2<StorageSpork.SporkData, StorageSpork.SporkData>> sporkChanges() {
 		return Combinators.combine(StorageArbitraries.parameters(), StorageArbitraries.parameters()).as(Tuple::of);
-	}
-
-	@Provide
-	Arbitrary<StorageSpork.SporkData> parameters() {
-		return StorageArbitraries.parameters();
 	}
 
 	@SneakyThrows

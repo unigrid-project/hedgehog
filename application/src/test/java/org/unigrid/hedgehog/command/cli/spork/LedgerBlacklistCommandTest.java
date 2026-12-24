@@ -18,13 +18,9 @@
 
 package org.unigrid.hedgehog.command.cli.spork;
 
-import jakarta.ws.rs.HttpMethod;
-import jakarta.ws.rs.core.Response;
 import java.nio.file.FileSystem;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
 import lombok.SneakyThrows;
@@ -36,7 +32,6 @@ import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.bitcoinj.base.Base58;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -49,14 +44,13 @@ import org.unigrid.hedgehog.command.cli.SporkCommands;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.PROPOSER;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.proposed;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.subcommand;
-import static org.unigrid.hedgehog.command.cli.SporkCommands.tree;
 import org.unigrid.hedgehog.command.util.FakeSporkNode;
 import org.unigrid.hedgehog.command.util.RestCommandFixture;
-import org.unigrid.hedgehog.command.util.RestCommandFixture.Request;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Result;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
+import static org.unigrid.hedgehog.model.bootstrap.AddressSnapshots.addressOf;
 import org.unigrid.hedgehog.jqwik.MockitHook;
-import org.unigrid.hedgehog.model.bootstrap.LegacyAddress;
+import org.unigrid.hedgehog.model.bootstrap.AddressSnapshots;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.LedgerBlacklistTest;
 import static org.unigrid.hedgehog.service.ledger.LedgerKeyFixtures.plainFileSystem;
@@ -65,21 +59,11 @@ import picocli.CommandLine;
 import picocli.CommandLine.Model.CommandSpec;
 
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class LedgerBlacklistCommandTest {
+public class LedgerBlacklistCommandTest implements SporkCommands.FakedBoard, SporkCommands.Reports {
 	private static final String NAME = "ledger-blacklist";
 	private static final String LOCATION = "/gridspork/ledger-blacklist";
 	private static final String FILE = "/lists/blacklist.txt";
 	private static final int CAP = 4096;
-
-	@BeforeTry
-	public void fakeTheBoard() {
-		SporkCommands.fakeTheBoard();
-	}
-
-	@Provide
-	public Arbitrary<String> sporks() {
-		return SporkCommands.reports();
-	}
 
 	@Provide
 	public Arbitrary<List<String>> lists() {
@@ -112,27 +96,18 @@ public class LedgerBlacklistCommandTest {
 			"cli", "gridspork-set", "-D", FILE, "-k", "0".repeat(64), NAME);
 	}
 
-	private static String address(String hash) {
-		return LegacyAddress.encode(HexFormat.of().parseHex(hash));
-	}
-
 	/* Everything a hand-kept list holds that is no address: blank lines, remarks, padding and a remark per line */
 	private static String decorated(List<String> hashes) {
 		final List<String> lines = new ArrayList<>(List.of("# Held back from claims", "", "   "));
 
-		hashes.forEach(hash -> lines.addAll(List.of("  " + address(hash) + "  # listed by the board", "", "# --")));
+		hashes.forEach(hash -> lines.addAll(List.of("  " + addressOf(hash) + "  # listed by the board", "",
+			"# --")));
 		return String.join("\n", lines) + "\n";
 	}
 
 	@Property(tries = 10)
-	public void getsAndPrintsTheBlacklist(@ForAll("sporks") String spork) {
-		final Result result = RestCommandFixture.run(subcommand(new GridSporkGet(), NAME), Response.ok(spork).build());
-
-		assertThat(result.request(), equalTo(Optional.of(new Request(HttpMethod.GET, LOCATION, Optional.empty(),
-			Optional.empty()))));
-
-		assertThat(tree(result.out()), equalTo(tree(spork)));
-		assertThat(result.err(), equalTo(""));
+	public void getsAndPrintsTheBlacklist(@ForAll("reports") String spork) {
+		SporkCommands.assertPrints(NAME, LOCATION, spork);
 	}
 
 	@SneakyThrows
@@ -154,7 +129,8 @@ public class LedgerBlacklistCommandTest {
 		@ForAll("notAddresses") String bad, @ForAll @IntRange(min = 0, max = 30) int where) {
 
 		try (FileSystem fs = plainFileSystem()) {
-			final List<String> lines = new ArrayList<>(hashes.stream().map(LedgerBlacklistCommandTest::address).toList());
+			final List<String> lines = new ArrayList<>(hashes.stream()
+				.map(AddressSnapshots::addressOf).toList());
 			final int line = Math.min(where, lines.size());
 
 			lines.add(line, bad);
@@ -188,7 +164,8 @@ public class LedgerBlacklistCommandTest {
 	@SneakyThrows
 	@Example
 	public void refusesAListLongerThanTheSporkHolds() {
-		final List<String> lines = IntStream.rangeClosed(0, CAP).mapToObj(index -> address("%040x".formatted(index)))
+		final List<String> lines = IntStream.rangeClosed(0, CAP)
+			.mapToObj(index -> addressOf("%040x".formatted(index)))
 			.toList();
 
 		try (FileSystem fs = plainFileSystem()) {

@@ -26,16 +26,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Assume;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.LongRange;
 import net.jqwik.api.constraints.Negative;
 import net.jqwik.api.constraints.Size;
+import org.unigrid.hedgehog.model.network.ChainProviders;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
@@ -49,28 +48,13 @@ import org.unigrid.hedgehog.proxy.chain.Tag;
 import org.unigrid.hedgehog.proxy.chain.WriterId;
 import org.unigrid.hedgehog.proxy.chain.WriterKey;
 
-public class ChainCodecsTest {
+public class ChainCodecsTest implements ChainProviders {
 	private static final WriterKey KEY = new WriterKey(new byte[WriterKey.SEED_SIZE]);
 	private static final ChainId CHAIN = new ChainId(new byte[ChainId.SIZE]);
 
 	private static Entry entry(final long seq, final int payloadBytes) {
 		return KEY.sign(new EntryHeader(CHAIN, KEY.id(), seq, 0, 0, new Tag(new byte[Tag.SIZE])),
 			new byte[payloadBytes]);
-	}
-
-	@Provide
-	public Arbitrary<Entry> entries() {
-		return ChainArbitraries.entries();
-	}
-
-	@Provide
-	public Arbitrary<List<Entry>> entryLists() {
-		return ChainArbitraries.entryLists();
-	}
-
-	@Provide
-	public Arbitrary<Map<WriterId, Head>> heads() {
-		return ChainArbitraries.heads();
 	}
 
 	@Property(tries = 50)

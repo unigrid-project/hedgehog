@@ -25,14 +25,12 @@ import java.util.Optional;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.sameInstance;
 import org.unigrid.hedgehog.jqwik.MockitHook;
-import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.transport.handler.PublishSporkChannelHandler;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
@@ -43,7 +41,7 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
    judged side by side, and the node then ends on what storing them one after the other leaves it on. The release
    builds in keys 0 and 1, the node stores a first version, and the next one is logged by the one after it. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class ReplaceRaceTest {
+public class ReplaceRaceTest implements BoardKeysFixture.KeysPutBack {
 	private static final String SOURCE = "198.51.100.7";
 	private static final String OTHER = "203.0.113.9";
 
@@ -63,11 +61,6 @@ public class ReplaceRaceTest {
 		older = version(stored, 20, 30);
 		newer = version(older, 30, 10);
 		database.set(stored);
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
 	}
 
 	@SneakyThrows

@@ -18,8 +18,6 @@
 
 package org.unigrid.hedgehog.model.gridnode;
 
-import com.google.common.jimfs.Configuration;
-import com.google.common.jimfs.Jimfs;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
 import java.nio.file.Files;
@@ -30,18 +28,14 @@ import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
+import static org.unigrid.hedgehog.service.ledger.LedgerKeyFixtures.posixFileSystem;
 import org.unigrid.hedgehog.model.crypto.Signature;
 
 public class GridnodeIdentityTest {
 	private static final String OWNER_ONLY = "rw-------";
 	private static final byte[] SEALING_KEY = GridnodeFixtures.sealingKey();
-
-	/* The plain unix configuration has no permission attributes, which the key file check reads */
-	private static FileSystem posixFileSystem() {
-		return Jimfs.newFileSystem(Configuration.unix().toBuilder()
-			.setAttributeViews("basic", "owner", "posix", "unix").build());
-	}
 
 	@SneakyThrows
 	private static Path write(FileSystem fs, String content, String permissions) {
@@ -73,11 +67,6 @@ public class GridnodeIdentityTest {
 		} catch (IllegalStateException ex) {
 			return ex.getMessage();
 		}
-	}
-
-	@SneakyThrows
-	private static Signature newKey() {
-		return new Signature();
 	}
 
 	@Example

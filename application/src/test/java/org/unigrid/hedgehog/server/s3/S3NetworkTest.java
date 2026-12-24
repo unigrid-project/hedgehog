@@ -39,7 +39,6 @@ import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
 import net.jqwik.api.lifecycle.BeforeProperty;
 import net.jqwik.api.lifecycle.PropagationMode;
-import org.jboss.weld.environment.se.WeldContainer;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
@@ -51,6 +50,7 @@ import org.unigrid.hedgehog.jqwik.NamedCDIProvider;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
 import org.unigrid.hedgehog.jqwik.WeldSetup;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
+import static org.unigrid.hedgehog.service.ledger.FleetContainers.bean;
 import org.unigrid.hedgehog.model.InMemoryDataDirectoryMockUp;
 import org.unigrid.hedgehog.model.cdi.CDIUtil;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
@@ -161,10 +161,6 @@ public class S3NetworkTest extends BaseServerTest {
 				return new FragmentStore(Jimfs.newFileSystem(Configuration.unix()).getPath("/fragments"), CLOCK);
 			}
 		};
-	}
-
-	private static <T> T bean(String container, Class<T> type) {
-		return WeldContainer.instance(container).select(type).get();
 	}
 
 	@SneakyThrows

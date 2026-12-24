@@ -22,13 +22,11 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import org.apache.commons.lang3.SerializationUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -41,9 +39,9 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
 import org.slf4j.LoggerFactory;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
-import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.model.spork.BoardKeys;
 import org.unigrid.hedgehog.model.spork.BoardKeysAuthority;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.KeyChange;
@@ -60,10 +58,11 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.publicKeysOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.rootOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signed;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signedAnyway;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.supplyBy;
 
 /* The board keys as a node takes them from its peers. The release builds in keys 0 and 1; the first change adds key 2,
    and the second switches keys 0 and 1 off and adds key 3. Another first change adds key 4 instead of key 2. */
-public class BoardKeysReceptionTest {
+public class BoardKeysReceptionTest implements BoardKeysFixture.KeysPutBack {
 	private static final byte[] ROOT = rootOf(keys(0, 1));
 	private static final KeyChange ADDING = change(ROOT, List.of(), keys(0, 1, 2), keys(0, 1, 2));
 	private static final KeyChange SWITCHING_OFF = change(ROOT, List.of(ADDING), keys(2, 3), keys(0, 2, 3));
@@ -83,11 +82,6 @@ public class BoardKeysReceptionTest {
 		lag = new SporkLag();
 	}
 
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
-
 	/* Each from a peer of its own, which has a turn of its own to have its signatures checked */
 	private boolean receive(GridSpork spork) {
 		return handler.receive(SerializationUtils.clone(spork), database, pending, lag, "peer" + peers++);
@@ -95,18 +89,6 @@ public class BoardKeysReceptionTest {
 
 	private static BoardKeys later(BoardKeys.SporkData chain, int signer, int cosigner) {
 		return signed(chain, key(signer), key(cosigner));
-	}
-
-	@SneakyThrows
-	private static MintSupply supply(Signature signer, Signature cosigner) {
-		final MintSupply spork = new MintSupply();
-
-		spork.archive();
-		spork.setTimeStamp(Instant.now().minusSeconds(60));
-		spork.<MintSupply.SporkData>getData().setMaxSupply(BigDecimal.TEN);
-		spork.sign(signer.getPrivateKey());
-		spork.setCosignature(cosigner.sign(spork.getSignable()));
-		return spork;
 	}
 
 	private static Set<String> active() {
@@ -122,8 +104,8 @@ public class BoardKeysReceptionTest {
 		assertThat(active(), equalTo(Set.of(publicKeysOf(keys(2, 3)))));
 		assertThat(database.getBoardKeys().<BoardKeys.SporkData>getData().getChanges().size(), is(2));
 
-		assertThat(receive(supply(key(0), key(1))), is(false));
-		assertThat(receive(supply(key(2), key(3))), is(true));
+		assertThat(receive(supplyBy(key(0), key(1))), is(false));
+		assertThat(receive(supplyBy(key(2), key(3))), is(true));
 		assertThat(database.getMintSupply().isCounting(), is(true));
 	}
 
@@ -176,7 +158,7 @@ public class BoardKeysReceptionTest {
 	@Example
 	@SneakyThrows
 	public void shouldDropTheProposalsOfKeysThatItSwitchesOff() {
-		final MintSupply proposal = supply(key(0), key(1));
+		final MintSupply proposal = supplyBy(key(0), key(1));
 
 		proposal.setCosignature(null);
 		proposal.setTimeStamp(Instant.now());

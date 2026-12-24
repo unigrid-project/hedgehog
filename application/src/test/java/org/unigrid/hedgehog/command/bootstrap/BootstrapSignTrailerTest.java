@@ -40,11 +40,11 @@ import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.unigrid.hedgehog.command.ExitCode;
 import org.unigrid.hedgehog.command.HedgehogCli;
+import org.unigrid.hedgehog.command.util.KeyArbitraries;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.bootstrap.FailingFileChannel;
 import org.unigrid.hedgehog.model.bootstrap.Hashing;
@@ -54,12 +54,13 @@ import org.unigrid.hedgehog.model.bootstrap.SnapshotSignature;
 import org.unigrid.hedgehog.model.bootstrap.SyntheticSnapshots;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import org.unigrid.hedgehog.model.spork.BoardKeysRecordFixture;
 
 /* The command goes by the snapshot as the classes of the model read it, so what a half-finished signing leaves behind
    is what the command meets */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class BootstrapSignTrailerTest {
+public class BootstrapSignTrailerTest implements BoardKeysFixture.KeysPutBack {
 	private static final int WRITTEN_BEFORE_THE_END = 8;
 	private static final int SIGNATURE_LENGTH = 71;
 
@@ -78,16 +79,11 @@ public class BootstrapSignTrailerTest {
 	private static int written;
 
 	/* The keys that the board has in turn, one for each try, as making one takes longer than a signing */
-	private static final List<Signature> KEYS = Stream.generate(BootstrapSignTrailerTest::newKey).limit(8).toList();
+	private static final List<Signature> KEYS = Stream.generate(KeyArbitraries::newKey).limit(8).toList();
 	private static final AtomicInteger TURN = new AtomicInteger();
 	private static Signature board;
 
 	private Path snapshot;
-
-	@SneakyThrows
-	private static Signature newKey() {
-		return new Signature();
-	}
 
 	@BeforeTry
 	@SneakyThrows
@@ -131,11 +127,6 @@ public class BootstrapSignTrailerTest {
 		trailer.duplicate().get(block);
 		written = stop % block.length;
 		return FailingFileChannel.afterBytes(channel, written);
-	}
-
-	@AfterTry
-	public void afterTry() {
-		NetworkKey.reset();
 	}
 
 	/* A signing that died inside its last write leaves a part of the block, which carries no signature to keep */

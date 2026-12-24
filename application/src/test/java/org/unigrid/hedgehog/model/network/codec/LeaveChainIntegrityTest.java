@@ -24,12 +24,11 @@ import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.Arrays;
 import mockit.Mocked;
-import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
+import org.unigrid.hedgehog.model.network.ChainProviders;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
@@ -38,18 +37,8 @@ import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.proxy.chain.ChainId;
 import org.unigrid.hedgehog.proxy.chain.WriterId;
 
-public class LeaveChainIntegrityTest extends BaseCodecTest<LeaveChain> {
+public class LeaveChainIntegrityTest extends BaseCodecTest<LeaveChain> implements ChainProviders {
 	private static final int PAYLOAD_BYTES = ChainId.SIZE + WriterId.SIZE;
-
-	@Provide
-	public Arbitrary<ChainId> chainIds() {
-		return ChainArbitraries.chainIds();
-	}
-
-	@Provide
-	public Arbitrary<WriterId> writers() {
-		return ChainArbitraries.writers();
-	}
 
 	@Property(tries = 30)
 	public void leaveChain(@ForAll("chainIds") ChainId chainId, @ForAll("writers") WriterId writer,

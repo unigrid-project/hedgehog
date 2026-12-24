@@ -38,6 +38,8 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
+import static org.unigrid.hedgehog.service.chain.ChainFleet.awaitIn;
+import static org.unigrid.hedgehog.service.chain.ChainFleet.packet;
 import org.unigrid.hedgehog.model.network.codec.ChainCodecs;
 import org.unigrid.hedgehog.model.network.packet.ChainEntry;
 import org.unigrid.hedgehog.model.network.packet.ChainHeads;
@@ -49,7 +51,6 @@ import org.unigrid.hedgehog.proxy.chain.ChainId;
 import org.unigrid.hedgehog.proxy.chain.Entry;
 import org.unigrid.hedgehog.proxy.chain.FeedWriter;
 import org.unigrid.hedgehog.proxy.chain.Head;
-import org.unigrid.hedgehog.proxy.chain.Tag;
 import org.unigrid.hedgehog.proxy.group.ProxySettings;
 
 public class ChainHostBudgetTest {
@@ -94,11 +95,6 @@ public class ChainHostBudgetTest {
 		}
 	}
 
-	@SneakyThrows
-	private static void awaitIn(final CountDownLatch latch) {
-		assertThat(latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), is(true));
-	}
-
 	/* Answers what the action returns on a thread of its own while another thread holds the monitor, so an action
 	   that waits for the monitor fails the test instead of answering. The monitor is held for longer than the action
 	   is waited for. */
@@ -122,10 +118,6 @@ public class ChainHostBudgetTest {
 			released.countDown();
 			threads.shutdownNow();
 		}
-	}
-
-	private static ChainEntry packet(final List<Entry> entries) {
-		return ChainEntry.builder().entries(entries).build();
 	}
 
 	private static ChainHeads ahead(final ChainFleet fleet) {

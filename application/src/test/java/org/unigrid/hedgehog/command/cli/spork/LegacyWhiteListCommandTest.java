@@ -18,12 +18,9 @@
 
 package org.unigrid.hedgehog.command.cli.spork;
 
-import jakarta.ws.rs.HttpMethod;
-import jakarta.ws.rs.core.Response;
 import java.math.BigDecimal;
 import java.nio.file.FileSystem;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -37,7 +34,6 @@ import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -52,13 +48,14 @@ import static org.unigrid.hedgehog.command.cli.SporkCommands.PROPOSER;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.submitted;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.subcommand;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.tree;
+import static org.unigrid.hedgehog.model.bootstrap.AddressSnapshots.addressOf;
 import org.unigrid.hedgehog.command.util.FakeSporkNode;
 import org.unigrid.hedgehog.command.util.RestCommandFixture;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Request;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Result;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.bootstrap.AddressBalance;
-import org.unigrid.hedgehog.model.bootstrap.LegacyAddress;
+import org.unigrid.hedgehog.model.bootstrap.AddressSnapshots;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.LegacyWhiteListTest;
@@ -69,25 +66,13 @@ import picocli.CommandLine.IExitCodeGenerator;
 
 /** The command the board makes the legacy whitelist with, from a file of addresses checked against the snapshot. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class LegacyWhiteListCommandTest {
+public class LegacyWhiteListCommandTest implements SporkCommands.FakedBoard, SporkCommands.Reports {
 	private static final String NAME = "legacy-whitelist";
 	private static final String LOCATION = "/gridspork/legacy-whitelist";
 	private static final String FILE = "/lists/approved.txt";
 	private static final String NOT_FUNDED = "hold no funds in the legacy snapshot";
 	private static final int CAP = 4096;
 	private static final String BALANCES = "/bootstrap/addresses";
-
-	/** Signs with board keys the tests made, as the real ones are kept by the board. */
-	@BeforeTry
-	public void fakeTheBoard() {
-		SporkCommands.fakeTheBoard();
-	}
-
-	/** Sporks as a node shows them, for the get command to print. */
-	@Provide
-	public Arbitrary<String> sporks() {
-		return SporkCommands.reports();
-	}
 
 	/** Lists of different hashes, short enough to check one address at a time. */
 	@Provide
@@ -127,14 +112,9 @@ public class LegacyWhiteListCommandTest {
 			"cli", "gridspork-set", "-D", FILE, "-k", "0".repeat(64), NAME);
 	}
 
-	/** The legacy address of a hash160. */
-	private static String address(String hash) {
-		return LegacyAddress.encode(HexFormat.of().parseHex(hash));
-	}
-
 	/** What the snapshot holds for the address of a hash. */
 	private static AddressBalance balance(String hash, String amount, int transactions) {
-		return new AddressBalance(address(hash), new BigDecimal(amount), transactions);
+		return new AddressBalance(addressOf(hash), new BigDecimal(amount), transactions);
 	}
 
 	/** A snapshot in which every address of the hashes holds funds. */
@@ -144,7 +124,7 @@ public class LegacyWhiteListCommandTest {
 
 	/** The file a board member writes, one address per line. */
 	private static String listOf(List<String> hashes) {
-		return String.join("\n", hashes.stream().map(LegacyWhiteListCommandTest::address).toList()) + "\n";
+		return String.join("\n", hashes.stream().map(AddressSnapshots::addressOf).toList()) + "\n";
 	}
 
 	/** Where the command sent its requests, in order. */
@@ -159,15 +139,8 @@ public class LegacyWhiteListCommandTest {
 
 	/** The get command asks for the whole list and prints what the node answers. */
 	@Property(tries = 10)
-	public void getsAndPrintsTheWhitelist(@ForAll("sporks") String spork) {
-		final Result result = RestCommandFixture.run(subcommand(new GridSporkGet(), NAME),
-			Response.ok(spork).build());
-
-		assertThat(result.request(), equalTo(Optional.of(new Request(HttpMethod.GET, LOCATION, Optional.empty(),
-			Optional.empty()))));
-
-		assertThat(tree(result.out()), equalTo(tree(spork)));
-		assertThat(result.err(), equalTo(""));
+	public void getsAndPrintsTheWhitelist(@ForAll("reports") String spork) {
+		SporkCommands.assertPrints(NAME, LOCATION, spork);
 	}
 
 	/**
@@ -205,7 +178,7 @@ public class LegacyWhiteListCommandTest {
 
 		try (FileSystem fs = plainFileSystem()) {
 			final FakeSporkNode node = new FakeSporkNode().knowing(balance(owed, "0", 3),
-				balance(funded, "2", 1)).owing(address(owed), new BigDecimal("50"));
+				balance(funded, "2", 1)).owing(addressOf(owed), new BigDecimal("50"));
 
 			write(fs, FILE, listOf(List.of(owed, funded)), null);
 
@@ -229,7 +202,7 @@ public class LegacyWhiteListCommandTest {
 
 		try (FileSystem fs = plainFileSystem()) {
 			final FakeSporkNode node = new FakeSporkNode().knowing(balance(unmoved, "3", 0))
-				.owing(address(mintOnly), new BigDecimal("42"));
+				.owing(addressOf(mintOnly), new BigDecimal("42"));
 
 			write(fs, FILE, listOf(List.of(unmoved, mintOnly)), null);
 
@@ -263,9 +236,9 @@ public class LegacyWhiteListCommandTest {
 
 			assertThat(exitCodeOf(command), equalTo(ExitCode.FAILED));
 			assertThat(result.err(), containsString(NOT_FUNDED));
-			assertThat(result.err(), containsString(address(empty)));
-			assertThat(result.err(), containsString(address(unknown)));
-			assertThat(result.err(), not(containsString(address(funded))));
+			assertThat(result.err(), containsString(addressOf(empty)));
+			assertThat(result.err(), containsString(addressOf(unknown)));
+			assertThat(result.err(), not(containsString(addressOf(funded))));
 			assertThat(node.submitted(), equalTo(List.of()));
 		}
 	}
@@ -318,7 +291,7 @@ public class LegacyWhiteListCommandTest {
 		@ForAll("notAddresses") String bad, @ForAll @IntRange(min = 0, max = 30) int where) {
 
 		try (FileSystem fs = plainFileSystem()) {
-			final List<String> lines = new ArrayList<>(hashes.stream().map(LegacyWhiteListCommandTest::address)
+			final List<String> lines = new ArrayList<>(hashes.stream().map(AddressSnapshots::addressOf)
 				.toList());
 			final int line = Math.min(where, lines.size());
 
@@ -352,7 +325,8 @@ public class LegacyWhiteListCommandTest {
 	@SneakyThrows
 	@Example
 	public void refusesAListLongerThanTheSporkHolds() {
-		final List<String> lines = IntStream.rangeClosed(0, CAP).mapToObj(index -> address("%040x".formatted(index)))
+		final List<String> lines = IntStream.rangeClosed(0, CAP)
+			.mapToObj(index -> addressOf("%040x".formatted(index)))
 			.toList();
 
 		try (FileSystem fs = plainFileSystem()) {

@@ -36,15 +36,10 @@ import net.jqwik.api.lifecycle.PropagationMode;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
 
 @AddLifecycleHook(value = RestoreOptionsHook.class,propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class RestOptionsTest {
+public class RestOptionsTest implements OptionsCli.Hosts {
 	@Provide
 	public Arbitrary<List<String>> provideCommand() {
 		return Arbitraries.of(List.of("cli"), List.of("cli", "stop"), List.of("cli", "node-list"), List.of("daemon"));
-	}
-
-	@Provide
-	public Arbitrary<String> provideHost() {
-		return OptionsCli.hosts();
 	}
 
 	@Provide

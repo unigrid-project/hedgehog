@@ -30,7 +30,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.sameInstance;
-import org.unigrid.hedgehog.model.option.OptionsCli;
+import static org.unigrid.hedgehog.model.option.OptionsCli.runDaemon;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 
@@ -45,14 +45,6 @@ public class SporkReleaseTest {
 	private static final List<Type> EVERY_KNOWN_TYPE = List.of(Type.MINT_STORAGE, Type.MINT_SUPPLY,
 		Type.VESTING_STORAGE, Type.STORAGE, Type.LEDGER_BLACKLIST, Type.LEDGER_FEE, Type.COMMUNICATION,
 		Type.LEGACY_WHITELIST, Type.STATISTICS_PUBKEY, Type.BOARD_KEYS);
-
-	private static void run(final boolean preview) {
-		if (preview) {
-			OptionsCli.parse(DAEMON, "--preview");
-		} else {
-			OptionsCli.parse(DAEMON);
-		}
-	}
 
 	private static boolean isOfThisRun(final Type type, final boolean preview) {
 		return (preview ? EVERY_KNOWN_TYPE : OF_THIS_RELEASE).contains(type);
@@ -69,19 +61,19 @@ public class SporkReleaseTest {
 
 	@Property
 	public void shouldTakeOnlyTheTypesOfThisReleaseWithoutThePreview(@ForAll Type type) {
-		run(false);
+		runDaemon(false);
 		assertThat(type.toString(), SporkRelease.isTaken(type), is(OF_THIS_RELEASE.contains(type)));
 	}
 
 	@Property
 	public void shouldTakeEveryKnownTypeWithThePreview(@ForAll Type type) {
-		run(true);
+		runDaemon(true);
 		assertThat(type.toString(), SporkRelease.isTaken(type), is(type != Type.UNDEFINED));
 	}
 
 	@Property
 	public void shouldNeverTakeAnUndefinedType(@ForAll boolean preview) {
-		run(preview);
+		runDaemon(preview);
 
 		assertThat(SporkRelease.isTaken(Type.UNDEFINED), is(false));
 		assertThat(SporkRelease.types().contains(Type.UNDEFINED), is(false));
@@ -90,13 +82,13 @@ public class SporkReleaseTest {
 
 	@Example
 	public void shouldListTheTypesOfThisReleaseInTheOrderOfTheTypesWithoutThePreview() {
-		run(false);
+		runDaemon(false);
 		assertThat(SporkRelease.types(), equalTo(OF_THIS_RELEASE));
 	}
 
 	@Example
 	public void shouldListEveryKnownTypeInTheOrderOfTheTypesWithThePreview() {
-		run(true);
+		runDaemon(true);
 		assertThat(SporkRelease.types(), equalTo(EVERY_KNOWN_TYPE));
 	}
 
@@ -105,7 +97,7 @@ public class SporkReleaseTest {
 	public void shouldReadWhatTheDatabaseHoldsOnlyOfATypeOfThisRun(@ForAll Type type, @ForAll boolean preview) {
 		final SporkDatabase database = databaseWithEverySpork();
 
-		run(preview);
+		runDaemon(preview);
 
 		if (isOfThisRun(type, preview)) {
 			assertThat(type.toString(), SporkRelease.stored(database, type).orElseThrow(),
@@ -117,7 +109,7 @@ public class SporkReleaseTest {
 
 	@Property
 	public void shouldReadAnUnsetTypeAsNothing(@ForAll Type type, @ForAll boolean preview) {
-		run(preview);
+		runDaemon(preview);
 		assertThat(type.toString(), SporkRelease.stored(SporkDatabase.builder().build(), type),
 			equalTo(Optional.empty()));
 	}

@@ -33,7 +33,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
-import org.unigrid.hedgehog.model.option.OptionsCli;
+import static org.unigrid.hedgehog.model.option.OptionsCli.runDaemon;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
 import org.unigrid.hedgehog.model.spork.CommunicationSpork;
@@ -68,19 +68,11 @@ public class PreviewSporkProducerTest {
 		return producer;
 	}
 
-	private static void run(final boolean preview) {
-		if (preview) {
-			OptionsCli.parse(DAEMON, "--preview");
-		} else {
-			OptionsCli.parse(DAEMON);
-		}
-	}
-
 	@Property
 	public void shouldTurnTheProxyOnOnlyWithThePreview(@ForAll boolean preview) {
 		final ChainProducer producer = over(new ChainProducer(), databaseOfAPreview());
 
-		run(preview);
+		runDaemon(preview);
 
 		assertThat(producer.proxySettings(), equalTo(preview ? Optional.of(ProxySettings.DEFAULTS)
 			: Optional.empty()));
@@ -91,7 +83,7 @@ public class PreviewSporkProducerTest {
 	public void shouldTurnStorageOnOnlyWithThePreview(@ForAll boolean preview) {
 		final StorageProducer producer = over(new StorageProducer(), databaseOfAPreview());
 
-		run(preview);
+		runDaemon(preview);
 		assertThat(producer.storageSpork().isPresent(), is(preview));
 	}
 
@@ -99,7 +91,7 @@ public class PreviewSporkProducerTest {
 	public void shouldLeaveTheStorageServiceDisabledWithoutThePreview() {
 		final StorageProducer producer = over(new StorageProducer(), databaseOfAPreview());
 
-		run(false);
+		runDaemon(false);
 
 		assertThrows(StorageDisabledException.class, () -> producer.storageService(
 			new TopologyGridnodeDirectory(List::of, () -> "self"), new InMemoryTransport())

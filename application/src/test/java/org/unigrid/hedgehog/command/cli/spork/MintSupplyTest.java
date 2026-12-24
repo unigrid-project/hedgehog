@@ -18,14 +18,12 @@
 
 package org.unigrid.hedgehog.command.cli.spork;
 
-import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import java.math.BigDecimal;
 import java.net.ConnectException;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
@@ -33,7 +31,6 @@ import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
@@ -54,11 +51,9 @@ import static org.unigrid.hedgehog.command.cli.SporkCommands.rejecting;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.rejection;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.stored;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.subcommand;
-import static org.unigrid.hedgehog.command.cli.SporkCommands.tree;
 import org.unigrid.hedgehog.command.util.FakeSporkNode;
 import org.unigrid.hedgehog.command.util.RestCommandFixture;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Answer;
-import org.unigrid.hedgehog.command.util.RestCommandFixture.Request;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Result;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 import org.unigrid.hedgehog.jqwik.MockitHook;
@@ -70,23 +65,13 @@ import picocli.CommandLine;
 import picocli.CommandLine.Model.CommandSpec;
 
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class MintSupplyTest {
+public class MintSupplyTest implements SporkCommands.FakedBoard, SporkCommands.Reports {
 	private static final String NAME = "mint-supply";
 	private static final String LOCATION = "/gridspork/mint-supply";
 
 	@Provide
 	public Arbitrary<String> supplies() {
 		return SporkCommands.amounts();
-	}
-
-	@Provide
-	public Arbitrary<String> sporks() {
-		return SporkCommands.reports();
-	}
-
-	@BeforeTry
-	public void fakeTheBoard() {
-		SporkCommands.fakeTheBoard();
 	}
 
 	private static SporkData supplyOf(String maxSupply) {
@@ -102,14 +87,8 @@ public class MintSupplyTest {
 	}
 
 	@Property(tries = 10)
-	public void getsAndPrintsTheMintSupply(@ForAll("sporks") String spork) {
-		final Result result = RestCommandFixture.run(subcommand(new GridSporkGet(), NAME), Response.ok(spork).build());
-
-		assertThat(result.request(), equalTo(Optional.of(new Request(HttpMethod.GET, LOCATION, Optional.empty(),
-			Optional.empty()))));
-
-		assertThat(tree(result.out()), equalTo(tree(spork)));
-		assertThat(result.err(), equalTo(""));
+	public void getsAndPrintsTheMintSupply(@ForAll("reports") String spork) {
+		SporkCommands.assertPrints(NAME, LOCATION, spork);
 	}
 
 	@Property(tries = 10)
@@ -261,7 +240,7 @@ public class MintSupplyTest {
 	}
 
 	@Property(tries = 4)
-	public void exitsWithWhatTheReadCameTo(@ForAll("sporks") String spork, @ForAll boolean found) {
+	public void exitsWithWhatTheReadCameTo(@ForAll("reports") String spork, @ForAll boolean found) {
 		final Response answer = Response.status(found ? Status.OK : Status.NOT_FOUND).entity(spork).build();
 
 		assertThat(exitCodeOf(request -> answer, "cli", "gridspork-get", NAME),

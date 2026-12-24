@@ -33,6 +33,8 @@ import lombok.NoArgsConstructor;
 import lombok.SneakyThrows;
 import mockit.Mock;
 import mockit.MockUp;
+import net.jqwik.api.lifecycle.AfterTry;
+import net.jqwik.api.lifecycle.BeforeTry;
 import org.unigrid.hedgehog.model.Network;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
@@ -166,5 +168,34 @@ public final class BoardKeysFixture {
 		spork.setTimeStamp(Instant.now().minusSeconds(1));
 		spork.setData(chain);
 		return spork;
+	}
+
+	/* The longest chain there can be: the board adds key 2 to keys 0 and 1 and switches it off again, in turn */
+	public static List<KeyChange> longestChain() {
+		final byte[] root = rootOf(keys(0, 1));
+		final List<KeyChange> chain = new ArrayList<>();
+
+		while (chain.size() < BoardKeyChain.MAX_CHANGES) {
+			chain.add(chain.size() % 2 == 0 ? change(root, chain, keys(0, 1, 2), keys(0, 1, 2))
+				: change(root, chain, keys(0, 1), keys(0, 1)));
+		}
+
+		return chain;
+	}
+
+	/* A test after which the node goes by the keys of the release again */
+	public interface KeysPutBack {
+		@AfterTry
+		default void putTheKeysBack() {
+			NetworkKey.reset();
+		}
+	}
+
+	/* A test of a release that builds in keys 0 and 1 */
+	public interface TwoKeysBuiltIn extends KeysPutBack {
+		@BeforeTry
+		default void buildInTwoKeys() {
+			buildIn(keys(0, 1));
+		}
 	}
 }

@@ -22,7 +22,6 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.DefaultChannelId;
 import io.netty.channel.embedded.EmbeddedChannel;
 import jakarta.inject.Inject;
-import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Optional;
@@ -42,6 +41,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
 import static org.unigrid.hedgehog.model.network.QuicLoopback.PREVIOUS_RELEASE;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.unsignedSupply;
 import static org.unigrid.hedgehog.service.ledger.LedgerStreams.connection;
 import static org.unigrid.hedgehog.service.ledger.LedgerStreams.sporkTypesWrittenTo;
 import org.unigrid.hedgehog.model.option.OptionsCli;
@@ -143,13 +143,6 @@ public class PreviewSporkReceptionTest extends BaseMockedWeldTest {
 		return spork;
 	}
 
-	private static MintSupply mintSupply() {
-		final MintSupply spork = new MintSupply();
-
-		spork.<MintSupply.SporkData>getData().setMaxSupply(BigDecimal.TEN);
-		return spork;
-	}
-
 	@SneakyThrows
 	private void receive(final GridSpork spork) {
 		new PublishSporkChannelHandler().typedChannelRead(context, PublishSpork.builder().gridSpork(spork).build());
@@ -167,7 +160,7 @@ public class PreviewSporkReceptionTest extends BaseMockedWeldTest {
 
 	@Example
 	public void shouldStoreRelayAndNoteASporkOfThisReleaseWithoutThePreview() {
-		final MintSupply spork = cosigned(mintSupply());
+		final MintSupply spork = cosigned(unsignedSupply());
 
 		receive(spork);
 

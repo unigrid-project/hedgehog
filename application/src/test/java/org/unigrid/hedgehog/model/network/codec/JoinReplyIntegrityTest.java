@@ -33,6 +33,7 @@ import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.Negative;
 import net.jqwik.api.constraints.Size;
+import org.unigrid.hedgehog.model.network.ChainProviders;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
@@ -43,17 +44,7 @@ import org.unigrid.hedgehog.proxy.chain.ChainId;
 import org.unigrid.hedgehog.proxy.chain.Head;
 import org.unigrid.hedgehog.proxy.chain.WriterId;
 
-public class JoinReplyIntegrityTest extends BaseCodecTest<JoinReply> {
-	@Provide
-	public Arbitrary<ChainId> chainIds() {
-		return ChainArbitraries.chainIds();
-	}
-
-	@Provide
-	public Arbitrary<Map<WriterId, Head>> heads() {
-		return ChainArbitraries.heads();
-	}
-
+public class JoinReplyIntegrityTest extends BaseCodecTest<JoinReply> implements ChainProviders {
 	@Provide
 	public Arbitrary<Status> refusals() {
 		return Arbitraries.of(EnumSet.complementOf(EnumSet.of(Status.JOINED)));

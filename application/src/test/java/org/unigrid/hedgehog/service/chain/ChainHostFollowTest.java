@@ -19,10 +19,7 @@
 package org.unigrid.hedgehog.service.chain;
 
 import io.netty.channel.Channel;
-import io.netty.channel.ChannelFuture;
 import io.netty.channel.embedded.EmbeddedChannel;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -37,7 +34,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -51,6 +47,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.sameInstance;
+import static org.unigrid.hedgehog.service.chain.ChainFleet.packet;
 import org.unigrid.hedgehog.model.network.packet.ChainEntry;
 import org.unigrid.hedgehog.model.network.packet.EntryRefused;
 import org.unigrid.hedgehog.model.network.packet.JoinChain;
@@ -61,7 +58,6 @@ import org.unigrid.hedgehog.proxy.chain.Entry;
 import org.unigrid.hedgehog.proxy.chain.FeedWriter;
 import org.unigrid.hedgehog.proxy.chain.Gap;
 import org.unigrid.hedgehog.proxy.chain.Head;
-import org.unigrid.hedgehog.proxy.chain.Tag;
 import org.unigrid.hedgehog.proxy.chain.WriterId;
 import org.unigrid.hedgehog.proxy.group.ProxySettings;
 
@@ -71,47 +67,11 @@ public class ChainHostFollowTest {
 	private static final int TIMEOUT_SECONDS = 10;
 	private static final long SECOND = 1000;
 
-	/* Counts the listeners that are added to the close future of the stream */
-	private static final class CountedStream extends EmbeddedChannel {
-		private final AtomicInteger listeners = new AtomicInteger();
-		private final ChannelFuture counted;
-
-		CountedStream() {
-			final ChannelFuture real = super.closeFuture();
-
-			counted = (ChannelFuture) Proxy.newProxyInstance(ChannelFuture.class.getClassLoader(),
-				new Class<?>[] { ChannelFuture.class }, (proxy, method, args) -> {
-					listeners.addAndGet(method.getName().startsWith("addListener") ? 1 : 0);
-
-					try {
-						final Object result = method.invoke(real, args);
-
-						return result == real ? proxy : result;
-					} catch (InvocationTargetException ex) {
-						throw ex.getCause();
-					}
-				});
-		}
-
-		@Override
-		public ChannelFuture closeFuture() {
-			return counted;
-		}
-
-		int listeners() {
-			return listeners.get();
-		}
-	}
-
 	private static ChainId chainId(final int number) {
 		final byte[] id = new byte[ChainId.SIZE];
 
 		id[0] = (byte) number;
 		return new ChainId(id);
-	}
-
-	private static ChainEntry packet(final List<Entry> entries) {
-		return ChainEntry.builder().entries(entries).build();
 	}
 
 	private static List<Object> written(final EmbeddedChannel stream) {

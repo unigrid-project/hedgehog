@@ -21,8 +21,8 @@ package org.unigrid.hedgehog.service.legacywhitelist;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.instanceOf;
+import static org.unigrid.hedgehog.model.bootstrap.AddressSnapshots.addressOf;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -33,7 +33,6 @@ import net.jqwik.api.lifecycle.AddLifecycleHook;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.unigrid.hedgehog.jqwik.MockitHook;
-import org.unigrid.hedgehog.model.bootstrap.LegacyAddress;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.LegacyWhiteList;
@@ -99,16 +98,11 @@ public class LegacyWhiteListServiceTest {
 		};
 	}
 
-	/** The legacy address of a hash160. */
-	private static String address(String hash) {
-		return LegacyAddress.encode(HexFormat.of().parseHex(hash));
-	}
-
 	/** An address on the list is approved, with the signer first and when the list was signed. */
 	@Example
 	public void shouldApproveAnAddressOnTheList() {
 		final WhiteListAnswer answer = holding(Optional.of(Set.of(APPROVED_HASH)))
-			.approvalOf(address(APPROVED_HASH));
+			.approvalOf(addressOf(APPROVED_HASH));
 
 		assertThat(answer, equalTo(new WhiteListAnswer.Approved(List.of("key1", "key2"), SIGNED)));
 	}
@@ -116,7 +110,7 @@ public class LegacyWhiteListServiceTest {
 	/** An address that is not on the list is not approved. */
 	@Example
 	public void shouldNotApproveAnAddressOffTheList() {
-		final WhiteListAnswer answer = holding(Optional.of(Set.of(APPROVED_HASH))).approvalOf(address(OTHER_HASH));
+		final WhiteListAnswer answer = holding(Optional.of(Set.of(APPROVED_HASH))).approvalOf(addressOf(OTHER_HASH));
 
 		assertThat(answer, instanceOf(WhiteListAnswer.NotListed.class));
 	}
@@ -124,7 +118,7 @@ public class LegacyWhiteListServiceTest {
 	/** With no signed list held, nothing is approved yet. */
 	@Example
 	public void shouldSayNoListIsSignedYet() {
-		assertThat(holding(Optional.empty()).approvalOf(address(APPROVED_HASH)),
+		assertThat(holding(Optional.empty()).approvalOf(addressOf(APPROVED_HASH)),
 			instanceOf(WhiteListAnswer.NoSignedList.class));
 		assertThat(holding(Optional.empty()).held(), equalTo(Optional.empty()));
 	}
@@ -141,8 +135,8 @@ public class LegacyWhiteListServiceTest {
 	public void shouldHoldBackWhileANewerListIsKnownButNotHeld() {
 		final LegacyWhiteListService service = holding(Optional.of(Set.of(APPROVED_HASH)), behindOnTheWhitelist());
 
-		assertThat(service.approvalOf(address(APPROVED_HASH)), instanceOf(WhiteListAnswer.Behind.class));
-		assertThat(service.approvalOf(address(OTHER_HASH)), instanceOf(WhiteListAnswer.Behind.class));
+		assertThat(service.approvalOf(addressOf(APPROVED_HASH)), instanceOf(WhiteListAnswer.Behind.class));
+		assertThat(service.approvalOf(addressOf(OTHER_HASH)), instanceOf(WhiteListAnswer.Behind.class));
 	}
 
 	/** Something that is no legacy address is still told apart first, as no list could approve it. */

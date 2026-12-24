@@ -41,6 +41,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
 import static org.unigrid.hedgehog.model.network.QuicLoopback.PREVIOUS_RELEASE;
 import static org.unigrid.hedgehog.service.ledger.LedgerStreams.connection;
 import static org.unigrid.hedgehog.service.ledger.LedgerStreams.sporkTypesWrittenTo;
@@ -78,8 +79,8 @@ public class BaseDefaultNodeSporkTest extends BaseDefaultNodeTest {
 		Network.SPORK_PROTOCOL, PREVIOUS_RELEASE[0], PREVIOUS_RELEASE[1] };
 
 	/* A P-521 key pair takes a dozen tries to generate, so the two keys of the board are made once for the run */
-	private static final Signature PROPOSER = keyPair();
-	private static final Signature COSIGNER = keyPair();
+	private static final Signature PROPOSER = newKey();
+	private static final Signature COSIGNER = newKey();
 
 	protected static InMemoryDataDirectoryMockUp dataDirectory;
 
@@ -92,11 +93,6 @@ public class BaseDefaultNodeSporkTest extends BaseDefaultNodeTest {
 	protected EmbeddedChannel recipient;
 	protected RestClient client;
 	private QuicLoopback loopback;
-
-	@SneakyThrows
-	private static Signature keyPair() {
-		return new Signature();
-	}
 
 	@BeforeContainer
 	private static void holdTheBoard() {

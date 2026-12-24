@@ -33,7 +33,7 @@ public final class KeyArbitraries {
 	private static final int MAX_HEX = 64;
 
 	public static Arbitrary<Signature> keys() {
-		return Arbitraries.create(KeyArbitraries::generate);
+		return Arbitraries.create(KeyArbitraries::newKey);
 	}
 
 	public static Arbitrary<String> malformedHex() {
@@ -46,7 +46,7 @@ public final class KeyArbitraries {
 	}
 
 	@SneakyThrows
-	private static Signature generate() {
+	public static Signature newKey() {
 		return new Signature();
 	}
 }

@@ -21,7 +21,6 @@ package org.unigrid.hedgehog.server.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
 import lombok.SneakyThrows;
@@ -29,7 +28,7 @@ import net.jqwik.api.Example;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
-import org.unigrid.hedgehog.model.bootstrap.LegacyAddress;
+import static org.unigrid.hedgehog.model.bootstrap.AddressSnapshots.addressOf;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.LegacyWhiteList;
 import org.unigrid.hedgehog.model.spork.LegacyWhiteListTest;
@@ -53,11 +52,6 @@ public class LegacyWhiteListBehindRestTest extends BaseRestClientTest {
 	@Inject
 	private SporkLag lag;
 
-	/** The legacy address of a hash160. */
-	private static String address(String hash) {
-		return LegacyAddress.encode(HexFormat.of().parseHex(hash));
-	}
-
 	/** A whitelist of the hashes, signed and co-signed, after the given one when there is one. */
 	@SneakyThrows
 	private static LegacyWhiteList cosigned(Set<String> hashes, LegacyWhiteList after) {
@@ -78,7 +72,7 @@ public class LegacyWhiteListBehindRestTest extends BaseRestClientTest {
 	/** The status and the reason the node answers an address with. */
 	@SneakyThrows
 	private Map<?, ?> answerFor(String hash) {
-		final Response response = client.get(URL + address(hash));
+		final Response response = client.get(URL + addressOf(hash));
 
 		assertThat(response.getStatus(), equalTo(Status.NOT_FOUND.getStatusCode()));
 		return response.readEntity(Map.class);
@@ -103,7 +97,7 @@ public class LegacyWhiteListBehindRestTest extends BaseRestClientTest {
 
 		assertThat(lag.isBehind(Type.LEGACY_WHITELIST, sporkDatabase), is(false));
 		assertThat((String) answerFor(WITHDRAWN_HASH).get(RestError.FIELD),
-			equalTo(address(WITHDRAWN_HASH) + " is not on the legacy whitelist"));
-		assertThat(client.get(URL + address(KEPT_HASH)).getStatus(), equalTo(Status.OK.getStatusCode()));
+			equalTo(addressOf(WITHDRAWN_HASH) + " is not on the legacy whitelist"));
+		assertThat(client.get(URL + addressOf(KEPT_HASH)).getStatus(), equalTo(Status.OK.getStatusCode()));
 	}
 }

@@ -21,7 +21,6 @@ package org.unigrid.hedgehog.server.rest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -34,7 +33,7 @@ import static org.hamcrest.Matchers.startsWith;
 import org.apache.commons.lang3.SerializationUtils;
 import org.unigrid.hedgehog.client.rest.ResponseOddityException;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
-import org.unigrid.hedgehog.model.bootstrap.LegacyAddress;
+import static org.unigrid.hedgehog.model.bootstrap.AddressSnapshots.addressOf;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.LegacyWhiteList;
@@ -56,11 +55,6 @@ public class LegacyWhiteListResourceTest extends BaseRestClientTest {
 	public void holdNoWhitelist() {
 		mockNetworkKeys();
 		sporkDatabase.clear(Type.LEGACY_WHITELIST);
-	}
-
-	/** The legacy address of a hash160. */
-	private static String address(String hash) {
-		return LegacyAddress.encode(HexFormat.of().parseHex(hash));
 	}
 
 	/** A whitelist of the hashes, signed by one board key and co-signed by a second when asked. */
@@ -93,7 +87,7 @@ public class LegacyWhiteListResourceTest extends BaseRestClientTest {
 	@Example
 	public void shouldHoldNothingToShowOrApproveBeforeTheBoardSignsAList() {
 		assertThat(client.get(URL).getStatus(), equalTo(Status.NO_CONTENT.getStatusCode()));
-		assertThat(refusalOf(address(APPROVED_HASH)),
+		assertThat(refusalOf(addressOf(APPROVED_HASH)),
 			equalTo("No legacy whitelist that two board keys signed is held yet"));
 	}
 
@@ -105,10 +99,10 @@ public class LegacyWhiteListResourceTest extends BaseRestClientTest {
 
 		sporkDatabase.set(whitelist);
 
-		final LegacyApproval approval = client.getEntity(URL + "/" + address(APPROVED_HASH), LegacyApproval.class);
+		final LegacyApproval approval = client.getEntity(URL + "/" + addressOf(APPROVED_HASH), LegacyApproval.class);
 
 		assertThat(client.get(URL).getStatus(), equalTo(Status.OK.getStatusCode()));
-		assertThat(approval.address(), equalTo(address(APPROVED_HASH)));
+		assertThat(approval.address(), equalTo(addressOf(APPROVED_HASH)));
 		assertThat(approval.approved(), equalTo(true));
 		assertThat(approval.signedBy(), equalTo(List.of(PROPOSER.getPublicKey(), COSIGNER.getPublicKey())));
 		assertThat(approval.publishTimeStamp(), equalTo(whitelist.getTimeStamp()));
@@ -119,8 +113,8 @@ public class LegacyWhiteListResourceTest extends BaseRestClientTest {
 	public void shouldNotApproveAnAddressThatIsNotOnTheList() {
 		sporkDatabase.set(approving(Set.of(APPROVED_HASH), true));
 
-		assertThat(refusalOf(address(OTHER_HASH)),
-			equalTo(address(OTHER_HASH) + " is not on the legacy whitelist"));
+		assertThat(refusalOf(addressOf(OTHER_HASH)),
+			equalTo(addressOf(OTHER_HASH) + " is not on the legacy whitelist"));
 	}
 
 	/** A list that one board key signed is a proposal, which approves nothing until a second key co-signs it. */
@@ -128,7 +122,7 @@ public class LegacyWhiteListResourceTest extends BaseRestClientTest {
 	public void shouldNotApproveFromAListThatOnlyOneKeySigned() {
 		sporkDatabase.set(approving(Set.of(APPROVED_HASH), false));
 
-		assertThat(refusalOf(address(APPROVED_HASH)),
+		assertThat(refusalOf(addressOf(APPROVED_HASH)),
 			equalTo("No legacy whitelist that two board keys signed is held yet"));
 	}
 
@@ -153,13 +147,13 @@ public class LegacyWhiteListResourceTest extends BaseRestClientTest {
 		final GridSpork cosigned = SerializationUtils.clone(proposal);
 
 		assertThat(submit(proposal).getStatus(), equalTo(Status.ACCEPTED.getStatusCode()));
-		assertThat(refusalOf(address(APPROVED_HASH)),
+		assertThat(refusalOf(addressOf(APPROVED_HASH)),
 			equalTo("No legacy whitelist that two board keys signed is held yet"));
 
 		cosigned.cosign(COSIGNER.getPrivateKey());
 		assertThat(submit(cosigned).getStatus(), equalTo(Status.OK.getStatusCode()));
 
-		final LegacyApproval approval = client.getEntity(URL + "/" + address(APPROVED_HASH), LegacyApproval.class);
+		final LegacyApproval approval = client.getEntity(URL + "/" + addressOf(APPROVED_HASH), LegacyApproval.class);
 
 		assertThat(approval.signedBy(), equalTo(List.of(PROPOSER.getPublicKey(), COSIGNER.getPublicKey())));
 		assertThat(approval.publishTimeStamp(), equalTo(cosigned.getTimeStamp()));

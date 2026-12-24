@@ -29,8 +29,6 @@ import java.util.stream.IntStream;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.apache.commons.lang3.SerializationUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -43,7 +41,6 @@ import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.transport.handler.PublishSporkChannelHandler;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.chainOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.change;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
@@ -56,7 +53,7 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signed;
    run out right then cannot leave half done. The release builds in keys 0 and 1; the node holds a proposal of key 0,
    and the change of the board keys that it takes adds key 2 and switches key 0 off. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class MeteredCommitTest {
+public class MeteredCommitTest implements BoardKeysFixture.TwoKeysBuiltIn {
 	private static final String SOURCE = "198.51.100.7";
 	private static final byte[] DATA = "anything".getBytes(StandardCharsets.UTF_8);
 
@@ -65,16 +62,6 @@ public class MeteredCommitTest {
 	private final PendingSporks pending = new PendingSporks();
 	private final Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 	private final SporkLag lag = new SporkLag(() -> now);
-
-	@BeforeTry
-	public void before() {
-		buildIn(keys(0, 1));
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
 
 	@SneakyThrows
 	private static GridSpork proposalOfKey0() {

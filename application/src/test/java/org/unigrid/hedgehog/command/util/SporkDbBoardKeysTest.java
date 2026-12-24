@@ -20,12 +20,10 @@ package org.unigrid.hedgehog.command.util;
 
 import com.google.common.jimfs.Configuration;
 import com.google.common.jimfs.Jimfs;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -34,7 +32,6 @@ import java.util.Optional;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -54,13 +51,12 @@ import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
 import org.unigrid.hedgehog.ledger.ExclusiveLock;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
-import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.model.spork.BoardKeys;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import org.unigrid.hedgehog.model.spork.BoardKeysRecord;
 import org.unigrid.hedgehog.model.spork.BoardKeysRecordFixture;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.KeyChange;
-import org.unigrid.hedgehog.model.spork.MintSupply;
 import org.unigrid.hedgehog.model.spork.SporkDatabase;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.chainOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.change;
@@ -68,13 +64,14 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.rootOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signed;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.supplyBy;
 import picocli.CommandLine;
 
 /* The spork-db commands go by the board keys of the database they are given. The release builds in keys 0 and 1; the
    first change adds key 2, the second switches key 0 off, and another first change adds key 3 instead of key 2. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
 @AddLifecycleHook(value = RestoreOptionsHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class SporkDbBoardKeysTest {
+public class SporkDbBoardKeysTest implements BoardKeysFixture.KeysPutBack {
 	private static final String BOARD = "--network-keys=" + key(0).getPublicKey() + "," + key(1).getPublicKey();
 	private static final String NODE = "/node";
 	private static final byte[] ROOT = rootOf(keys(0, 1));
@@ -88,11 +85,6 @@ public class SporkDbBoardKeysTest {
 
 		OptionsCli.parse(List.of("util"), BOARD);
 		BoardKeysRecordFixture.inMemory();
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
 	}
 
 	private static HedgehogCli.Result run(FileSystem fs, String... args) {
@@ -123,19 +115,6 @@ public class SporkDbBoardKeysTest {
 		return file;
 	}
 
-	/* Signed by the two keys whether or not they are active, as anyone who holds them can */
-	@SneakyThrows
-	private static MintSupply supply(Signature signer, Signature cosigner) {
-		final MintSupply spork = new MintSupply();
-
-		spork.archive();
-		spork.setTimeStamp(Instant.now().minusSeconds(60));
-		spork.<MintSupply.SporkData>getData().setMaxSupply(BigDecimal.TEN);
-		spork.sign(signer.getPrivateKey());
-		spork.setCosignature(cosigner.sign(spork.getSignable()));
-		return spork;
-	}
-
 	private static BoardKeys ofTheNewBoard() {
 		return signed(chainOf(ADDING, SWITCHING_OFF), key(1), key(2));
 	}
@@ -148,8 +127,8 @@ public class SporkDbBoardKeysTest {
 	@SneakyThrows
 	public void validatesEverySporkByTheBoardKeysOfTheFile() {
 		try (FileSystem fs = Jimfs.newFileSystem(Configuration.unix())) {
-			final Path counting = written(fs.getPath("/counting.db"), ofTheNewBoard(), supply(key(1), key(2)));
-			final Path switchedOff = written(fs.getPath("/off.db"), ofTheNewBoard(), supply(key(0), key(1)));
+			final Path counting = written(fs.getPath("/counting.db"), ofTheNewBoard(), supplyBy(key(1), key(2)));
+			final Path switchedOff = written(fs.getPath("/off.db"), ofTheNewBoard(), supplyBy(key(0), key(1)));
 			final HedgehogCli.Result valid = run(fs, "validate", counting.toString());
 			final HedgehogCli.Result invalid = run(fs, "validate", switchedOff.toString());
 
@@ -165,7 +144,7 @@ public class SporkDbBoardKeysTest {
 	@SneakyThrows
 	public void signsWithTheKeysThatTheChainOfTheFileMakesActive() {
 		try (FileSystem fs = Jimfs.newFileSystem(Configuration.unix())) {
-			final Path file = written(fs.getPath("/off.db"), ofTheNewBoard(), supply(key(0), key(1)));
+			final Path file = written(fs.getPath("/off.db"), ofTheNewBoard(), supplyBy(key(0), key(1)));
 			final HedgehogCli.Result first = run(fs, "sign", file.toString(), "--output", "/once.db", "-k",
 				key(2).getPrivateKey());
 			final HedgehogCli.Result second = run(fs, "sign", "/once.db", "--output", "/twice.db", "-k",
@@ -192,7 +171,7 @@ public class SporkDbBoardKeysTest {
 			final byte[] held = Files.readAllBytes(node);
 			final Path shorter = written(fs.getPath("/shorter.db"), signed(chainOf(ADDING), key(0), key(1)));
 			final Path forked = written(fs.getPath("/forked.db"), signed(chainOf(FORKING), key(0), key(3)));
-			final Path none = written(fs.getPath("/none.db"), supply(key(1), key(2)));
+			final Path none = written(fs.getPath("/none.db"), supplyBy(key(1), key(2)));
 
 			for (Path file : List.of(shorter, forked, none)) {
 				final HedgehogCli.Result result = run(fs, "import", file.toString());
@@ -202,7 +181,8 @@ public class SporkDbBoardKeysTest {
 				assertThat(Files.readAllBytes(node), equalTo(held));
 			}
 
-			assertThat(run(fs, "import", written(fs.getPath("/same.db"), ofTheNewBoard(), supply(key(1), key(2)))
+			assertThat(run(fs, "import", written(fs.getPath("/same.db"), ofTheNewBoard(),
+				supplyBy(key(1), key(2)))
 				.toString()).exitCode(), equalTo(0));
 		}
 	}
@@ -214,7 +194,7 @@ public class SporkDbBoardKeysTest {
 	public void importsOverADatabaseOfTheNodeThatCannotBeReadAndSaysThatItHadNoGuardAgainstAFork() {
 		try (FileSystem fs = Jimfs.newFileSystem(Configuration.unix())) {
 			final Path node = fs.getPath(NODE, SporkDatabase.SPORK_DB_FILE);
-			final Path file = written(fs.getPath("/new.db"), ofTheNewBoard(), supply(key(1), key(2)));
+			final Path file = written(fs.getPath("/new.db"), ofTheNewBoard(), supplyBy(key(1), key(2)));
 
 			Files.createDirectories(node.getParent());
 			Files.write(node, "not a spork database".getBytes(StandardCharsets.UTF_8));
@@ -235,7 +215,7 @@ public class SporkDbBoardKeysTest {
 	@SneakyThrows
 	public void leavesTheRecordAsItWasWhenADatabaseIsNotImported() {
 		try (FileSystem fs = Jimfs.newFileSystem(Configuration.unix())) {
-			final Path unsigned = written(fs.getPath("/unsigned.db"), ofTheNewBoard(), supply(key(0), key(3)));
+			final Path unsigned = written(fs.getPath("/unsigned.db"), ofTheNewBoard(), supplyBy(key(0), key(3)));
 
 			Files.createDirectories(fs.getPath(NODE));
 			OptionsCli.parse(List.of("util"), BOARD);
@@ -257,7 +237,7 @@ public class SporkDbBoardKeysTest {
 			final Path shorter = written(fs.getPath("/shorter.db"), signed(chainOf(ADDING), key(0), key(1)));
 			final Path forked = written(fs.getPath("/forked.db"), signed(chainOf(FORKING, beyondTheFork), key(1),
 				key(3)));
-			final Path none = written(fs.getPath("/none.db"), supply(key(1), key(2)));
+			final Path none = written(fs.getPath("/none.db"), supplyBy(key(1), key(2)));
 
 			Files.createDirectories(node.getParent());
 			OptionsCli.parse(List.of("util"), BOARD);
@@ -274,7 +254,8 @@ public class SporkDbBoardKeysTest {
 				assertThat(Files.exists(node), is(false));
 			});
 
-			assertThat(run(fs, "import", written(fs.getPath("/same.db"), ofTheNewBoard(), supply(key(1), key(2)))
+			assertThat(run(fs, "import", written(fs.getPath("/same.db"), ofTheNewBoard(),
+				supplyBy(key(1), key(2)))
 				.toString()).exitCode(), equalTo(0));
 		}
 	}
@@ -287,7 +268,7 @@ public class SporkDbBoardKeysTest {
 	public void importsADatabaseThatWasInstalledWhenItsChainCannotBeRecordedThen() {
 		try (FileSystem fs = Jimfs.newFileSystem(Configuration.unix())) {
 			final Path node = fs.getPath(NODE, SporkDatabase.SPORK_DB_FILE);
-			final Path file = written(fs.getPath("/new.db"), ofTheNewBoard(), supply(key(1), key(2)));
+			final Path file = written(fs.getPath("/new.db"), ofTheNewBoard(), supplyBy(key(1), key(2)));
 
 			Files.createDirectories(node.getParent());
 			OptionsCli.parse(List.of("util"), BOARD);

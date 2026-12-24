@@ -27,7 +27,6 @@ import java.util.function.BooleanSupplier;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.apache.commons.lang3.SerializationUtils;
@@ -54,18 +53,13 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signed;
    heads of the other types are taken in either form, as earlier releases signed them in both. The release builds in
    keys 0 and 1, and the change adds key 2. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class BoardKeysOneFormTest {
+public class BoardKeysOneFormTest implements BoardKeysFixture.KeysPutBack {
 	private KeyChange adding;
 
 	@BeforeTry
 	public void before() {
 		buildIn(keys(0, 1));
 		adding = change(rootOf(keys(0, 1)), List.of(), keys(0, 1, 2), keys(0, 1, 2));
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
 	}
 
 	private static int checksOf(BooleanSupplier work) {

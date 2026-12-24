@@ -25,10 +25,8 @@ import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
-import net.jqwik.api.Arbitrary;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
@@ -42,12 +40,7 @@ import org.unigrid.hedgehog.model.storage.StorageFormat;
 import org.unigrid.hedgehog.model.storage.GroupKey;
 import org.unigrid.hedgehog.model.storage.placement.Placement;
 
-public class GroupFetcherTest {
-	@Provide
-	Arbitrary<StorageSpork.SporkData> parameters() {
-		return StorageArbitraries.parameters();
-	}
-
+public class GroupFetcherTest implements StorageArbitraries.Scenarios {
 	private static byte[] chunk(StorageSpork.SporkData parameters, Random random) {
 		final byte[] chunk = new byte[parameters.getChunkSize()];
 		random.nextBytes(chunk);

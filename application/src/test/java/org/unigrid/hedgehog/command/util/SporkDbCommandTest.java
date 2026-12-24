@@ -31,6 +31,8 @@ import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.supplyOf;
 import com.google.common.jimfs.Configuration;
 import com.google.common.jimfs.Jimfs;
 import java.io.ByteArrayOutputStream;
@@ -99,8 +101,8 @@ import picocli.CommandLine;
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
 @AddLifecycleHook(value = RestoreOptionsHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
 public class SporkDbCommandTest {
-	private static final Signature FIRST = keyPair();
-	private static final Signature SECOND = keyPair();
+	private static final Signature FIRST = newKey();
+	private static final Signature SECOND = newKey();
 	private static final String BOARD = "--network-keys=" + FIRST.getPublicKey() + "," + SECOND.getPublicKey();
 	private static final String RELEASE_007 = "spork-0.0.7.db";
 	private static final String LEGACY = "legacy-spork.db";
@@ -109,11 +111,6 @@ public class SporkDbCommandTest {
 	private static final String STOP_FIRST = "note: stop the node of this machine before the import, as it keeps its"
 		+ " sporks in memory and writes them over the file when it saves";
 	private static final Pattern LOGBACK_STATUS = Pattern.compile("\\d{2}:\\d{2}:\\d{2},\\d{3} \\|-");
-
-	@SneakyThrows
-	private static Signature keyPair() {
-		return new Signature();
-	}
 
 	private static final ExclusiveLock.Locker FREE = (file, channel) -> channel.tryLock();
 	private static volatile ExclusiveLock.Locker locker = FREE;
@@ -171,13 +168,6 @@ public class SporkDbCommandTest {
 		Arrays.stream(sporks).forEach(database::set);
 		SporkDatabase.persist(file, database);
 		return file;
-	}
-
-	private static MintSupply.SporkData supplyOf(long maxSupply) {
-		final MintSupply.SporkData data = new MintSupply.SporkData();
-
-		data.setMaxSupply(BigDecimal.valueOf(maxSupply));
-		return data;
 	}
 
 	/* A first version, signed by the keys given */
@@ -471,7 +461,7 @@ public class SporkDbCommandTest {
 
 		spork.<VestingStorage.SporkData>getData().getVestingAddresses().put(new Address(address), Vesting.builder()
 			.amount(BigDecimal.TEN).start(Instant.EPOCH).duration(Duration.ofDays(30)).parts(4).build());
-		spork.sign(keyPair().getPrivateKey());
+		spork.sign(newKey().getPrivateKey());
 		return written(fs, "vesting.db", spork);
 	}
 
@@ -777,7 +767,7 @@ public class SporkDbCommandTest {
 
 		unsigned.setData(supplyOf(10));
 		unsigned.setTimeStamp(ahead);
-		unsigned.sign(keyPair().getPrivateKey());
+		unsigned.sign(newKey().getPrivateKey());
 
 		final Map<String, GridSpork> stampedAhead = Map.of("no board key signed", unsigned,
 			"a first version to co-sign", firstVersionMadeAt(Instant.now().truncatedTo(ChronoUnit.MILLIS)
@@ -816,7 +806,7 @@ public class SporkDbCommandTest {
 	@SneakyThrows
 	public void refusesAKeyThatIsNoBoardKey() {
 		try (FileSystem fs = Jimfs.newFileSystem(Configuration.unix())) {
-			final HedgehogCli.Result result = sign(fs, fixture(fs, LEGACY), "/out.db", keyPair());
+			final HedgehogCli.Result result = sign(fs, fixture(fs, LEGACY), "/out.db", newKey());
 
 			assertThat(result.exitCode(), equalTo(2));
 			assertThat(result.err(), containsString("not one of the current board keys"));

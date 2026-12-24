@@ -20,25 +20,18 @@ package org.unigrid.hedgehog.model.spork;
 
 import java.util.List;
 import net.jqwik.api.Example;
-import net.jqwik.api.lifecycle.BeforeTry;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.chainOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.change;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.rootOf;
 import org.unigrid.hedgehog.model.spork.content.SporkContent;
 
-public class BoardKeysSporkTest {
-	@BeforeTry
-	public void before() {
-		buildIn(keys(0, 1));
-	}
-
+public class BoardKeysSporkTest implements BoardKeysFixture.TwoKeysBuiltIn {
 	private static BoardKeys sporkWith(BoardKeys.SporkData chain) {
 		final BoardKeys spork = new BoardKeys();
 

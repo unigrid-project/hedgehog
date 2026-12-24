@@ -37,6 +37,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
 import org.unigrid.hedgehog.command.HedgehogCli;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
@@ -48,8 +49,8 @@ import picocli.CommandLine.Mixin;
 
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
 public class BoardKeyOptionsTest {
-	private static final Signature BOARD = keyPair();
-	private static final Signature STRANGER = keyPair();
+	private static final Signature BOARD = newKey();
+	private static final Signature STRANGER = newKey();
 	private static final String KEY_FILE = "/keys/board.key";
 	private static final String OWNER_ONLY = LedgerKeyFixtures.OWNER_ONLY;
 
@@ -69,11 +70,6 @@ public class BoardKeyOptionsTest {
 	}
 
 	private record Outcome(int exitCode, String resolved, String err) { }
-
-	@SneakyThrows
-	private static Signature keyPair() {
-		return new Signature();
-	}
 
 	private static void environment(String value) {
 		BoardKeyEnvironment.holds(value);

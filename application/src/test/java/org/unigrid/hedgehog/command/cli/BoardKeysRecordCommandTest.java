@@ -24,7 +24,6 @@ import java.nio.file.Path;
 import java.util.List;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -36,9 +35,9 @@ import org.unigrid.hedgehog.command.util.FakeSporkNode;
 import org.unigrid.hedgehog.command.util.RestCommandFixture;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Result;
 import org.unigrid.hedgehog.jqwik.MockitHook;
-import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.model.option.BoardKeyEnvironment;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import org.unigrid.hedgehog.model.spork.KeyChange;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.chainOf;
@@ -53,7 +52,7 @@ import picocli.CommandLine;
    cannot take it back to keys that the board switched off. The release builds in keys 0 and 1; the first change adds
    key 2 and the second switches key 0 off, while another first change adds key 3. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class BoardKeysRecordCommandTest {
+public class BoardKeysRecordCommandTest implements BoardKeysFixture.KeysPutBack {
 	private static final byte[] ROOT = rootOf(keys(0, 1));
 	private static final KeyChange ADDING = change(ROOT, List.of(), keys(0, 1, 2), keys(0, 1, 2));
 	private static final KeyChange SWITCHING_OFF = change(ROOT, List.of(ADDING), keys(1, 2), keys(1, 2));
@@ -68,11 +67,6 @@ public class BoardKeysRecordCommandTest {
 		buildIn(keys(0, 1));
 		BoardKeyEnvironment.isEmpty();
 		directory = Jimfs.newFileSystem(Configuration.unix()).getPath("/data");
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
 	}
 
 	private static FakeSporkNode nodeOf(Signature signer, Signature cosigner, KeyChange... changes) {

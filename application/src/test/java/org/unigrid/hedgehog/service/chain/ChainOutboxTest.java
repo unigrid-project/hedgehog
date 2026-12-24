@@ -43,7 +43,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntFunction;
 import java.util.stream.IntStream;
-import lombok.SneakyThrows;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
@@ -61,6 +60,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.unigrid.hedgehog.service.chain.ChainFleet.awaitIn;
 import org.slf4j.LoggerFactory;
 import org.unigrid.hedgehog.jqwik.Expect;
 import org.unigrid.hedgehog.model.network.packet.ChainEntry;
@@ -228,11 +228,6 @@ public class ChainOutboxTest {
 
 	private static String endedBy(final Admission answer) {
 		return "The feed of a writer of this node ends, as its chain answered an entry with " + answer;
-	}
-
-	@SneakyThrows
-	private static void awaitIn(final CountDownLatch latch) {
-		assertThat(latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), is(true));
 	}
 
 	private static ExecutorService daemonThreads(final int count) {

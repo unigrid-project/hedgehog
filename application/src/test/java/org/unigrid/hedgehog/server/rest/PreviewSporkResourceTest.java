@@ -23,7 +23,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.netty.channel.embedded.EmbeddedChannel;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response.Status;
-import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.util.EnumMap;
 import java.util.List;
@@ -46,13 +45,13 @@ import static org.hamcrest.Matchers.sameInstance;
 import static org.hamcrest.Matchers.startsWith;
 import org.unigrid.hedgehog.client.rest.ResponseOddityException;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.unsignedSupply;
 import org.unigrid.hedgehog.model.network.Node;
 import org.unigrid.hedgehog.model.network.Topology;
 import org.unigrid.hedgehog.transport.handler.SporkRecipients;
 import org.unigrid.hedgehog.transport.schedule.PublishSporkSchedule;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
-import org.unigrid.hedgehog.model.spork.MintSupply;
 import org.unigrid.hedgehog.model.spork.PendingSporks;
 import org.unigrid.hedgehog.model.spork.SporkDatabase;
 import org.unigrid.hedgehog.model.spork.SporkDatabaseInfo;
@@ -82,13 +81,6 @@ public class PreviewSporkResourceTest extends BaseRestClientTest {
 		return spork;
 	}
 
-	private static MintSupply mintSupply() {
-		final MintSupply spork = new MintSupply();
-
-		spork.<MintSupply.SporkData>getData().setMaxSupply(BigDecimal.TEN);
-		return spork;
-	}
-
 	@BeforeTry
 	@SneakyThrows
 	public void hold() {
@@ -101,7 +93,7 @@ public class PreviewSporkResourceTest extends BaseRestClientTest {
 			pendingSporks.remove(type);
 		}
 
-		sporkDatabase.set(cosigned(mintSupply()));
+		sporkDatabase.set(cosigned(unsignedSupply()));
 		sporkDatabase.clear(Type.MINT_STORAGE);
 		peer = stream(true);
 

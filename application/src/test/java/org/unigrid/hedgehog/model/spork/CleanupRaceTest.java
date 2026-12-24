@@ -29,8 +29,6 @@ import java.util.function.BooleanSupplier;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -39,7 +37,6 @@ import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.transport.handler.PublishSporkChannelHandler;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.chainOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.change;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
@@ -53,23 +50,13 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signed;
    version that another thread stored meanwhile is a proposal over the version stored, and stays. The release builds in
    keys 0 and 1. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class CleanupRaceTest {
+public class CleanupRaceTest implements BoardKeysFixture.TwoKeysBuiltIn {
 	private static final String SOURCE = "198.51.100.7";
 
 	private final Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
 	private final PendingSporks pending = new PendingSporks();
 	private final AtomicBoolean isFirst = new AtomicBoolean(true);
 	private final AtomicReference<Runnable> meanwhile = new AtomicReference<>(() -> { });
-
-	@BeforeTry
-	public void before() {
-		buildIn(keys(0, 1));
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
 
 	@SneakyThrows
 	private GridSpork version(GridSpork over, long maxSupply, long secondsAgo) {

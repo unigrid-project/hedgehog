@@ -21,6 +21,7 @@ package org.unigrid.hedgehog.model.network.codec;
 import static com.shazam.shazamcrest.matcher.Matchers.*;
 import static org.hamcrest.MatcherAssert.*;
 import static org.hamcrest.Matchers.*;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
@@ -51,12 +52,7 @@ public class GridnodeIntegrityTest extends BaseCodecTest<PublishGridnode> {
 	private Connection emptyConnection;
 
 	/* Generating a key pair takes many tries, so one is shared; the codec does not care who signed */
-	private static final Signature KEY = key();
-
-	@SneakyThrows
-	private static Signature key() {
-		return new Signature();
-	}
+	private static final Signature KEY = newKey();
 
 	@SneakyThrows
 	private static PublishGridnode packetOf(Gridnode.Status status, long timestamp, int port, byte[] sealingKey) {

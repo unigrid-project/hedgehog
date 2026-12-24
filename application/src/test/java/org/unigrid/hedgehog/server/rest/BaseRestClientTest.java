@@ -53,6 +53,7 @@ import org.unigrid.hedgehog.model.spork.ChunkData;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.server.TestServer;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
 
 @WeldSetup(TestServer.class)
 public class BaseRestClientTest extends BaseMockedWeldTest {
@@ -69,15 +70,10 @@ public class BaseRestClientTest extends BaseMockedWeldTest {
 
 	/* A P-521 key pair takes a dozen tries to generate, so the two current network keys are made once for the run.
 	   The sporks a class stores outlive its tries, and stay signed by keys that the node still trusts. */
-	protected static final Signature PROPOSER = keyPair();
-	protected static final Signature COSIGNER = keyPair();
-	protected static final Signature STRANGER = keyPair();
+	protected static final Signature PROPOSER = newKey();
+	protected static final Signature COSIGNER = newKey();
+	protected static final Signature STRANGER = newKey();
 	private static final String[] NETWORK_KEYS = { PROPOSER.getPublicKey(), COSIGNER.getPublicKey() };
-
-	@SneakyThrows
-	protected static Signature keyPair() {
-		return new Signature();
-	}
 
 	@SneakyThrows
 	protected Response submit(GridSpork spork) {

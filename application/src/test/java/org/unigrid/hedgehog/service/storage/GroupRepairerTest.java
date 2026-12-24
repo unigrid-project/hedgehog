@@ -64,13 +64,8 @@ import org.unigrid.hedgehog.model.storage.placement.Placement;
 import org.unigrid.hedgehog.model.storage.placement.TopologyGridnodeDirectory;
 import org.unigrid.hedgehog.model.storage.store.FragmentStore;
 
-public class GroupRepairerTest {
+public class GroupRepairerTest implements StorageArbitraries.Scenarios {
 	private enum Forgery { MISSING, FOREIGN_KEY, FOREIGN_GROUP, BROKEN_SIGNATURE, VALID }
-
-	@Provide
-	Arbitrary<StorageSpork.SporkData> parameters() {
-		return StorageArbitraries.parameters();
-	}
 
 	@Provide
 	Arbitrary<StorageSpork.SporkData> parametersWithSlack() {

@@ -47,8 +47,8 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.chainOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.change;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
+import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.longestChain;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.publicKeysOf;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.rootOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signedAnyway;
 
 /* A node that starts fresh takes the longest chain of the board from a dialed peer that sends it every three minutes,
@@ -82,18 +82,6 @@ public class CatchUpTest {
 	public void after() {
 		NetworkKey.reset();
 		BoardKeyChain.forget();
-	}
-
-	private static List<KeyChange> longestChain() {
-		final byte[] root = rootOf(keys(0, 1));
-		final List<KeyChange> chain = new ArrayList<>();
-
-		while (chain.size() < BoardKeyChain.MAX_CHANGES) {
-			chain.add(chain.size() % 2 == 0 ? change(root, chain, keys(0, 1, 2), keys(0, 1, 2))
-				: change(root, chain, keys(0, 1), keys(0, 1)));
-		}
-
-		return chain;
 	}
 
 	@SneakyThrows

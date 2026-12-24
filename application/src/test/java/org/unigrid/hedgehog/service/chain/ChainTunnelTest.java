@@ -30,9 +30,6 @@ import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Delayed;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -170,57 +167,6 @@ public class ChainTunnelTest {
 		@Override
 		public void closed() {
 			heard("closed");
-		}
-	}
-
-	/* Runs the deadlines the tunnel sets when a test moves the time on, and never by itself */
-	private static final class Timers extends ScheduledThreadPoolExecutor {
-		private final List<Timer> set = new ArrayList<>();
-		private long now;
-
-		private Timers() {
-			super(1);
-		}
-
-		@Override
-		public ScheduledFuture<?> schedule(final Runnable command, final long delay, final TimeUnit unit) {
-			final Timer timer = new Timer(command, now + unit.toMillis(delay));
-
-			set.add(timer);
-			return timer;
-		}
-
-		private void advance(final long millis) {
-			now += millis;
-			List.copyOf(set).stream().filter(timer -> timer.due <= now).forEach(Timer::run);
-		}
-
-		private Timer only() {
-			assertThat(set.size(), is(1));
-			return set.get(0);
-		}
-	}
-
-	/* A cancelled timer does not run, as in a real scheduler, unless a test runs its command as one that had
-	   started before the cancel */
-	private static final class Timer extends FutureTask<Void> implements ScheduledFuture<Void> {
-		private final Runnable command;
-		private final long due;
-
-		private Timer(final Runnable command, final long due) {
-			super(command, null);
-			this.command = command;
-			this.due = due;
-		}
-
-		@Override
-		public long getDelay(final TimeUnit unit) {
-			return unit.convert(due, TimeUnit.MILLISECONDS);
-		}
-
-		@Override
-		public int compareTo(final Delayed other) {
-			return Long.compare(getDelay(TimeUnit.MILLISECONDS), other.getDelay(TimeUnit.MILLISECONDS));
 		}
 	}
 

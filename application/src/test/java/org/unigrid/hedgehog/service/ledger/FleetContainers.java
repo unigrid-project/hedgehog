@@ -28,15 +28,15 @@ import org.unigrid.hedgehog.jqwik.NamedCDIProvider;
 /* Reaching into the container of a node by its name. What runs within a container is named after it by the threads it
    makes, which is how the handlers and the services of that node find their own beans. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class FleetContainers {
-	static <T> T within(final String container, final Supplier<T> action) {
+public final class FleetContainers {
+	public static <T> T within(final String container, final Supplier<T> action) {
 		final AtomicReference<T> result = new AtomicReference<>();
 
 		NamedCDIProvider.within(container, () -> result.set(action.get()));
 		return result.get();
 	}
 
-	static <T> T bean(final String container, final Class<T> type) {
+	public static <T> T bean(final String container, final Class<T> type) {
 		return WeldContainer.instance(container).select(type).get();
 	}
 }

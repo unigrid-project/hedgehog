@@ -40,25 +40,17 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
+import static org.unigrid.hedgehog.model.option.OptionsCli.runDaemon;
 import org.unigrid.hedgehog.jqwik.NotNull;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
 import org.unigrid.hedgehog.jqwik.SuiteDomain;
 import org.unigrid.hedgehog.model.JsonConfiguration;
-import org.unigrid.hedgehog.model.option.OptionsCli;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.SporkDatabaseInfo.Overview;
 
 @AddLifecycleHook(value = RestoreOptionsHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
 public class SporkDatabaseInfoTest extends BaseSporkDatabaseTest {
 	private static final List<String> DAEMON = List.of("daemon");
-
-	private static void run(final boolean preview) {
-		if (preview) {
-			OptionsCli.parse(DAEMON, "--preview");
-		} else {
-			OptionsCli.parse(DAEMON);
-		}
-	}
 
 	private static final Map<Type, Function<SporkDatabaseInfo, Overview<?, String>>> OVERVIEWS = Map.of(
 		Type.MINT_STORAGE, SporkDatabaseInfo::getMintStorageEntries,
@@ -128,7 +120,7 @@ public class SporkDatabaseInfoTest extends BaseSporkDatabaseTest {
 	@Property(tries = 200)
 	public void shouldShowAnOverviewOnlyOfATypeThisRunTakes(@ForAll("definedTypes") Type type,
 		@ForAll boolean preview) {
-		run(preview);
+		runDaemon(preview);
 
 		final SporkDatabaseInfo info = new SporkDatabaseInfo(SporkDatabase.builder().build());
 		final Overview<?, String> overview = overviewOf(info, type);
@@ -147,7 +139,7 @@ public class SporkDatabaseInfoTest extends BaseSporkDatabaseTest {
 	@Domain(SuiteDomain.class)
 	public void shouldSetOverviewOnPopulatedDatabase(@ForAll("provideGridSpork") @NotNull GridSpork gridSpork,
 		@ForAll boolean preview) {
-		run(preview);
+		runDaemon(preview);
 
 		final SporkDatabase sporkDatabase = SporkDatabase.builder().build();
 		sporkDatabase.set(gridSpork);
@@ -167,7 +159,7 @@ public class SporkDatabaseInfoTest extends BaseSporkDatabaseTest {
 	@SneakyThrows
 	@Property(tries = 50)
 	public void shouldLeaveOutAnOverviewOfATypeThisRunDoesNotTake(@ForAll boolean preview) {
-		run(preview);
+		runDaemon(preview);
 
 		final SporkDatabase database = SporkDatabase.builder().build();
 		Type.defined().forEach(type -> database.set(GridSpork.create(type)));

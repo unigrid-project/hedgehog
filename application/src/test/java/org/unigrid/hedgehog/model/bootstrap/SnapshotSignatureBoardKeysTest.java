@@ -22,13 +22,11 @@ import java.nio.file.Path;
 import java.util.List;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
-import net.jqwik.api.lifecycle.AfterTry;
-import net.jqwik.api.lifecycle.BeforeTry;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.publicKeysOf;
@@ -37,17 +35,7 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.publicKeysOf;
    since still vouches for it, and the ledger pins it by its genesis anyway. Opening a snapshot refuses it only when
    this status is INVALID; the snapshot here holds a header alone, as a file in memory cannot be mapped. The release
    builds in keys 0 and 1, and the board switches key 0 off. */
-public class SnapshotSignatureBoardKeysTest {
-	@BeforeTry
-	public void before() {
-		buildIn(keys(0, 1));
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
-
+public class SnapshotSignatureBoardKeysTest implements BoardKeysFixture.TwoKeysBuiltIn {
 	@SneakyThrows
 	private static Path signedBy(Signature key) {
 		final Path snapshot = SyntheticSnapshots.inMemory(SyntheticSnapshots.builder()

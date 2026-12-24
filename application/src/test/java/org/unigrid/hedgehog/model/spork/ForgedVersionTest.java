@@ -18,7 +18,6 @@
 
 package org.unigrid.hedgehog.model.spork;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -26,7 +25,6 @@ import java.util.Optional;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.apache.commons.lang3.SerializationUtils;
@@ -43,13 +41,14 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.rootOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signed;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.supplyOf;
 
 /* Two keys that the board switched off still sign a version over the stored spork, which counts for nothing. Renewed
    by an active key, it carries the previous data and time stamp of the stored spork, so only its log tells that it
    was made from the forged version. The release builds in keys 0 and 1; the first change adds keys 2 and 3, and the
    second switches keys 0 and 1 off. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class ForgedVersionTest {
+public class ForgedVersionTest implements BoardKeysFixture.KeysPutBack {
 	private static final byte[] ROOT = rootOf(keys(0, 1));
 	private static final KeyChange ADDING = change(ROOT, List.of(), keys(0, 1, 2, 3), keys(0, 1, 2, 3));
 	private static final KeyChange SWITCHING_OFF = change(ROOT, List.of(ADDING), keys(2, 3), keys(1, 2, 3));
@@ -67,18 +66,6 @@ public class ForgedVersionTest {
 	@BeforeTry
 	public void before() {
 		installTheBoardKeys();
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
-
-	private static MintSupply.SporkData supplyOf(long maxSupply) {
-		final MintSupply.SporkData data = new MintSupply.SporkData();
-
-		data.setMaxSupply(BigDecimal.valueOf(maxSupply));
-		return data;
 	}
 
 	/* What the board stored two minutes ago */

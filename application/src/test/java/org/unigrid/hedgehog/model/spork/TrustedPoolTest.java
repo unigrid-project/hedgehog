@@ -29,7 +29,6 @@ import java.util.stream.IntStream;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.apache.commons.lang3.SerializationUtils;
@@ -53,7 +52,7 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
    from a dialed peer is still checked, taken and sent on, and tells the node that it is behind. All eight keys of the
    pool are built in, so each junk spork is tried against eight keys. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class TrustedPoolTest {
+public class TrustedPoolTest implements BoardKeysFixture.KeysPutBack {
 	private static final String DIALED = "198.51.100.7";
 	private static final List<String> INBOUND = IntStream.range(0, 8).mapToObj(n -> "203.0.113." + n).toList();
 	private static final SecureRandom RANDOM = new SecureRandom();
@@ -73,11 +72,6 @@ public class TrustedPoolTest {
 		honest = version(stored, 20, now.minusSeconds(30));
 		NetworkKey.reset();
 		database.set(stored);
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
 	}
 
 	@SneakyThrows

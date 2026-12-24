@@ -18,8 +18,6 @@
 
 package org.unigrid.hedgehog.model.spork;
 
-import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -27,53 +25,27 @@ import lombok.SneakyThrows;
 import mockit.Mock;
 import mockit.MockUp;
 import net.jqwik.api.Example;
-import net.jqwik.api.lifecycle.AfterTry;
-import net.jqwik.api.lifecycle.BeforeTry;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
-import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.model.crypto.SigningException;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.chainOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.change;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.rootOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signed;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.supplyBy;
 
 /* The release builds in keys 0 and 1. The first change adds key 2 and the second switches key 0 off, so that keys 1
    and 2 are active after both. */
-public class BoardKeysSigningTest {
+public class BoardKeysSigningTest implements BoardKeysFixture.TwoKeysBuiltIn {
 	private static final byte[] ROOT = rootOf(keys(0, 1));
 	private static final KeyChange ADDING = change(ROOT, List.of(), keys(0, 1, 2), keys(0, 1, 2));
 	private static final KeyChange SWITCHING_OFF = change(ROOT, List.of(ADDING), keys(1, 2), keys(1, 2));
 
 	private static int lookups;
-
-	@BeforeTry
-	public void before() {
-		buildIn(keys(0, 1));
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
-
-	/* Signed by the two keys whether or not they are active, as anyone who holds them can */
-	@SneakyThrows
-	private static MintSupply supply(Signature signer, Signature cosigner) {
-		final MintSupply spork = new MintSupply();
-
-		spork.archive();
-		spork.setTimeStamp(Instant.now().minusSeconds(60));
-		spork.<MintSupply.SporkData>getData().setMaxSupply(BigDecimal.TEN);
-		spork.sign(signer.getPrivateKey());
-		spork.setCosignature(cosigner.sign(spork.getSignable()));
-		return spork;
-	}
 
 	private static void installBothChanges() {
 		NetworkKey.install(signed(chainOf(ADDING, SWITCHING_OFF), key(1), key(2)).chainKeys().orElseThrow());
@@ -110,12 +82,12 @@ public class BoardKeysSigningTest {
 
 	@Example
 	public void shouldJudgeEverySporkByTheKeysThatAreInstalled() {
-		final MintSupply byTheNewKey = supply(key(1), key(2));
+		final MintSupply byTheNewKey = supplyBy(key(1), key(2));
 
 		assertThat(byTheNewKey.isTakenByTheNetwork(), is(false));
 		installBothChanges();
 		assertThat(byTheNewKey.isTakenByTheNetwork(), is(true));
-		assertThat(supply(key(0), key(1)).isDoublySigned(), is(false));
+		assertThat(supplyBy(key(0), key(1)).isDoublySigned(), is(false));
 	}
 
 	/* A key that was switched off authorizes nothing, but the history it signed stays readable, and a version it signed
@@ -123,7 +95,7 @@ public class BoardKeysSigningTest {
 	@Example
 	@SneakyThrows
 	public void shouldLogAndReadAVersionThatASwitchedOffKeySigned() {
-		final MintSupply earlier = supply(key(0), key(1));
+		final MintSupply earlier = supplyBy(key(0), key(1));
 
 		installBothChanges();
 		earlier.renew();
@@ -140,7 +112,7 @@ public class BoardKeysSigningTest {
 	@Example
 	@SneakyThrows
 	public void shouldNameInTheLogTheKeysThatTheBoardSwitchedOffAndSaySo() {
-		final MintSupply earlier = supply(key(0), key(1));
+		final MintSupply earlier = supplyBy(key(0), key(1));
 
 		installBothChanges();
 
@@ -163,7 +135,7 @@ public class BoardKeysSigningTest {
 
 	@Example
 	public void shouldReadTheKeysOnceForBothSignatures() {
-		final MintSupply spork = supply(key(0), key(1));
+		final MintSupply spork = supplyBy(key(0), key(1));
 
 		new MockUp<NetworkKey>() {
 			@Mock public String[] getPublicKeys() {

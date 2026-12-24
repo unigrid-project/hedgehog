@@ -24,6 +24,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
+import net.jqwik.api.Provide;
 import org.unigrid.hedgehog.Hedgehog;
 import picocli.CommandLine;
 import picocli.CommandLine.ParameterException;
@@ -56,5 +57,22 @@ public final class OptionsCli {
 	public static Arbitrary<String> hosts() {
 		return Arbitraries.strings().withCharRange('a', 'z').numeric().withChars(".-").ofMinLength(1).ofMaxLength(40)
 			.filter(host -> !host.startsWith("-"));
+	}
+
+	/* A daemon run with or without --preview */
+	public static void runDaemon(boolean preview) {
+		if (preview) {
+			parse(List.of("daemon"), "--preview");
+		} else {
+			parse(List.of("daemon"));
+		}
+	}
+
+	/* A test of an option that names a host */
+	interface Hosts {
+		@Provide
+		default Arbitrary<String> provideHost() {
+			return hosts();
+		}
 	}
 }

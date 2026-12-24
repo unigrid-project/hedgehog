@@ -33,6 +33,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.is;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
+import static org.unigrid.hedgehog.service.chain.ChainFleet.awaitIn;
 import org.unigrid.hedgehog.proxy.chain.ChainId;
 import org.unigrid.hedgehog.proxy.chain.Entry;
 
@@ -53,11 +54,6 @@ public class DeliveryQueueTest {
 		}
 
 		return queue;
-	}
-
-	@SneakyThrows
-	private static void awaitIn(final CountDownLatch latch) {
-		assertThat(latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), is(true));
 	}
 
 	@SneakyThrows

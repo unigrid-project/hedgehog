@@ -24,19 +24,15 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.google.common.jimfs.Configuration;
 import com.google.common.jimfs.Jimfs;
-import java.math.BigDecimal;
 import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -52,43 +48,24 @@ import org.unigrid.hedgehog.common.model.ApplicationDirectory;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.spork.BoardKeys;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import org.unigrid.hedgehog.model.spork.GridSpork;
-import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.KeyChange;
-import org.unigrid.hedgehog.model.spork.MintSupply;
 import org.unigrid.hedgehog.model.spork.SporkDatabase;
 import org.unigrid.hedgehog.model.util.Reflection;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.chainOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.change;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.rootOf;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.stamped;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.supplyAt;
 
 /* A spork in the file of a node that is stamped far ahead of the clock would hold off every version the board makes
    until its time came, so the node leaves it out, as it leaves out what no board keys signed. The release builds in
    keys 0 and 1. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class AheadOfTheClockLoadingTest {
+public class AheadOfTheClockLoadingTest implements BoardKeysFixture.TwoKeysBuiltIn {
 	private static final Instant IN_2100 = Instant.parse("2100-01-01T00:00:00Z");
-
-	@BeforeTry
-	public void before() {
-		buildIn(keys(0, 1));
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
-
-	@SneakyThrows
-	private static <S extends GridSpork> S stamped(S spork, Instant at) {
-		spork.setTimeStamp(at);
-		spork.sign(key(0).getPrivateKey());
-		spork.cosign(key(1).getPrivateKey());
-		return spork;
-	}
 
 	private record Loaded(SporkDatabase database, List<String> warnings, List<String> errors, long copiesAside) {
 	}
@@ -128,22 +105,15 @@ public class AheadOfTheClockLoadingTest {
 		}
 	}
 
-	private static MintSupply supply(long maxSupply, Instant at) {
-		final MintSupply spork = (MintSupply) GridSpork.nextVersion(Type.MINT_SUPPLY, null, Optional.empty());
-
-		spork.<MintSupply.SporkData>getData().setMaxSupply(BigDecimal.valueOf(maxSupply));
-		return stamped(spork, at);
-	}
-
 	@Example
 	public void shouldLeaveOutASporkStampedFarAheadAndSaySo() {
-		final Loaded loaded = loaded(supply(10, IN_2100));
+		final Loaded loaded = loaded(supplyAt(10, IN_2100));
 
 		assertThat(loaded.database().getMintSupply(), nullValue());
 		assertThat(loaded.errors(), hasItem(allOf(containsString("MINT_SUPPLY"), containsString(IN_2100.toString()),
 			containsString("clock of this machine may be behind"), containsString(".unsigned-"))));
 		assertThat(loaded.copiesAside(), is(1L));
-		assertThat(loaded(supply(10, Instant.now().minusSeconds(1))).database().getMintSupply(), notNullValue());
+		assertThat(loaded(supplyAt(10, Instant.now().minusSeconds(1))).database().getMintSupply(), notNullValue());
 	}
 
 	@Example

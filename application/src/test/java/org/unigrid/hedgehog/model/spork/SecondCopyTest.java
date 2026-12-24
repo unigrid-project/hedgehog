@@ -27,7 +27,6 @@ import java.util.function.BooleanSupplier;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.apache.commons.lang3.SerializationUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -46,12 +45,7 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.rootOf;
 /* Every peer sends what the network took, and a version or a change of the board keys comes again in a copy of other
    bytes, so what verified once costs no check when it comes again, from any peer and in any copy */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class SecondCopyTest {
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
-
+public class SecondCopyTest implements BoardKeysFixture.KeysPutBack {
 	private static int checksOf(BooleanSupplier work) {
 		final AtomicInteger checks = new AtomicInteger();
 

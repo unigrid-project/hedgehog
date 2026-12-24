@@ -38,6 +38,7 @@ import net.jqwik.api.lifecycle.BeforeContainer;
 import net.jqwik.api.lifecycle.BeforeProperty;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
 import org.unigrid.hedgehog.model.option.GridnodeOptions;
 import org.unigrid.hedgehog.model.option.PreviewMockUp;
 import org.unigrid.hedgehog.model.Collateral;
@@ -61,11 +62,6 @@ public class GridnodeResourceTest extends BaseRestClientTest {
 	private static final Signature key = newKey();
 
 	private FileSystem fileSystem;
-
-	@SneakyThrows
-	private static Signature newKey() {
-		return new Signature();
-	}
 
 	/* Only a node run with --preview serves the gridnode */
 	@BeforeContainer

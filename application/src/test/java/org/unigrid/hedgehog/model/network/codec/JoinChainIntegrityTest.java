@@ -28,6 +28,7 @@ import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
+import org.unigrid.hedgehog.model.network.ChainProviders;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
@@ -36,12 +37,7 @@ import org.unigrid.hedgehog.model.network.Packet;
 import org.unigrid.hedgehog.proxy.chain.ChainId;
 import org.unigrid.hedgehog.proxy.chain.WriterId;
 
-public class JoinChainIntegrityTest extends BaseCodecTest<JoinChain> {
-	@Provide
-	public Arbitrary<WriterId> writers() {
-		return ChainArbitraries.writers();
-	}
-
+public class JoinChainIntegrityTest extends BaseCodecTest<JoinChain> implements ChainProviders {
 	@Provide
 	public Arbitrary<ChainId> anyOrOneChain() {
 		return ChainArbitraries.chainIds().injectNull(0.5);

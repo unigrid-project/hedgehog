@@ -28,7 +28,6 @@ import java.util.List;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -45,6 +44,7 @@ import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.spork.BoardKeys;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import org.unigrid.hedgehog.model.spork.BoardKeysRecordFixture;
 import org.unigrid.hedgehog.model.spork.SporkDatabase;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
@@ -55,7 +55,7 @@ import picocli.CommandLine;
    is not whole. The release builds in keys 0 and 1. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
 @AddLifecycleHook(value = RestoreOptionsHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class BoardKeysWithoutAChainTest {
+public class BoardKeysWithoutAChainTest implements BoardKeysFixture.KeysPutBack {
 	private static final String BOARD = "--network-keys=" + key(0).getPublicKey() + "," + key(1).getPublicKey();
 
 	@BeforeTry
@@ -64,11 +64,6 @@ public class BoardKeysWithoutAChainTest {
 
 		OptionsCli.parse(List.of("util"), BOARD);
 		BoardKeysRecordFixture.inMemory();
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
 	}
 
 	private static HedgehogCli.Result run(FileSystem fs, String... args) {

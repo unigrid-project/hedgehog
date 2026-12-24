@@ -24,10 +24,8 @@ import static org.hamcrest.Matchers.nullValue;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-import net.jqwik.api.Arbitrary;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.AlphaChars;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.Size;
@@ -37,13 +35,8 @@ import net.jqwik.api.lifecycle.PropagationMode;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
 
 @AddLifecycleHook(value = RestoreOptionsHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class GridnodeOptionsTest {
+public class GridnodeOptionsTest implements OptionsCli.Hosts {
 	private static final List<String> DAEMON = List.of("daemon");
-
-	@Provide
-	public Arbitrary<String> provideHost() {
-		return OptionsCli.hosts();
-	}
 
 	@Property
 	public void shouldTakeTheKeyFileAndAddressItIsGiven(

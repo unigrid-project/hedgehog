@@ -24,15 +24,12 @@ import java.util.function.BooleanSupplier;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.is;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.publicKeysOf;
@@ -42,19 +39,9 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.publicKeysOf;
    checked against what was there before is not held after it. The release builds in keys 0 and 1, and the board
    switches key 0 off. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class PendingSporksRaceTest {
+public class PendingSporksRaceTest implements BoardKeysFixture.TwoKeysBuiltIn {
 	private final PendingSporks pending = new PendingSporks();
 	private final SporkDatabase database = SporkDatabase.builder().build();
-
-	@BeforeTry
-	public void before() {
-		buildIn(keys(0, 1));
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
 
 	@SneakyThrows
 	private static MintSupply cosigned(MintSupply spork) {

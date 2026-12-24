@@ -20,7 +20,6 @@ package org.unigrid.hedgehog.command.cli;
 
 import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.core.Response.Status;
-import java.math.BigDecimal;
 import java.net.ConnectException;
 import java.util.Arrays;
 import java.util.Collections;
@@ -32,7 +31,6 @@ import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -51,6 +49,7 @@ import static org.unigrid.hedgehog.command.cli.SporkCommands.refusing;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.rejecting;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.rejection;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.stored;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.supplyOf;
 import org.unigrid.hedgehog.command.util.FakeSporkNode;
 import org.unigrid.hedgehog.command.util.RestCommandFixture;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Request;
@@ -61,34 +60,21 @@ import org.unigrid.hedgehog.model.network.codec.SporkWire;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.LedgerFee;
-import org.unigrid.hedgehog.model.spork.MintSupply;
 import org.unigrid.hedgehog.model.spork.PendingSporks;
 import picocli.CommandLine;
 
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class GridSporkRenewTest {
+public class GridSporkRenewTest implements SporkCommands.FakedBoard {
 	private static final long TYPES = Arrays.stream(Type.values()).filter(type -> type != Type.UNDEFINED).count();
 
 	/* The board keys of the node, which the key is judged by, and then the stored spork of every type */
 	private static final int READS = (int) TYPES + 1;
-
-	@BeforeTry
-	public void fakeTheBoard() {
-		SporkCommands.fakeTheBoard();
-	}
 
 	private static GridSporkRenew renew(String key) {
 		final GridSporkRenew command = new GridSporkRenew();
 
 		new CommandLine(command).parseArgs("--key", key);
 		return command;
-	}
-
-	private static MintSupply.SporkData supplyOf(long maxSupply) {
-		final MintSupply.SporkData data = new MintSupply.SporkData();
-
-		data.setMaxSupply(BigDecimal.valueOf(maxSupply));
-		return data;
 	}
 
 	private static List<String> methods(Result result) {

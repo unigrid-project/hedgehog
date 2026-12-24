@@ -34,6 +34,7 @@ import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.Size;
+import org.unigrid.hedgehog.model.network.ChainProviders;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.everyItem;
@@ -50,7 +51,7 @@ import org.unigrid.hedgehog.proxy.chain.Tag;
 import org.unigrid.hedgehog.proxy.chain.WriterId;
 import org.unigrid.hedgehog.proxy.chain.WriterKey;
 
-public class ChainEntryIntegrityTest extends BaseCodecTest<ChainEntry> {
+public class ChainEntryIntegrityTest extends BaseCodecTest<ChainEntry> implements ChainProviders {
 	private static final int SEQ_OFFSET = ChainId.SIZE + WriterId.SIZE;
 	private static final int FIRST_ENTRY_OFFSET = Short.BYTES + Integer.BYTES;
 	private static final int LARGEST_PAYLOAD = ChainCodecs.MAX_ENTRY_BYTES - Entry.OVERHEAD;
@@ -64,16 +65,6 @@ public class ChainEntryIntegrityTest extends BaseCodecTest<ChainEntry> {
 	private static long frameBytes(final ChainEntry batch) throws Exception {
 		return ChainCodecs.FRAME_HEADER_BYTES + written(new ChainEntryEncoder(), batch)
 			.readableBytes();
-	}
-
-	@Provide
-	public Arbitrary<Entry> entries() {
-		return ChainArbitraries.entries();
-	}
-
-	@Provide
-	public Arbitrary<List<Entry>> entryLists() {
-		return ChainArbitraries.entryLists();
 	}
 
 	@Provide

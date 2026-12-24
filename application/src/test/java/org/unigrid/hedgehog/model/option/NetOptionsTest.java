@@ -45,7 +45,7 @@ import org.unigrid.hedgehog.model.network.ConnectionLimiter;
 import picocli.CommandLine;
 
 @AddLifecycleHook(value = RestoreOptionsHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class NetOptionsTest {
+public class NetOptionsTest implements OptionsCli.Hosts {
 	private static final int PUBLIC_KEY_LENGTH = Signature.PUBLIC_KEY_HEX_SIZE * 2;
 	private static final String PUBLIC_KEY = "\\p{XDigit}{" + PUBLIC_KEY_LENGTH + "}";
 
@@ -57,11 +57,6 @@ public class NetOptionsTest {
 		return Arbitraries.of(List.of("bootstrap"), List.of("bootstrap", "info"), List.of("cli"), List.of("cli", "stop"),
 			List.of("daemon")
 		);
-	}
-
-	@Provide
-	public Arbitrary<String> provideHost() {
-		return OptionsCli.hosts();
 	}
 
 	@Provide

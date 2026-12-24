@@ -18,13 +18,11 @@
 
 package org.unigrid.hedgehog.command.cli.spork;
 
-import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import java.math.BigDecimal;
 import java.net.ConnectException;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
@@ -33,7 +31,6 @@ import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.comparesEqualTo;
@@ -51,7 +48,6 @@ import org.unigrid.hedgehog.command.cli.SporkCommands;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.PROPOSER;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.proposed;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.subcommand;
-import static org.unigrid.hedgehog.command.cli.SporkCommands.tree;
 import org.unigrid.hedgehog.command.util.FakeSporkNode;
 import org.unigrid.hedgehog.command.util.RestCommandFixture;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Answer;
@@ -66,7 +62,7 @@ import picocli.CommandLine;
 import picocli.CommandLine.Model.CommandSpec;
 
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class LedgerFeeSporkCommandTest {
+public class LedgerFeeSporkCommandTest implements SporkCommands.FakedBoard, SporkCommands.Reports {
 	private static final String NAME = "ledger-fee";
 	private static final String LOCATION = "/gridspork/ledger-fee";
 	private static final String NOT_TAKEN = "This release does not take the LEDGER_FEE spork";
@@ -78,11 +74,6 @@ public class LedgerFeeSporkCommandTest {
 		"GET " + FakeSporkNode.WIRE + "/" + Type.LEDGER_FEE, "GET " + LOCATION);
 
 	private record Outcome(FakeSporkNode node, Result sent, HedgehogCli.Result cli) { }
-
-	@Provide
-	public Arbitrary<String> sporks() {
-		return SporkCommands.reports();
-	}
 
 	/* The three ways a decimal comes: padded to eight places, trimmed, and as an exponent for the smallest ones */
 	@Provide
@@ -103,11 +94,6 @@ public class LedgerFeeSporkCommandTest {
 			Arbitraries.of("", " ", "0,5", "1.5.0", "0x10", "1e", "NaN", "Infinity", "1e99999999999"));
 	}
 
-	@BeforeTry
-	public void fakeTheBoard() {
-		SporkCommands.fakeTheBoard();
-	}
-
 	/* A node that holds no fee yet takes the first version of it */
 	private static Result set(String fee, FakeSporkNode node) {
 		return RestCommandFixture.run(subcommand(new GridSporkSet(), "-D", fee, "-k", PROPOSER.getPrivateKey(), NAME,
@@ -120,14 +106,8 @@ public class LedgerFeeSporkCommandTest {
 	}
 
 	@Property(tries = 10)
-	public void getsAndPrintsTheFee(@ForAll("sporks") String spork) {
-		final Result result = RestCommandFixture.run(subcommand(new GridSporkGet(), NAME), Response.ok(spork).build());
-
-		assertThat(result.request(), equalTo(Optional.of(new Request(HttpMethod.GET, LOCATION, Optional.empty(),
-			Optional.empty()))));
-
-		assertThat(tree(result.out()), equalTo(tree(spork)));
-		assertThat(result.err(), equalTo(""));
+	public void getsAndPrintsTheFee(@ForAll("reports") String spork) {
+		SporkCommands.assertPrints(NAME, LOCATION, spork);
 	}
 
 	/* An amount travels in units, so it reaches the node with eight decimals whatever it was typed with */

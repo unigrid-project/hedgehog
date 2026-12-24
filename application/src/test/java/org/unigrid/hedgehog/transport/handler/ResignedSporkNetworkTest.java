@@ -49,6 +49,7 @@ import static org.awaitility.Awaitility.await;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
 import org.unigrid.hedgehog.client.p2p.P2PClient;
 import org.unigrid.hedgehog.model.option.NetOptions;
 import org.unigrid.hedgehog.model.option.RestOptions;
@@ -76,8 +77,8 @@ public class ResignedSporkNetworkTest extends BaseMockedWeldTest {
 	private static final int FRESH = 1;
 	private static final int EARLIER = 2;
 	private static final List<Type> MINTS = List.of(Type.MINT_STORAGE, Type.MINT_SUPPLY);
-	private static final Signature FIRST = keyPair();
-	private static final Signature SECOND = keyPair();
+	private static final Signature FIRST = newKey();
+	private static final Signature SECOND = newKey();
 	private static final FileSystem DATA = Jimfs.newFileSystem(Configuration.unix());
 
 	@Mocked private NetOptions netOptions;
@@ -87,11 +88,6 @@ public class ResignedSporkNetworkTest extends BaseMockedWeldTest {
 
 	private final Map<String, Integer> ports = new HashMap<>();
 	private final List<P2PClient> clients = new CopyOnWriteArrayList<>();
-
-	@SneakyThrows
-	private static Signature keyPair() {
-		return new Signature();
-	}
 
 	private static String container(int index) {
 		return ResignedSporkNetworkTest.class.getSimpleName() + (index + 1);

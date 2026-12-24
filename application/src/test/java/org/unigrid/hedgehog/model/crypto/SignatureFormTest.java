@@ -25,17 +25,13 @@ import net.jqwik.api.Property;
 import org.apache.commons.lang3.ArrayUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
 
 /* Of the two values of s that verify, a signature in its one form holds the lower, in DER of the shortest length, so
    that whoever holds it cannot make another signature of other bytes from it */
 public class SignatureFormTest {
 	private static final byte[] DATA = "a change of the board keys".getBytes(StandardCharsets.UTF_8);
-	private static final Signature SIGNER = keyPair();
-
-	@SneakyThrows
-	private static Signature keyPair() {
-		return new Signature();
-	}
+	private static final Signature SIGNER = newKey();
 
 	@Property(tries = 20)
 	@SneakyThrows

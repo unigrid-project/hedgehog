@@ -20,10 +20,7 @@ package org.unigrid.hedgehog.service.chain;
 
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
-import io.netty.channel.ChannelFuture;
 import io.netty.channel.embedded.EmbeddedChannel;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -36,16 +33,14 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import lombok.SneakyThrows;
-import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
+import org.unigrid.hedgehog.model.network.ChainProviders;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
@@ -54,7 +49,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.sameInstance;
-import org.unigrid.hedgehog.model.network.codec.ChainArbitraries;
+import static org.unigrid.hedgehog.service.chain.ChainFleet.awaitIn;
 import org.unigrid.hedgehog.model.network.codec.ChainCodecs;
 import org.unigrid.hedgehog.model.network.codec.JoinReplyEncoder;
 import org.unigrid.hedgehog.model.network.packet.ChainEntry;
@@ -70,7 +65,7 @@ import org.unigrid.hedgehog.proxy.chain.WriterId;
 import org.unigrid.hedgehog.proxy.group.GroupView;
 import org.unigrid.hedgehog.proxy.group.ProxySettings;
 
-public class ChainHostJoinTest {
+public class ChainHostJoinTest implements ChainProviders {
 	private static final int CHAINS = 4;
 	private static final int CLIENTS_PER_CHAIN = 4;
 	private static final int ATTEMPTS = 256;
@@ -82,38 +77,6 @@ public class ChainHostJoinTest {
 	private static final long BEYOND_RETENTION_MILLIS = 31_000;
 	private static final long[] REQUEST_IDS = {0, 1, -1, Long.MIN_VALUE, Long.MAX_VALUE};
 	private static final ChainId UNHOSTED = new ChainId(new byte[ChainId.SIZE]);
-
-	/* Counts the listeners that are added to the close future of the stream */
-	private static final class CountedStream extends EmbeddedChannel {
-		private final AtomicInteger listeners = new AtomicInteger();
-		private final ChannelFuture counted;
-
-		CountedStream() {
-			final ChannelFuture real = super.closeFuture();
-
-			counted = (ChannelFuture) Proxy.newProxyInstance(ChannelFuture.class.getClassLoader(),
-				new Class<?>[] { ChannelFuture.class }, (proxy, method, args) -> {
-					listeners.addAndGet(method.getName().startsWith("addListener") ? 1 : 0);
-
-					try {
-						final Object result = method.invoke(real, args);
-
-						return result == real ? proxy : result;
-					} catch (InvocationTargetException ex) {
-						throw ex.getCause();
-					}
-				});
-		}
-
-		@Override
-		public ChannelFuture closeFuture() {
-			return counted;
-		}
-
-		int listeners() {
-			return listeners.get();
-		}
-	}
 
 	/* A stream that stops being active before its close has run, as one does while it is closing */
 	private static final class FadingStream extends EmbeddedChannel {
@@ -127,11 +90,6 @@ public class ChainHostJoinTest {
 		void fade() {
 			faded = true;
 		}
-	}
-
-	@Provide
-	public Arbitrary<ChainId> chainIds() {
-		return ChainArbitraries.chainIds();
 	}
 
 	private static ChainHost hostOf(final ChainFleet fleet, final String id, final int chains, final int clients) {
@@ -259,11 +217,6 @@ public class ChainHostJoinTest {
 	private static List<JoinChain> requests(final int count, final ChainId chainId) {
 		return IntStream.range(0, count).mapToObj(writer -> JoinChain.builder().requestId(writer)
 			.writer(ChainFleet.writer(writer)).chainId(chainId).build()).toList();
-	}
-
-	@SneakyThrows
-	private static void awaitIn(final CountDownLatch latch) {
-		assertThat(latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), is(true));
 	}
 
 	@Property(tries = 20)

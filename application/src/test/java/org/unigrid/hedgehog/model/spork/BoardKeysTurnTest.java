@@ -20,13 +20,10 @@ package org.unigrid.hedgehog.model.spork;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.apache.commons.lang3.SerializationUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -39,13 +36,12 @@ import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.transport.handler.PublishSporkChannelHandler;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.chainOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.change;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
+import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.longestChain;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.publicKeysOf;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.rootOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signedAnyway;
 
 /* A chain of board keys that costs more checks than its source holds is checked as far as the source pays each time
@@ -53,7 +49,7 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signedAnyway;
    fresh takes the whole chain of the board from one peer. The release builds in keys 0 and 1, and the board adds key 2
    and switches it off again, change after change, as far as a chain goes. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class BoardKeysTurnTest {
+public class BoardKeysTurnTest implements BoardKeysFixture.TwoKeysBuiltIn {
 	private static final String SOURCE = "198.51.100.7";
 
 	/* What the bucket of an inbound peer holds, and fills by in a second */
@@ -64,28 +60,6 @@ public class BoardKeysTurnTest {
 	private final PendingSporks pending = new PendingSporks();
 	private Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 	private final SporkLag lag = new SporkLag(() -> now);
-
-	@BeforeTry
-	public void before() {
-		buildIn(keys(0, 1));
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
-
-	private static List<KeyChange> longestChain() {
-		final byte[] root = rootOf(keys(0, 1));
-		final List<KeyChange> chain = new ArrayList<>();
-
-		while (chain.size() < BoardKeyChain.MAX_CHANGES) {
-			chain.add(chain.size() % 2 == 0 ? change(root, chain, keys(0, 1, 2), keys(0, 1, 2))
-				: change(root, chain, keys(0, 1), keys(0, 1)));
-		}
-
-		return chain;
-	}
 
 	@Example
 	public void shouldTakeTheLongestChainFromOnePeerOnceItHasPaidForEveryCheck() {

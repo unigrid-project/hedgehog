@@ -18,16 +18,12 @@
 
 package org.unigrid.hedgehog.command.cli;
 
-import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
-import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -46,10 +42,10 @@ import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.model.option.BoardKeyEnvironment;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.KeyChange;
-import org.unigrid.hedgehog.model.spork.MintSupply;
 import org.unigrid.hedgehog.model.spork.PendingSporks;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.asReleased;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
@@ -62,12 +58,13 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.rootOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.shipping;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signed;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signedAnyway;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.supplyBy;
 import picocli.CommandLine;
 
 /* The commands that sign sporks go by the board keys of the node, once they hold from the root of this machine. The
    release builds in keys 0 and 1; the first change adds key 2 and the second switches key 0 off. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class BoardKeysCommandLineTest {
+public class BoardKeysCommandLineTest implements BoardKeysFixture.KeysPutBack {
 	private static final byte[] ROOT = rootOf(keys(0, 1));
 	private static final KeyChange ADDING = change(ROOT, List.of(), keys(0, 1, 2), keys(0, 1, 2));
 	private static final KeyChange SWITCHING_OFF = change(ROOT, List.of(ADDING), keys(1, 2), keys(1, 2));
@@ -77,11 +74,6 @@ public class BoardKeysCommandLineTest {
 		buildIn(keys(0, 1));
 		asReleased();
 		BoardKeyEnvironment.isEmpty();
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
 	}
 
 	private static FakeSporkNode nodeOfTheNewBoard() {
@@ -101,19 +93,6 @@ public class BoardKeysCommandLineTest {
 	/* Of the first version that setSupply() proposes, as the node holds no supply */
 	private static GridSporkCosign cosign(Signature key, String digest) {
 		return parsed(new GridSporkCosign(), "-k", key.getPrivateKey(), "--first-version", "MINT_SUPPLY", digest);
-	}
-
-	/* Signed by the two keys whether or not they are active, as anyone who holds them can */
-	@SneakyThrows
-	private static MintSupply supply(Signature signer, Signature cosigner) {
-		final MintSupply spork = new MintSupply();
-
-		spork.archive();
-		spork.setTimeStamp(Instant.now().minusSeconds(60));
-		spork.<MintSupply.SporkData>getData().setMaxSupply(BigDecimal.TEN);
-		spork.sign(signer.getPrivateKey());
-		spork.setCosignature(cosigner.sign(spork.getSignable()));
-		return spork;
 	}
 
 	/* The usage error of a command that asked the node for its board keys and nothing else */
@@ -196,7 +175,7 @@ public class BoardKeysCommandLineTest {
 
 	@Example
 	public void renewsWithAKeyThatTheBoardKeysOfTheNodeAdded() {
-		final FakeSporkNode node = nodeOfTheNewBoard().holding(supply(key(1), key(2)));
+		final FakeSporkNode node = nodeOfTheNewBoard().holding(supplyBy(key(1), key(2)));
 		final Result renewed = RestCommandFixture.run(parsed(new GridSporkRenew(), "-k", key(2).getPrivateKey()),
 			node);
 

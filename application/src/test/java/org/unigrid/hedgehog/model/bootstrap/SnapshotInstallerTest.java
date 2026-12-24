@@ -49,19 +49,19 @@ import lombok.SneakyThrows;
 import mockit.Mock;
 import mockit.MockUp;
 import net.jqwik.api.Example;
-import net.jqwik.api.lifecycle.AfterTry;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.slf4j.LoggerFactory;
 import org.unigrid.hedgehog.model.NodeStatus;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.ReleaseKeyFixture;
 import org.unigrid.hedgehog.model.crypto.Signature;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.publicKeysOf;
 
-public class SnapshotInstallerTest {
+public class SnapshotInstallerTest implements BoardKeysFixture.KeysPutBack {
 	private static final String PLAIN = "/bootstrap.dat";
 	private static final byte[] NOT_A_HASH = "not the hash of the snapshot\n".getBytes(StandardCharsets.US_ASCII);
 	private static final int NEVER = Integer.MAX_VALUE;
@@ -74,11 +74,6 @@ public class SnapshotInstallerTest {
 	/* The pauses the installer asked for, none of which is waited out, and what the status said in each */
 	private final List<Duration> pauses = new ArrayList<>();
 	private final List<NodeStatus.Phase> paused = new ArrayList<>();
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
 
 	/*
 	   A download that fails for a reason that passes, such as a network that is not up yet after a boot, is

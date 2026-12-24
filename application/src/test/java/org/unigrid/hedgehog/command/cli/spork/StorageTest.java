@@ -18,17 +18,13 @@
 
 package org.unigrid.hedgehog.command.cli.spork;
 
-import jakarta.ws.rs.HttpMethod;
-import jakarta.ws.rs.core.Response;
 import java.util.List;
-import java.util.Optional;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -40,11 +36,8 @@ import static org.unigrid.hedgehog.command.cli.SporkCommands.json;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.proposed;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.stored;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.subcommand;
-import static org.unigrid.hedgehog.command.cli.SporkCommands.tree;
 import org.unigrid.hedgehog.command.util.FakeSporkNode;
 import org.unigrid.hedgehog.command.util.RestCommandFixture;
-import org.unigrid.hedgehog.command.util.RestCommandFixture.Request;
-import org.unigrid.hedgehog.command.util.RestCommandFixture.Result;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.spork.GridSpork;
@@ -55,14 +48,9 @@ import picocli.CommandLine;
 import picocli.CommandLine.Model.CommandSpec;
 
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class StorageTest {
+public class StorageTest implements SporkCommands.FakedBoard, SporkCommands.Reports {
 	private static final String NAME = "storage";
 	private static final String LOCATION = "/gridspork/storage";
-
-	@Provide
-	public Arbitrary<String> sporks() {
-		return SporkCommands.reports();
-	}
 
 	@Provide
 	public Arbitrary<SporkData> validData() {
@@ -74,25 +62,14 @@ public class StorageTest {
 		return StorageSporkTest.sporkDataAcrossTheBounds().filter(data -> !StorageSporkTest.accepts(data));
 	}
 
-	@BeforeTry
-	public void fakeTheBoard() {
-		SporkCommands.fakeTheBoard();
-	}
-
 	/* A node that holds no storage spork yet takes the first version of it */
 	private static Runnable set(String data) {
 		return subcommand(new GridSporkSet(), "-D", data, "-k", PROPOSER.getPrivateKey(), NAME, "--first-version");
 	}
 
 	@Property(tries = 10)
-	public void getsAndPrintsTheStorageSpork(@ForAll("sporks") String spork) {
-		final Result result = RestCommandFixture.run(subcommand(new GridSporkGet(), NAME), Response.ok(spork).build());
-
-		assertThat(result.request(), equalTo(Optional.of(new Request(HttpMethod.GET, LOCATION, Optional.empty(),
-			Optional.empty()))));
-
-		assertThat(tree(result.out()), equalTo(tree(spork)));
-		assertThat(result.err(), equalTo(""));
+	public void getsAndPrintsTheStorageSpork(@ForAll("reports") String spork) {
+		SporkCommands.assertPrints(NAME, LOCATION, spork);
 	}
 
 	@Property(tries = 10)

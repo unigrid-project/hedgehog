@@ -25,6 +25,7 @@ import net.jqwik.api.Example;
 import org.apache.commons.codec.digest.DigestUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 
 /* Each check of a signature that a thread makes on an account is charged to it once, whatever the check answers, and
@@ -32,15 +33,10 @@ import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 public class CheckMeterTest {
 	private static final byte[] DATA = "a spork".getBytes(StandardCharsets.UTF_8);
 
-	@SneakyThrows
-	private static Signature keyPair() {
-		return new Signature();
-	}
-
 	@Example
 	@SneakyThrows
 	public void shouldChargeEachCheckOnceWhateverItAnswers() {
-		final Signature signer = keyPair();
+		final Signature signer = newKey();
 		final byte[] signature = signer.sign(DATA);
 		final AtomicInteger charged = new AtomicInteger();
 
@@ -58,7 +54,7 @@ public class CheckMeterTest {
 	@Example
 	@SneakyThrows
 	public void shouldMakeNoCheckThatTheAccountDoesNotPayFor() {
-		final Signature signer = keyPair();
+		final Signature signer = newKey();
 		final byte[] signature = signer.sign(DATA);
 
 		assertThrows(ChecksSpentException.class, () -> CheckMeter.charging(() -> false,

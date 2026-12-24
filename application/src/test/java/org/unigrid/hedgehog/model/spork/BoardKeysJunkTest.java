@@ -26,7 +26,6 @@ import java.util.List;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.apache.commons.lang3.SerializationUtils;
@@ -36,7 +35,6 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.hamcrest.Matchers.notNullValue;
 import org.unigrid.hedgehog.jqwik.MockitHook;
-import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.transport.handler.PublishSporkChannelHandler;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
@@ -53,7 +51,7 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signedAnyway;
    the board and one of key 2 that is new bytes each time, so it holds up to its last check and is never remembered.
    The release builds in keys 0 and 1. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class BoardKeysJunkTest {
+public class BoardKeysJunkTest implements BoardKeysFixture.KeysPutBack {
 	private static final String JUNK_SOURCE = "203.0.113.9";
 	private static final String HONEST_SOURCE = "198.51.100.7";
 	private static final SecureRandom RANDOM = new SecureRandom();
@@ -75,11 +73,6 @@ public class BoardKeysJunkTest {
 	public void before() {
 		buildIn(keys(0, 1));
 		adding = change(rootOf(keys(0, 1)), List.of(), keys(0, 1, 2), keys(0, 1, 2));
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
 	}
 
 	private boolean receive(GridSpork spork, String source) {

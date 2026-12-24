@@ -31,6 +31,7 @@ import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.LongRange;
 import net.jqwik.api.constraints.Negative;
+import org.unigrid.hedgehog.model.network.ChainProviders;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
@@ -41,22 +42,7 @@ import org.unigrid.hedgehog.proxy.chain.ChainId;
 import org.unigrid.hedgehog.proxy.chain.Entry;
 import org.unigrid.hedgehog.proxy.chain.WriterId;
 
-public class EntryRefusedIntegrityTest extends BaseCodecTest<EntryRefused> {
-	@Provide
-	public Arbitrary<ChainId> chainIds() {
-		return ChainArbitraries.chainIds();
-	}
-
-	@Provide
-	public Arbitrary<WriterId> writers() {
-		return ChainArbitraries.writers();
-	}
-
-	@Provide
-	public Arbitrary<Entry> entries() {
-		return ChainArbitraries.entries();
-	}
-
+public class EntryRefusedIntegrityTest extends BaseCodecTest<EntryRefused> implements ChainProviders {
 	@Provide
 	public Arbitrary<Integer> unknownAdmissionBytes() {
 		return Arbitraries.integers().between(Admission.values().length, 0xFF);

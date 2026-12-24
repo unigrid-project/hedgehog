@@ -49,7 +49,6 @@ import static org.hamcrest.Matchers.notNullValue;
 import org.unigrid.hedgehog.client.p2p.P2PClient;
 import org.unigrid.hedgehog.model.network.codec.ChainArbitraries;
 import org.unigrid.hedgehog.model.network.codec.ChainCodecs;
-import org.unigrid.hedgehog.transport.initializer.ChainPipeline;
 import org.unigrid.hedgehog.model.network.packet.ChainEntry;
 import org.unigrid.hedgehog.model.network.packet.ChainHeads;
 import org.unigrid.hedgehog.model.network.packet.ChainStem;
@@ -67,7 +66,7 @@ import org.unigrid.hedgehog.server.BaseServerTest;
 import org.unigrid.hedgehog.server.TestServer;
 import org.unigrid.hedgehog.service.chain.ChainHost;
 
-public class ChainPipelineTest extends BaseServerTest {
+public class ChainPipelineTest extends BaseServerTest implements ChainProviders {
 	private static final int WAIT_SECONDS = 5;
 	private final BlockingQueue<EntryRefused> refusals = new LinkedBlockingQueue<>();
 	private final BlockingQueue<ChainEntry> received = new LinkedBlockingQueue<>();
@@ -77,21 +76,6 @@ public class ChainPipelineTest extends BaseServerTest {
 	private final BlockingQueue<LeaveChain> leaves = new LinkedBlockingQueue<>();
 	private volatile Optional<FetchEntries> reconciliation = Optional.empty();
 	private volatile List<Entry> retained = List.of();
-
-	@Provide
-	public Arbitrary<WriterId> writers() {
-		return ChainArbitraries.writers();
-	}
-
-	@Provide
-	public Arbitrary<ChainId> chainIds() {
-		return ChainArbitraries.chainIds();
-	}
-
-	@Provide
-	public Arbitrary<Map<WriterId, Head>> heads() {
-		return ChainArbitraries.heads();
-	}
 
 	@Provide
 	public Arbitrary<List<Entry>> entryLists() {

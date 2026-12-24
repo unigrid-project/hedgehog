@@ -19,9 +19,6 @@
 package org.unigrid.hedgehog.command.cli.spork;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.ws.rs.HttpMethod;
-import jakarta.ws.rs.core.Response;
-import java.util.Optional;
 import lombok.SneakyThrows;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
@@ -29,7 +26,6 @@ import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -45,7 +41,6 @@ import static org.unigrid.hedgehog.command.cli.SporkCommands.subcommand;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.tree;
 import org.unigrid.hedgehog.command.util.FakeSporkNode;
 import org.unigrid.hedgehog.command.util.RestCommandFixture;
-import org.unigrid.hedgehog.command.util.RestCommandFixture.Request;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Result;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
 import org.unigrid.hedgehog.jqwik.MockitHook;
@@ -56,15 +51,10 @@ import picocli.CommandLine;
 import picocli.CommandLine.Model.CommandSpec;
 
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class CommunicationSporkCommandTest {
+public class CommunicationSporkCommandTest implements SporkCommands.FakedBoard, SporkCommands.Reports {
 	private static final String NAME = "communication";
 	private static final String LOCATION = "/gridspork/communication";
 	private static final ObjectMapper MAPPER = new ObjectMapper();
-
-	@Provide
-	public Arbitrary<String> sporks() {
-		return SporkCommands.reports();
-	}
 
 	@Provide
 	public Arbitrary<SporkData> validData() {
@@ -74,11 +64,6 @@ public class CommunicationSporkCommandTest {
 	@Provide
 	public Arbitrary<SporkData> invalidData() {
 		return CommunicationSporkTest.sporkDataAcrossTheBounds().filter(data -> !CommunicationSporkTest.accepts(data));
-	}
-
-	@BeforeTry
-	public void fakeTheBoard() {
-		SporkCommands.fakeTheBoard();
 	}
 
 	@SneakyThrows
@@ -108,14 +93,8 @@ public class CommunicationSporkCommandTest {
 	}
 
 	@Property(tries = 10)
-	public void getsAndPrintsTheSpork(@ForAll("sporks") String spork) {
-		final Result result = RestCommandFixture.run(subcommand(new GridSporkGet(), NAME), Response.ok(spork).build());
-
-		assertThat(result.request(), equalTo(Optional.of(new Request(HttpMethod.GET, LOCATION, Optional.empty(),
-			Optional.empty()))));
-
-		assertThat(tree(result.out()), equalTo(tree(spork)));
-		assertThat(result.err(), equalTo(""));
+	public void getsAndPrintsTheSpork(@ForAll("reports") String spork) {
+		SporkCommands.assertPrints(NAME, LOCATION, spork);
 	}
 
 	@Property(tries = 10)

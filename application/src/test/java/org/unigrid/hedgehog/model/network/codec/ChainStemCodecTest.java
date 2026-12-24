@@ -24,11 +24,10 @@ import io.netty.channel.ChannelHandlerContext;
 import java.util.Collections;
 import java.util.List;
 import mockit.Mocked;
-import net.jqwik.api.Arbitrary;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
+import org.unigrid.hedgehog.model.network.ChainProviders;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
@@ -38,17 +37,7 @@ import org.unigrid.hedgehog.model.network.packet.ChainEntry;
 import org.unigrid.hedgehog.model.network.packet.ChainStem;
 import org.unigrid.hedgehog.proxy.chain.Entry;
 
-public class ChainStemCodecTest extends BaseCodecTest<ChainStem> {
-	@Provide
-	public Arbitrary<Entry> entries() {
-		return ChainArbitraries.entries();
-	}
-
-	@Provide
-	public Arbitrary<List<Entry>> entryLists() {
-		return ChainArbitraries.entryLists();
-	}
-
+public class ChainStemCodecTest extends BaseCodecTest<ChainStem> implements ChainProviders {
 	@Property(tries = 30)
 	public void chainStem(@ForAll("entryLists") List<Entry> entries, @Mocked ChannelHandlerContext context)
 		throws Exception {

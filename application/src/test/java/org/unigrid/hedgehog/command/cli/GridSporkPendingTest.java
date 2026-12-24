@@ -22,11 +22,9 @@ import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
 import java.util.Optional;
-import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -38,14 +36,9 @@ import org.unigrid.hedgehog.command.util.RestCommandFixture.Result;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class GridSporkPendingTest {
-	@Provide
-	public Arbitrary<String> listings() {
-		return SporkCommands.reports();
-	}
-
+public class GridSporkPendingTest implements SporkCommands.Reports {
 	@Property(tries = 20)
-	public void getsAndPrintsTheSporksAwaitingACosignature(@ForAll("listings") String pending) {
+	public void getsAndPrintsTheSporksAwaitingACosignature(@ForAll("reports") String pending) {
 		final Result result = RestCommandFixture.run(new GridSporkPending(), Response.ok(pending).build());
 
 		assertThat(result.request(), equalTo(Optional.of(new Request(HttpMethod.GET, "/gridspork/pending",

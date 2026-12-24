@@ -31,6 +31,7 @@ import mockit.Mock;
 import mockit.MockUp;
 import org.apache.commons.lang3.SerializationUtils;
 import static org.awaitility.Awaitility.await;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.transport.handler.PublishSporkChannelHandler;
@@ -49,17 +50,12 @@ import static org.unigrid.hedgehog.service.ledger.FleetContainers.within;
    packet calls, with the database, the pending proposals and the spork lag of that node's container. */
 @RequiredArgsConstructor
 final class FleetSporks {
-	private static final Signature PROPOSER = networkKey();
-	private static final Signature COSIGNER = networkKey();
+	private static final Signature PROPOSER = newKey();
+	private static final Signature COSIGNER = newKey();
 	private static final Duration TAKEN_WITHIN = Duration.ofSeconds(2).plus(SporkLag.VERIFY_GAP);
 
 	private final IntFunction<String> containerOf;
 	private final IntSupplier nodes;
-
-	@SneakyThrows
-	private static Signature networkKey() {
-		return new Signature();
-	}
 
 	/* The private keys, with which the commands of the foundation sign a spork before they hand it to a node */
 	static String proposerKey() {

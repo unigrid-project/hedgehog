@@ -50,6 +50,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.hamcrest.Matchers.not;
+import static org.unigrid.hedgehog.service.chain.ChainFleet.awaitIn;
 import org.unigrid.hedgehog.model.network.packet.ChainEntry;
 import org.unigrid.hedgehog.model.network.packet.EntryRefused;
 import org.unigrid.hedgehog.model.network.packet.JoinChain;
@@ -64,7 +65,6 @@ import org.unigrid.hedgehog.proxy.chain.EntryCodec;
 import org.unigrid.hedgehog.proxy.chain.FeedWriter;
 import org.unigrid.hedgehog.proxy.chain.InvalidEntryException;
 import org.unigrid.hedgehog.proxy.chain.Offer;
-import org.unigrid.hedgehog.proxy.chain.Tag;
 import org.unigrid.hedgehog.proxy.chain.WriterId;
 import org.unigrid.hedgehog.proxy.group.Epoch;
 import org.unigrid.hedgehog.proxy.group.ProxySettings;
@@ -144,11 +144,6 @@ public class ChainHostIntakeTest {
 
 	private static Optional<Admission> admission(final Optional<Offer> offer) {
 		return offer.map(Offer::admission);
-	}
-
-	@SneakyThrows
-	private static void awaitIn(final CountDownLatch latch) {
-		assertThat(latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), is(true));
 	}
 
 	private static void awaitBlocked(final AtomicReference<Thread> thread, final Future<?> meanwhile) {

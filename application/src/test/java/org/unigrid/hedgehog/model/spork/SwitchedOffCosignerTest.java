@@ -18,7 +18,6 @@
 
 package org.unigrid.hedgehog.model.spork;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
@@ -28,7 +27,6 @@ import java.util.stream.IntStream;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.apache.commons.lang3.SerializationUtils;
@@ -37,7 +35,6 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import org.unigrid.hedgehog.jqwik.MockitHook;
-import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.network.codec.SporkWire;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.transport.handler.PublishSporkChannelHandler;
@@ -49,13 +46,14 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.rootOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signed;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signedAnyway;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.supplyOf;
 
 /* The release builds in keys 0, 1 and 2. Key 0 proposes a version of the mint supply, and keys 1 and 2 both co-sign
    it: one version in two copies, of which a node keeps the one that it took first. Then the board switches key 2 off,
    and the copy that it co-signed counts for nothing on the nodes that hold it, while the copy that every other node
    sends them is no newer than theirs. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class SwitchedOffCosignerTest {
+public class SwitchedOffCosignerTest implements BoardKeysFixture.KeysPutBack {
 	private static final String PEER = "198.51.100.7";
 	private static final String OTHER_PEER = "203.0.113.9";
 
@@ -77,11 +75,6 @@ public class SwitchedOffCosignerTest {
 		buildIn(keys(0, 1, 2));
 		base = signedBy(proposalOver(null, 10, MADE_AT.minusSeconds(1)), 0, 1);
 		proposal = proposalOver(base, 20, MADE_AT);
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
 	}
 
 	/* A node with what it holds, as a peer reaches it. The board keys are those of the process, so the nodes of a test
@@ -122,13 +115,6 @@ public class SwitchedOffCosignerTest {
 			return Arrays.equals(stored().getSignature(), copy.getSignature())
 				&& Arrays.equals(stored().getCosignature(), copy.getCosignature());
 		}
-	}
-
-	private static MintSupply.SporkData supplyOf(long maxSupply) {
-		final MintSupply.SporkData data = new MintSupply.SporkData();
-
-		data.setMaxSupply(BigDecimal.valueOf(maxSupply));
-		return data;
 	}
 
 	/* The next version as the command line of the holder of key 0 makes it, at the time given */

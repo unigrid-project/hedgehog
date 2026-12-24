@@ -27,8 +27,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Supplier;
 import lombok.SneakyThrows;
 import mockit.Delegate;
 import mockit.Expectations;
@@ -45,10 +43,11 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.unigrid.hedgehog.service.ledger.FleetContainers.bean;
+import static org.unigrid.hedgehog.service.ledger.FleetContainers.within;
 import org.unigrid.hedgehog.client.p2p.P2PClient;
 import org.unigrid.hedgehog.jqwik.Instances;
 import org.unigrid.hedgehog.model.option.NetOptions;
-import org.unigrid.hedgehog.jqwik.NamedCDIProvider;
 import org.unigrid.hedgehog.ledger.Block;
 import org.unigrid.hedgehog.ledger.LedgerDriver.Checkpoint;
 import org.unigrid.hedgehog.ledger.LedgerDriver.DriverOptions;
@@ -122,17 +121,6 @@ public class LedgerSyncNetworkTest extends BaseServerTest {
 		dials.clear();
 		stations.reversed().forEach(this::stop);
 		stations.clear();
-	}
-
-	private <T> T within(final String container, final Supplier<T> action) {
-		final AtomicReference<T> result = new AtomicReference<>();
-
-		NamedCDIProvider.within(container, () -> result.set(action.get()));
-		return result.get();
-	}
-
-	private <T> T bean(final String container, final Class<T> type) {
-		return WeldContainer.instance(container).select(type).get();
 	}
 
 	private Station start(final int index, final byte[] seed, final DriverOptions options, final List<Block> blocks) {

@@ -24,27 +24,18 @@ import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
-import net.jqwik.api.lifecycle.AfterTry;
 import org.apache.commons.codec.digest.DigestUtils;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
 
 /* A signature of a board key that verified is never checked again, whichever way it is checked, over what it signs or
    over the digest of that, while one that did not verify is checked each time, as anyone can make another, and so is
    one of a key that anyone can make */
-public class VerifiedSignaturesTest {
+public class VerifiedSignaturesTest implements BoardKeysFixture.KeysPutBack {
 	private static final byte[] DATA = "a spork".getBytes(StandardCharsets.UTF_8);
-	private static final Signature SIGNER = keyPair();
-
-	@SneakyThrows
-	private static Signature keyPair() {
-		return new Signature();
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
+	private static final Signature SIGNER = newKey();
 
 	private static int checksOf(BooleanSupplier work) {
 		final AtomicInteger checks = new AtomicInteger();
@@ -81,7 +72,7 @@ public class VerifiedSignaturesTest {
 	@Example
 	@SneakyThrows
 	public void shouldRememberNoSignatureOfAKeyThatAnyoneCanMake() {
-		final Signature anyone = keyPair();
+		final Signature anyone = newKey();
 		final byte[] signature = anyone.sign(DATA);
 
 		assertThat(Signature.isSignedBy(anyone.getPublicKey(), DATA, signature), is(true));
@@ -93,7 +84,7 @@ public class VerifiedSignaturesTest {
 	@SneakyThrows
 	public void shouldCheckTheSameBytesAgainForAnotherKeyOrOtherData() {
 		final byte[] signature = SIGNER.sign(DATA);
-		final Signature other = keyPair();
+		final Signature other = newKey();
 
 		Signature.isSignedByBoardKey(SIGNER.getPublicKey(), DATA, signature);
 
@@ -112,7 +103,7 @@ public class VerifiedSignaturesTest {
 	@Example
 	@SneakyThrows
 	public void shouldTakeNoSignatureOfOneKeyForOneOfAnotherWhateverDigitsTheKeysAreSpelledIn() {
-		final Signature other = keyPair();
+		final Signature other = newKey();
 		final byte[] signature = SIGNER.sign(DATA);
 
 		assertThat(Signature.isSignedByBoardKey(fullwidth(SIGNER.getPublicKey()), DATA, signature), is(true));

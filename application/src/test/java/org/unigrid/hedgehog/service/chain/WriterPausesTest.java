@@ -45,6 +45,7 @@ import net.jqwik.api.constraints.Size;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
+import static org.unigrid.hedgehog.service.chain.ChainFleet.awaitIn;
 import org.unigrid.hedgehog.model.network.packet.EntryRefused;
 import org.unigrid.hedgehog.proxy.chain.Admission;
 import org.unigrid.hedgehog.proxy.chain.ChainId;
@@ -124,11 +125,6 @@ public class WriterPausesTest {
 
 	private static List<Integer> numbers(final int from, final int to) {
 		return IntStream.range(from, to).boxed().toList();
-	}
-
-	@SneakyThrows
-	private static void awaitIn(final CountDownLatch latch) {
-		assertThat(latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), is(true));
 	}
 
 	/* Every thread is waiting at the gate before the first is let through, so that they overlap */

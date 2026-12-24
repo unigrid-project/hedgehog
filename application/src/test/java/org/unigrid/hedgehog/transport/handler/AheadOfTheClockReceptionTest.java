@@ -18,14 +18,10 @@
 
 package org.unigrid.hedgehog.transport.handler;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
-import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.apache.commons.lang3.SerializationUtils;
@@ -33,10 +29,9 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import org.unigrid.hedgehog.jqwik.MockitHook;
-import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.spork.BoardKeys;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import org.unigrid.hedgehog.model.spork.GridSpork;
-import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.KeyChange;
 import org.unigrid.hedgehog.model.spork.MintSupply;
 import org.unigrid.hedgehog.model.spork.PendingSporks;
@@ -45,15 +40,16 @@ import org.unigrid.hedgehog.model.spork.SporkLag;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.chainOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.change;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.rootOf;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.stamped;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.supplyAt;
 
 /* A co-signed version stamped far ahead of the clock would win over every version the board makes until its time came,
    so a node takes none further ahead than clocks drift apart, as it takes no proposal that is. The release builds in
    keys 0 and 1. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class AheadOfTheClockReceptionTest {
+public class AheadOfTheClockReceptionTest implements BoardKeysFixture.KeysPutBack {
 	private static final Instant IN_2100 = Instant.parse("2100-01-01T00:00:00Z");
 
 	private final PublishSporkChannelHandler handler = new PublishSporkChannelHandler();
@@ -67,35 +63,15 @@ public class AheadOfTheClockReceptionTest {
 		pending = new PendingSporks();
 	}
 
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
-
 	private boolean receive(GridSpork spork) {
 		return handler.receive(SerializationUtils.clone(spork), database, pending, new SporkLag(), "peer");
 	}
 
-	@SneakyThrows
-	private static <S extends GridSpork> S stamped(S spork, Instant at) {
-		spork.setTimeStamp(at);
-		spork.sign(key(0).getPrivateKey());
-		spork.cosign(key(1).getPrivateKey());
-		return spork;
-	}
-
-	private static MintSupply supply(long maxSupply, Instant at) {
-		final MintSupply spork = (MintSupply) GridSpork.nextVersion(Type.MINT_SUPPLY, null, Optional.empty());
-
-		spork.<MintSupply.SporkData>getData().setMaxSupply(BigDecimal.valueOf(maxSupply));
-		return stamped(spork, at);
-	}
-
 	@Example
 	public void shouldRefuseAVersionStampedFarAheadAndTakeTheBoardsVersionAfterIt() {
-		final MintSupply board = supply(20, Instant.now().minusSeconds(1));
+		final MintSupply board = supplyAt(20, Instant.now().minusSeconds(1));
 
-		assertThat(receive(supply(10, IN_2100)), is(false));
+		assertThat(receive(supplyAt(10, IN_2100)), is(false));
 		assertThat(receive(board), is(true));
 		assertThat(database.getMintSupply().getSignable(), equalTo(board.getSignable()));
 	}

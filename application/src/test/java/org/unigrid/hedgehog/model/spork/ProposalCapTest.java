@@ -27,19 +27,15 @@ import java.util.stream.IntStream;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThan;
 import org.unigrid.hedgehog.jqwik.MockitHook;
-import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.transport.handler.PublishSporkChannelHandler;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.SporkLag.Pool;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 
@@ -47,22 +43,12 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
    so a proposal that is taken gives nothing back of what checking it cost, and a node takes no more than so many
    proposals of a type from one key in a minute, and sends no more on. The release builds in keys 0 and 1. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class ProposalCapTest {
+public class ProposalCapTest implements BoardKeysFixture.TwoKeysBuiltIn {
 	private static final String SOURCE = "198.51.100.7";
 
 	private Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
 	private final PendingSporks pending = new PendingSporks(() -> now);
 	private int made;
-
-	@BeforeTry
-	public void before() {
-		buildIn(keys(0, 1));
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
 
 	/* A first version, newer than the one made before it */
 	@SneakyThrows

@@ -31,7 +31,6 @@ import java.util.Map;
 import java.util.Optional;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.apache.commons.lang3.SerializationUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -48,6 +47,7 @@ import static org.unigrid.hedgehog.command.cli.SporkCommands.STRANGER;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.proposal;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.stored;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.subcommand;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.supplyOf;
 import org.unigrid.hedgehog.command.cli.spork.GridSporkSet;
 import org.unigrid.hedgehog.command.util.FakeSporkNode;
 import org.unigrid.hedgehog.command.util.RestCommandFixture;
@@ -70,21 +70,9 @@ import picocli.CommandLine;
    before a board member signs on top of it: a stored spork has to be one that the network took, and a proposal one
    that a current board key made from that spork. Otherwise nothing is signed and nothing is sent. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class ForgedSporkTest {
+public class ForgedSporkTest implements SporkCommands.FakedBoard {
 	private static final String UNTRUSTED_STORED = "is not one that board keys signed";
 	private static final String UNTRUSTED_PROPOSAL = "is not one that a current board key made";
-
-	@BeforeTry
-	public void fakeTheBoard() {
-		SporkCommands.fakeTheBoard();
-	}
-
-	private static MintSupply.SporkData supplyOf(long maxSupply) {
-		final MintSupply.SporkData data = new MintSupply.SporkData();
-
-		data.setMaxSupply(BigDecimal.valueOf(maxSupply));
-		return data;
-	}
 
 	private static Runnable set(long maxSupply) {
 		return subcommand(new GridSporkSet(), "-D", Long.toString(maxSupply), "-k", PROPOSER.getPrivateKey(),

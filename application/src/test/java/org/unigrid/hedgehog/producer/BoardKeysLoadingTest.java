@@ -23,7 +23,6 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.google.common.jimfs.Configuration;
 import com.google.common.jimfs.Jimfs;
-import java.math.BigDecimal;
 import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,7 +32,6 @@ import java.util.Set;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import org.apache.commons.lang3.SerializationUtils;
@@ -52,6 +50,7 @@ import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.model.network.codec.SporkWire;
 import org.unigrid.hedgehog.model.spork.BoardKeyChain;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.KeyChange;
 import org.unigrid.hedgehog.model.spork.LedgerFee;
@@ -72,11 +71,12 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.rootOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signed;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.shipping;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.signedAnyway;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.unsignedSupply;
 
 /* A node goes by the board keys of the database it loads before it judges the other sporks in it. The release builds
    in keys 0 and 1; the first change adds key 2, and the second switches keys 0 and 1 off and adds key 3. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class BoardKeysLoadingTest {
+public class BoardKeysLoadingTest implements BoardKeysFixture.KeysPutBack {
 	private static final byte[] ROOT = rootOf(keys(0, 1));
 	private static final KeyChange ADDING = change(ROOT, List.of(), keys(0, 1, 2), keys(0, 1, 2));
 	private static final KeyChange SWITCHING_OFF = change(ROOT, List.of(ADDING), keys(2, 3), keys(0, 2, 3));
@@ -87,24 +87,12 @@ public class BoardKeysLoadingTest {
 		asReleased();
 	}
 
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
-	}
-
 	@SneakyThrows
 	private static <S extends GridSpork> S signedBy(S spork, Signature signer, Signature cosigner) {
 		spork.archive();
 		spork.setTimeStamp(Instant.now().minusSeconds(60));
 		spork.sign(signer.getPrivateKey());
 		spork.setCosignature(cosigner.signInOneForm(spork.getSignable()));
-		return spork;
-	}
-
-	private static MintSupply supply() {
-		final MintSupply spork = new MintSupply();
-
-		spork.<MintSupply.SporkData>getData().setMaxSupply(BigDecimal.TEN);
 		return spork;
 	}
 
@@ -131,7 +119,7 @@ public class BoardKeysLoadingTest {
 		final SporkDatabase stored = SporkDatabase.builder().build();
 
 		stored.set(signed(chainOf(ADDING, SWITCHING_OFF), key(2), key(3)));
-		stored.set(signedBy(supply(), key(0), key(1)));
+		stored.set(signedBy(unsignedSupply(), key(0), key(1)));
 		stored.set(signedBy(new LedgerFee(), key(2), key(3)));
 
 		final SporkDatabase db = loaded(stored);
@@ -150,7 +138,7 @@ public class BoardKeysLoadingTest {
 	@SneakyThrows
 	public void shouldTakeFromAPeerTheCopyThatCountsOfAVersionThatItLoaded() {
 		final KeyChange switchingOffAgain = change(ROOT, List.of(ADDING), keys(0, 1), keys(0, 1));
-		final MintSupply held = signedBy(supply(), key(0), key(2));
+		final MintSupply held = signedBy(unsignedSupply(), key(0), key(2));
 		final MintSupply counting = SerializationUtils.clone(held);
 		final SporkDatabase stored = SporkDatabase.builder().build();
 

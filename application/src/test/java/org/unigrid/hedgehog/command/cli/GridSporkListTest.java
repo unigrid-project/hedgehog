@@ -40,12 +40,12 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.json;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.tree;
+import static org.unigrid.hedgehog.model.option.OptionsCli.runDaemon;
 import org.unigrid.hedgehog.command.util.RestCommandFixture;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Request;
 import org.unigrid.hedgehog.command.util.RestCommandFixture.Result;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
-import org.unigrid.hedgehog.model.option.OptionsCli;
 import org.unigrid.hedgehog.model.spork.SporkDatabase;
 import org.unigrid.hedgehog.model.spork.SporkDatabaseInfo;
 import org.unigrid.hedgehog.model.spork.SporkDatabaseInfo.Overview;
@@ -54,14 +54,6 @@ import org.unigrid.hedgehog.model.spork.SporkDatabaseInfo.Overview;
 @AddLifecycleHook(value = RestoreOptionsHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
 public class GridSporkListTest {
 	private static final List<String> DAEMON = List.of("daemon");
-
-	private static void run(final boolean preview) {
-		if (preview) {
-			OptionsCli.parse(DAEMON, "--preview");
-		} else {
-			OptionsCli.parse(DAEMON);
-		}
-	}
 
 	private static <T> Arbitrary<Overview<T, String>> overviews(Arbitrary<T> amounts) {
 		final Arbitrary<String> changes = Arbitraries.oneOf(Arbitraries.just(SporkDatabaseInfo.LASTCHANGED_NEVER),
@@ -125,7 +117,7 @@ public class GridSporkListTest {
 	   not with an answer that has no content */
 	@Example
 	public void printsTheZeroOverviewOfAnEmptyDatabase() {
-		run(false);
+		runDaemon(false);
 
 		final SporkDatabaseInfo empty = new SporkDatabaseInfo(new SporkDatabase());
 		final Result result = RestCommandFixture.run(new GridSporkList(), Response.ok(json(empty)).build());
@@ -150,7 +142,7 @@ public class GridSporkListTest {
 
 	@Example
 	public void printsEveryOverviewOfAnEmptyDatabaseWithThePreview() {
-		run(true);
+		runDaemon(true);
 
 		final SporkDatabaseInfo empty = new SporkDatabaseInfo(new SporkDatabase());
 		final Result result = RestCommandFixture.run(new GridSporkList(), Response.ok(json(empty)).build());
@@ -170,7 +162,7 @@ public class GridSporkListTest {
 	/* A node of an earlier release answers with the three overviews only, and the command prints just those */
 	@Example
 	public void printsTheAnswerOfANodeWithTheThreeOverviewsOnly() {
-		run(false);
+		runDaemon(false);
 
 		final String answer = """
 			{"mintStorageEntries":{"amount":3,"lastChanged":"2026-12-01T10:00:00Z"},

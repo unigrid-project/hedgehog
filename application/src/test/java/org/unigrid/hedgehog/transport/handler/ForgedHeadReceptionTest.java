@@ -18,7 +18,6 @@
 
 package org.unigrid.hedgehog.transport.handler;
 
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -40,6 +39,8 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.supplyOf;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
@@ -47,7 +48,6 @@ import org.unigrid.hedgehog.model.crypto.SignatureForms;
 import org.unigrid.hedgehog.model.network.codec.SporkWire;
 import org.unigrid.hedgehog.model.spork.GridSpork;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
-import org.unigrid.hedgehog.model.spork.MintSupply;
 import org.unigrid.hedgehog.model.spork.PendingSporks;
 import org.unigrid.hedgehog.model.spork.SporkDatabase;
 import org.unigrid.hedgehog.model.spork.SporkLag;
@@ -66,15 +66,10 @@ public class ForgedHeadReceptionTest {
 	private static final Instant FIRST_MADE_AT = Instant.now().truncatedTo(ChronoUnit.MILLIS)
 		.minus(PendingSporks.LIFETIME.multipliedBy(3));
 
-	private static final Signature FIRST = keyPair();
-	private static final Signature SECOND = keyPair();
+	private static final Signature FIRST = newKey();
+	private static final Signature SECOND = newKey();
 
 	private final PublishSporkChannelHandler handler = new PublishSporkChannelHandler();
-
-	@SneakyThrows
-	private static Signature keyPair() {
-		return new Signature();
-	}
 
 	@BeforeContainer
 	private static void fakeTheBoard() {
@@ -111,13 +106,6 @@ public class ForgedHeadReceptionTest {
 			return Arrays.equals(stored().getSignature(), other.stored().getSignature())
 				&& Arrays.equals(stored().getCosignature(), other.stored().getCosignature());
 		}
-	}
-
-	private static MintSupply.SporkData supplyOf(long maxSupply) {
-		final MintSupply.SporkData data = new MintSupply.SporkData();
-
-		data.setMaxSupply(BigDecimal.valueOf(maxSupply));
-		return data;
 	}
 
 	/* What a build from before co-signatures stored: signed once, over its Java serialization */

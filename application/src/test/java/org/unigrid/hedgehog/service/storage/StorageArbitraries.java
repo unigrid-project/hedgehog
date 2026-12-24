@@ -21,6 +21,7 @@ package org.unigrid.hedgehog.service.storage;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Combinators;
+import net.jqwik.api.Provide;
 import net.jqwik.api.Tuple;
 import org.unigrid.hedgehog.model.spork.StorageSpork;
 
@@ -66,6 +67,20 @@ public final class StorageArbitraries {
 			return true;
 		} catch (IllegalArgumentException ex) {
 			return false;
+		}
+	}
+
+	/* What the tests of the storage take: any parameters of the spork, and a file for them */
+	interface Scenarios {
+		@Provide
+		default Arbitrary<StorageSpork.SporkData> parameters() {
+			return StorageArbitraries.parameters();
+		}
+
+		@Provide
+		default Arbitrary<Tuple.Tuple2<StorageSpork.SporkData, byte[]>> scenarios() {
+			return StorageArbitraries.parameters().flatMap(parameters -> StorageArbitraries.files(parameters)
+				.map(file -> Tuple.of(parameters, file)));
 		}
 	}
 }

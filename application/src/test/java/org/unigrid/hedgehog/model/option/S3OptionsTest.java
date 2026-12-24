@@ -22,11 +22,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
-import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.AlphaChars;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.LongRange;
@@ -41,13 +39,8 @@ import org.unigrid.hedgehog.common.model.ApplicationDirectory;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
 
 @AddLifecycleHook(value = RestoreOptionsHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class S3OptionsTest {
+public class S3OptionsTest implements OptionsCli.Hosts {
 	private static final List<String> DAEMON = List.of("daemon");
-
-	@Provide
-	public Arbitrary<String> provideHost() {
-		return OptionsCli.hosts();
-	}
 
 	@Property
 	public void shouldTakeTheAddressAndDomainItIsGiven(@ForAll("provideHost") String host,

@@ -25,12 +25,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
-import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Assume;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
-import net.jqwik.api.Tuple;
 import net.jqwik.api.Tuple.Tuple2;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -49,18 +46,7 @@ import org.unigrid.hedgehog.s3.spi.BlobStore;
 import org.unigrid.hedgehog.s3.spi.BlobStoreException;
 import org.unigrid.hedgehog.s3.spi.BlobUnavailableException;
 
-public class StorageBlobStoreTest {
-	@Provide
-	Arbitrary<Tuple2<StorageSpork.SporkData, byte[]>> scenarios() {
-		return StorageArbitraries.parameters().flatMap(parameters -> StorageArbitraries.files(parameters)
-			.map(file -> Tuple.of(parameters, file)));
-	}
-
-	@Provide
-	Arbitrary<StorageSpork.SporkData> parameters() {
-		return StorageArbitraries.parameters();
-	}
-
+public class StorageBlobStoreTest implements StorageArbitraries.Scenarios {
 	private static StorageFleet fleet(final StorageSpork.SporkData parameters) {
 		return new StorageFleet(parameters, parameters.window());
 	}

@@ -24,14 +24,14 @@ import lombok.SneakyThrows;
 import mockit.Mock;
 import mockit.MockUp;
 import net.jqwik.api.Example;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
+import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.arrayContainingInAnyOrder;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 
-public class NetworkKeyInstallTest {
+public class NetworkKeyInstallTest implements BoardKeysFixture.KeysPutBack {
 	private static final List<String> BUILT_IN = List.of(publicKey(), publicKey());
 	private static final String ADDED = publicKey();
 
@@ -47,11 +47,6 @@ public class NetworkKeyInstallTest {
 				return BUILT_IN.toArray(String[]::new);
 			}
 		};
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
 	}
 
 	private static ActiveKeys afterOneChange() {

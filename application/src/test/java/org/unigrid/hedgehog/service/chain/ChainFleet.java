@@ -45,12 +45,15 @@ import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.random.RandomGenerator;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import lombok.SneakyThrows;
 import org.slf4j.LoggerFactory;
 import org.unigrid.hedgehog.model.geo.CountryLookup;
 import org.unigrid.hedgehog.model.gridnode.Gridnode;
@@ -81,11 +84,14 @@ import org.unigrid.hedgehog.proxy.session.Direction;
 import org.unigrid.hedgehog.proxy.session.NoiseNk;
 import org.unigrid.hedgehog.proxy.session.NoiseNk.Responder;
 import org.unigrid.hedgehog.proxy.session.Tags;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.is;
 
 /* Gridnodes that share one clock, one topology and one set of settings, each with its own host. A stream
    between two hosts is an embedded channel at each end. Threads may share a fleet once its hosts are made: any of
    them may write to the streams, look them up and read what was delivered, and one at a time delivers. */
 final class ChainFleet {
+	private static final int TIMEOUT_SECONDS = 30;
 	static final long NOW = 1_750_000_000_000L;
 	static final int MEMBERS = 4;
 
@@ -501,5 +507,15 @@ final class ChainFleet {
 		}
 
 		return appender.list.stream().filter(event -> event.getLevel().isGreaterOrEqual(Level.WARN)).toList();
+	}
+
+	/* Waits for longer than any test takes, so that only a latch that never opens fails the test */
+	@SneakyThrows
+	static void awaitIn(final CountDownLatch latch) {
+		assertThat(latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS), is(true));
+	}
+
+	static ChainEntry packet(final List<Entry> entries) {
+		return ChainEntry.builder().entries(entries).build();
 	}
 }

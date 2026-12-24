@@ -37,7 +37,9 @@ import static org.awaitility.Awaitility.await;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
+import static org.unigrid.hedgehog.model.spork.MintSupplies.supplyOf;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
@@ -45,14 +47,9 @@ import org.unigrid.hedgehog.model.crypto.Signature;
 /* What a board member's command line takes from a node before it signs anything on top of it */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
 public class GridSporkProvenanceTest {
-	private static final Signature FIRST = keyPair();
-	private static final Signature SECOND = keyPair();
-	private static final Signature STRANGER = keyPair();
-
-	@SneakyThrows
-	private static Signature keyPair() {
-		return new Signature();
-	}
+	private static final Signature FIRST = newKey();
+	private static final Signature SECOND = newKey();
+	private static final Signature STRANGER = newKey();
 
 	private static void board(List<Signature> current) {
 		new MockUp<NetworkKey>() {
@@ -65,13 +62,6 @@ public class GridSporkProvenanceTest {
 	@BeforeTry
 	public void fakeTheBoard() {
 		board(List.of(FIRST, SECOND));
-	}
-
-	private static MintSupply.SporkData supplyOf(long maxSupply) {
-		final MintSupply.SporkData data = new MintSupply.SporkData();
-
-		data.setMaxSupply(BigDecimal.valueOf(maxSupply));
-		return data;
 	}
 
 	@SneakyThrows

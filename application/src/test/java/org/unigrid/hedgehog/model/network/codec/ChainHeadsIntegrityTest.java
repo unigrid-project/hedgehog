@@ -26,14 +26,13 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import mockit.Mocked;
-import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
-import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.Negative;
 import net.jqwik.api.constraints.Size;
+import org.unigrid.hedgehog.model.network.ChainProviders;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
@@ -43,19 +42,9 @@ import org.unigrid.hedgehog.proxy.chain.ChainId;
 import org.unigrid.hedgehog.proxy.chain.Head;
 import org.unigrid.hedgehog.proxy.chain.WriterId;
 
-public class ChainHeadsIntegrityTest extends BaseCodecTest<ChainHeads> {
+public class ChainHeadsIntegrityTest extends BaseCodecTest<ChainHeads> implements ChainProviders {
 	private static WriterId writerOf(final int index) {
 		return new WriterId(ByteBuffer.allocate(WriterId.SIZE).putInt(index).array());
-	}
-
-	@Provide
-	public Arbitrary<ChainId> chainIds() {
-		return ChainArbitraries.chainIds();
-	}
-
-	@Provide
-	public Arbitrary<Map<WriterId, Head>> heads() {
-		return ChainArbitraries.heads();
 	}
 
 	@Property(tries = 30)

@@ -33,7 +33,6 @@ import java.util.Set;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
-import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -76,7 +75,7 @@ import picocli.CommandLine;
    key 0 off. */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
 @AddLifecycleHook(value = RestoreOptionsHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
-public class BoardKeysCommandTest {
+public class BoardKeysCommandTest implements BoardKeysFixture.KeysPutBack {
 	private static final String BOARD = "--network-keys=" + key(0).getPublicKey() + "," + key(1).getPublicKey();
 
 	@BeforeTry
@@ -86,11 +85,6 @@ public class BoardKeysCommandTest {
 		OptionsCli.parse(List.of("util"), BOARD);
 		BoardKeysRecordFixture.inMemory();
 		BoardKeysFixture.asReleased();
-	}
-
-	@AfterTry
-	public void after() {
-		NetworkKey.reset();
 	}
 
 	private static HedgehogCli.Result run(FileSystem fs, String... args) {

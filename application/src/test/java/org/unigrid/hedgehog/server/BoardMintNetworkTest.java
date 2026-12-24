@@ -30,9 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntConsumer;
-import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
@@ -51,14 +49,15 @@ import static org.hamcrest.Matchers.comparesEqualTo;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
-import org.jboss.weld.environment.se.WeldContainer;
+import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
+import static org.unigrid.hedgehog.service.ledger.FleetContainers.bean;
+import static org.unigrid.hedgehog.service.ledger.FleetContainers.within;
 import org.unigrid.hedgehog.Hedgehog;
 import org.unigrid.hedgehog.client.p2p.P2PClient;
 import org.unigrid.hedgehog.command.HedgehogCli;
 import org.unigrid.hedgehog.command.RestCli;
 import org.unigrid.hedgehog.common.model.ApplicationDirectory;
 import org.unigrid.hedgehog.jqwik.Instances;
-import org.unigrid.hedgehog.jqwik.NamedCDIProvider;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
 import org.unigrid.hedgehog.model.Address;
 import org.unigrid.hedgehog.model.bootstrap.AddressSnapshots;
@@ -110,11 +109,6 @@ public class BoardMintNetworkTest extends BaseServerTest {
 	private static final List<P2PClient> DIALS = new ArrayList<>();
 	private static Path snapshot;
 
-	@SneakyThrows
-	private static Signature newKey() {
-		return new Signature();
-	}
-
 	@Override
 	protected boolean isolateContainers() {
 		return true;
@@ -153,17 +147,6 @@ public class BoardMintNetworkTest extends BaseServerTest {
 			AddressSnapshots.delete(snapshot);
 			snapshot = null;
 		}
-	}
-
-	private static <T> T within(final String container, final Supplier<T> action) {
-		final AtomicReference<T> result = new AtomicReference<>();
-
-		NamedCDIProvider.within(container, () -> result.set(action.get()));
-		return result.get();
-	}
-
-	private static <T> T bean(final String container, final Class<T> type) {
-		return WeldContainer.instance(container).select(type).get();
 	}
 
 	private RestServer rest(final int node) {
