@@ -23,13 +23,12 @@ import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
 import java.util.List;
 import mockit.Mocked;
+import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
-import net.jqwik.api.Assume;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
-import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.LongRange;
 import net.jqwik.api.constraints.Negative;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -58,6 +57,11 @@ public class EntryRefusedIntegrityTest extends BaseCodecTest<EntryRefused> {
 		return ChainArbitraries.entries();
 	}
 
+	@Provide
+	public Arbitrary<Integer> unknownAdmissionBytes() {
+		return Arbitraries.integers().between(Admission.values().length, 0xFF);
+	}
+
 	@Property(tries = 30)
 	public void entryRefused(@ForAll("chainIds") ChainId chainId, @ForAll("writers") WriterId writer,
 		@ForAll @LongRange(min = 0) long seq, @ForAll Admission admission, @Mocked ChannelHandlerContext context)
@@ -81,10 +85,8 @@ public class EntryRefusedIntegrityTest extends BaseCodecTest<EntryRefused> {
 	}
 
 	@Property(tries = 30)
-	public void decoderRefusesUnknownAdmissions(@ForAll @IntRange(max = 0xFF) int ordinal,
+	public void decoderRefusesUnknownAdmissions(@ForAll("unknownAdmissionBytes") int ordinal,
 		@Mocked ChannelHandlerContext context) {
-
-		Assume.that(ordinal >= Admission.values().length);
 
 		final ByteBuf in = Unpooled.buffer().writeZero(ChainId.SIZE + WriterId.SIZE).writeLong(0).writeByte(ordinal);
 
