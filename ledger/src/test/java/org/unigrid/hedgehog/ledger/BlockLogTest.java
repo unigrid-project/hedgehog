@@ -240,6 +240,16 @@ public class BlockLogTest {
 		}
 	}
 
+	/* These bytes are not the start of any record, as those of a cut one are */
+	@Example
+	public void shouldTreatAShortGarbageTailAsATornWrite() throws IOException {
+		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
+			append(logIn(fileSystem), block(1));
+			appendBytes(logIn(fileSystem), new byte[] { 0x7f, 1, 2 });
+			assertThat(read(logIn(fileSystem)), equalTo(List.of(block(1))));
+		}
+	}
+
 	@Example
 	public void shouldRefuseARecordThatChecksOutButDoesNotDecode() throws IOException {
 		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
