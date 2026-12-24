@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
+import org.unigrid.hedgehog.ledger.BallotBox.Equivocation;
 
 /* What a node passes on and what it holds against whoever sent it. Only what the node took in as new is passed on,
    and never back to where it came from, so a message that comes round again is no longer new and two honest nodes
@@ -48,8 +49,13 @@ final class Gossip {
 	static final int MESSAGE_COST = 2;
 
 	/* What the node did with an item: the actions it asks for, why it refused the item or empty if it took it in,
-	   whether to pass it on and what the sender owes for it */
-	record Receipt(List<Action> actions, Optional<String> rejection, boolean relay, int cost) {
+	   whether to pass it on, what the sender owes for it, and the ballots it brought to light in which a validator
+	   contradicts itself */
+	record Receipt(List<Action> actions, Optional<String> rejection, boolean relay, int cost,
+		List<Equivocation> equivocations) {
+		Receipt(List<Action> actions, Optional<String> rejection, boolean relay, int cost) {
+			this(actions, rejection, relay, cost, List.of());
+		}
 	}
 
 	private final LedgerNetwork network;
@@ -141,12 +147,21 @@ final class Gossip {
 	Receipt message(LedgerNode node, Message message) throws IOException {
 		final boolean fresh = !node.holds(message);
 		final long height = node.height();
+		final int known = node.evidence().size();
 		final List<Action> actions = node.onMessage(message);
 		final boolean moved = node.height() > height;
 		final boolean held = node.holds(message);
 		final boolean unheld = fresh && !held && !moved && heightOf(message) == height;
 
-		return new Receipt(actions, Optional.empty(), fresh && held, costOf(node.ledger(), message, unheld));
+		return new Receipt(actions, Optional.empty(), fresh && held, costOf(node.ledger(), message, unheld),
+			moved ? List.of() : equivocationsAfter(known, node));
+	}
+
+	/* The evidence of a height only grows, and the newest is last */
+	private static List<Equivocation> equivocationsAfter(int known, LedgerNode node) {
+		final List<Equivocation> evidence = node.evidence();
+
+		return evidence.subList(known, evidence.size());
 	}
 
 	private static int costOf(Ledger ledger, Message message, boolean unheld) {

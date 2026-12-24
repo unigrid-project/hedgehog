@@ -74,8 +74,12 @@ import org.slf4j.LoggerFactory;
 import org.unigrid.hedgehog.Hedgehog;
 import org.unigrid.hedgehog.common.model.ApplicationDirectory;
 import org.unigrid.hedgehog.jqwik.RestoreOptionsHook;
+import org.unigrid.hedgehog.ledger.Ballot;
 import org.unigrid.hedgehog.ledger.Block;
+import org.unigrid.hedgehog.ledger.BlockBatch;
 import org.unigrid.hedgehog.ledger.BlockLog;
+import org.unigrid.hedgehog.ledger.BlockRequest;
+import org.unigrid.hedgehog.ledger.Digests;
 import org.unigrid.hedgehog.ledger.Ed25519;
 import org.unigrid.hedgehog.ledger.Ledger;
 import org.unigrid.hedgehog.ledger.LedgerDriver;
@@ -83,6 +87,7 @@ import org.unigrid.hedgehog.ledger.LedgerDriver.Checkpoint;
 import org.unigrid.hedgehog.ledger.LedgerDriver.DriverOptions;
 import org.unigrid.hedgehog.ledger.LedgerGenesis;
 import org.unigrid.hedgehog.ledger.LedgerNetwork;
+import org.unigrid.hedgehog.ledger.LedgerPeer;
 import org.unigrid.hedgehog.ledger.SignState;
 import org.unigrid.hedgehog.ledger.SignStateFile;
 import org.unigrid.hedgehog.ledger.ValidatorSet;
@@ -257,6 +262,11 @@ public class LedgerServiceTest {
 		@SneakyThrows
 		void install() {
 			Files.move(written, watched, StandardCopyOption.REPLACE_EXISTING);
+		}
+
+		List<String> warningsOfTwoBallots() {
+			return List.copyOf(appender.list).stream().filter(event -> event.getLevel() == Level.WARN)
+				.map(ILoggingEvent::getFormattedMessage).filter(text -> text.contains("two ballots")).toList();
 		}
 
 		/* Where the files of the chain of the genesis are */
@@ -530,6 +540,78 @@ public class LedgerServiceTest {
 			Awaitility.await().during(Duration.ofMillis(1_500)).atMost(PATIENCE)
 				.until(() -> service.status().running() && !service.status().progressing());
 		}
+	}
+
+	/* One warning for each view and kind of ballot in which a validator contradicts itself, however often it does */
+	@Example
+	public void shouldWarnOnceOfEachTimeAValidatorSignsTwoBallots() {
+		try (Rig rig = Rig.ready()) {
+			hear(rig, List.of(ballot(rig, Ballot.Type.PREVOTE, 0, 1), ballot(rig, Ballot.Type.PREVOTE, 0, 2),
+				ballot(rig, Ballot.Type.PREVOTE, 0, 2), ballot(rig, Ballot.Type.PREVOTE, 0, 3),
+				ballot(rig, Ballot.Type.PRECOMMIT, 5, 1), ballot(rig, Ballot.Type.PRECOMMIT, 5, 0)));
+
+			assertThat(rig.warningsOfTwoBallots(), contains(
+				doubleSigning("PREVOTE", 0, hashOf(1), hashOf(2)),
+				doubleSigning("PRECOMMIT", 5, hashOf(1), "no block")));
+		}
+	}
+
+	@Example
+	public void shouldNotWarnOfAValidatorThatSaysOneThingInEachView() {
+		try (Rig rig = Rig.ready()) {
+			final Ballot real = ballot(rig, Ballot.Type.PREVOTE, 0, 2);
+			final Ballot forged = new Ballot(real.type(), real.height(), real.view(), real.blockHash(),
+				real.validator(), new byte[real.signature().length]);
+
+			hear(rig, List.of(ballot(rig, Ballot.Type.PREVOTE, 0, 1), ballot(rig, Ballot.Type.PREVOTE, 0, 1), forged,
+				ballot(rig, Ballot.Type.PRECOMMIT, 0, 2), ballot(rig, Ballot.Type.PREVOTE, 1, 2)));
+
+			assertThat(rig.warningsOfTwoBallots(), empty());
+		}
+	}
+
+	/* A node that only follows hears the ballots of the only validator, and has dealt with all of them on return */
+	private static void hear(final Rig rig, final List<Ballot> ballots) {
+		final LedgerService service = rig.started(false);
+
+		eventually(() -> service.height().isPresent());
+		ballots.forEach(ballot -> rig.attached.onMessage(LoudPeer.PEER, ballot, 200));
+		eventually(() -> rig.attached.queuedInbound() == 0);
+		submitted(service, rig.vote(1));
+	}
+
+	private enum LoudPeer implements LedgerPeer {
+		PEER;
+
+		@Override
+		public String id() {
+			return name();
+		}
+
+		@Override
+		public void send(final Object wire) {
+			/* Nothing the node says is of interest */
+		}
+
+		@Override
+		public CompletableFuture<BlockBatch> request(final BlockRequest request) {
+			return new CompletableFuture<>();
+		}
+	}
+
+	private static String doubleSigning(final String type, final int view, final String first, final String second) {
+		return "Validator " + Ed25519.publicKey(SEED) + " signed two ballots of type " + type + " at height 1 in view "
+			+ view + ": for " + first + " and for " + second;
+	}
+
+	private static String hashOf(final int block) {
+		return HexFormat.of().formatHex(Digests.sha512(new byte[] {(byte) block}));
+	}
+
+	/* For block 0, which is no block, or for one that nobody has seen */
+	private static Ballot ballot(final Rig rig, final Ballot.Type type, final int view, final int block) {
+		return Ballot.signed(type, SEED, HexFormat.of().parseHex(GenesisFile.chainIdHex(rig.genesis)), 1, view,
+			block == 0 ? null : HexFormat.of().parseHex(hashOf(block)));
 	}
 
 	/* A key that no validator of the genesis has gives a node that follows the chain, whatever the driver does with it */

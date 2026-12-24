@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -39,6 +40,7 @@ import org.unigrid.hedgehog.ledger.Action.Broadcast;
 import org.unigrid.hedgehog.ledger.Action.Decide;
 import org.unigrid.hedgehog.ledger.Action.Schedule;
 import org.unigrid.hedgehog.ledger.Door.Admission;
+import org.unigrid.hedgehog.ledger.BallotBox.Equivocation;
 import org.unigrid.hedgehog.ledger.Gossip.Receipt;
 import org.unigrid.hedgehog.ledger.PeerLimiter.Kind;
 import org.unigrid.hedgehog.ledger.Scheduler.Cancellable;
@@ -526,7 +528,24 @@ public final class LedgerDriver implements Closeable {
 			account(item.from().id(), item.kind(), receipt);
 		}
 
+		receipt.equivocations().forEach(LedgerDriver::warn);
 		perform(receipt.actions(), item);
+	}
+
+	/* The engine keeps the first contradiction of a validator in each view and kind of ballot, so there is one warning
+	   for each of those. Nothing else becomes of it, and it is up to the operators to act: a key that signs two
+	   ballots is in use in two places, or in the wrong hands. */
+	private static void warn(Equivocation equivocation) {
+		final Ballot first = equivocation.first();
+
+		log.atWarn().addArgument(first.validator()).addArgument(first.type()).addArgument(first.height())
+			.addArgument(first.view()).addArgument(() -> blockOf(first))
+			.addArgument(() -> blockOf(equivocation.second()))
+			.log("Validator {} signed two ballots of type {} at height {} in view {}: for {} and for {}");
+	}
+
+	private static String blockOf(Ballot ballot) {
+		return ballot.isNil() ? "no block" : HexFormat.of().formatHex(ballot.blockHash());
 	}
 
 	/* A message of the engine or a heartbeat that the node took in as new is one that a validator signed, as the node
