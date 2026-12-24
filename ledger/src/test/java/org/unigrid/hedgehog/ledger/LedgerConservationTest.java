@@ -70,7 +70,7 @@ public class LedgerConservationTest {
 
 	/* The policy of the node lets everything into a block it makes and then refuses all of it, which changes nothing: a
 	   certified block stands whatever the policy of a node is */
-	@Property(tries = 70, edgeCases = EdgeCasesMode.NONE)
+	@Property(tries = 100, edgeCases = EdgeCasesMode.NONE)
 	public void shouldHoldWhatTheMoneyRulesSayWhateverIsSent(@ForAll("chains") LedgerScript script) {
 		final AtomicBoolean open = new AtomicBoolean();
 		final LedgerState state = script.state(TestAuthority.open().withMints((mint, time) -> open.get())
