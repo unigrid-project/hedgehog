@@ -18,10 +18,7 @@
 
 package org.unigrid.hedgehog.producer;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.HashSet;
 import java.util.List;
@@ -44,7 +41,7 @@ import org.apache.commons.lang3.reflect.FieldUtils;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
-import org.slf4j.LoggerFactory;
+import org.unigrid.hedgehog.jqwik.Logged;
 import org.unigrid.hedgehog.model.option.PreviewMockUp;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.gridnode.Gridnode;
@@ -155,24 +152,8 @@ public class ChainProducerTest {
 		assertThat(reason, settingsAfter(change), equalTo(Optional.empty()));
 	}
 
-	/* The module descriptor reads logback-classic only, so the in-memory appender of logback-core is out of reach */
 	private static List<String> warningsWhile(final Runnable action) {
-		ChainProducerTest.class.getModule()
-			.addReads(ModuleLayer.boot().findModule("ch.qos.logback.core").orElseThrow());
-
-		final Logger logger = (Logger) LoggerFactory.getLogger(ChainProducer.class);
-		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
-
-		appender.start();
-		logger.addAppender(appender);
-
-		try {
-			action.run();
-		} finally {
-			logger.detachAppender(appender);
-		}
-
-		return appender.list.stream().filter(event -> event.getLevel() == Level.WARN)
+		return Logged.warningsWhile(ChainProducer.class, action::run).stream()
 			.map(ILoggingEvent::getFormattedMessage).toList();
 	}
 

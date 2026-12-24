@@ -27,7 +27,9 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.SneakyThrows;
@@ -36,6 +38,7 @@ import mockit.MockUp;
 import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
 import org.unigrid.hedgehog.model.Network;
+import org.unigrid.hedgehog.model.crypto.CheckMeter;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
 
@@ -181,6 +184,28 @@ public final class BoardKeysFixture {
 		}
 
 		return chain;
+	}
+
+	/* A key made here, which is then the only one that the node trusts */
+	@SneakyThrows
+	public static Signature trustedKey() {
+		final Signature signature = new Signature();
+
+		new MockUp<NetworkKey>() {
+			@Mock public String[] getPublicKeys() {
+				return new String[] { signature.getPublicKey() };
+			}
+		};
+
+		return signature;
+	}
+
+	/* How many checks of a signature the work asks for */
+	public static int checksOf(BooleanSupplier work) {
+		final AtomicInteger checks = new AtomicInteger();
+
+		CheckMeter.charging(() -> checks.incrementAndGet() > 0, work::getAsBoolean);
+		return checks.get();
 	}
 
 	/* A test after which the node goes by the keys of the release again */

@@ -18,10 +18,7 @@
 
 package org.unigrid.hedgehog.model.spork;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -40,8 +37,8 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
-import org.slf4j.LoggerFactory;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
+import static org.unigrid.hedgehog.jqwik.Logged.warningsWhile;
 import org.unigrid.hedgehog.model.crypto.ChecksSpentException;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
@@ -106,7 +103,7 @@ public class SporkCheckFailureTest implements BoardKeysFixture.TwoKeysBuiltIn {
 
 		unknown.setType((short) 0);
 
-		assertThat(warningsWhile(() -> {
+		assertThat(warningsWhile(GridSpork.class, () -> {
 			assertThat(unknown.isTakenByTheNetwork(), is(false));
 			assertThat(unknown.wasTakenByTheNetwork(), is(false));
 		}), empty());
@@ -117,7 +114,8 @@ public class SporkCheckFailureTest implements BoardKeysFixture.TwoKeysBuiltIn {
 		final GridSpork spork = supplyBy(key(0), key(1));
 
 		NetworkKey.install(NetworkKey.getActiveKeys().after(List.of("not a key")));
-		assertThat(warningsWhile(() -> assertThat(spork.isTakenByTheNetwork(), is(false))), empty());
+		assertThat(warningsWhile(GridSpork.class, () -> assertThat(spork.isTakenByTheNetwork(), is(false))),
+			empty());
 	}
 
 	@Example
@@ -125,7 +123,8 @@ public class SporkCheckFailureTest implements BoardKeysFixture.TwoKeysBuiltIn {
 		final GridSpork spork = supplyBy(key(0), key(1));
 
 		failSignerOf(spork, ChecksSpentException::new);
-		assertThat(warningsWhile(() -> assertThat(spork.isTakenByTheNetwork(), is(false))), empty());
+		assertThat(warningsWhile(GridSpork.class, () -> assertThat(spork.isTakenByTheNetwork(), is(false))),
+			empty());
 	}
 
 	@Example
@@ -134,7 +133,7 @@ public class SporkCheckFailureTest implements BoardKeysFixture.TwoKeysBuiltIn {
 
 		failLogOf(spork, () -> new IllegalStateException(DETAIL));
 
-		final List<String> warnings = messagesOf(warningsWhile(() ->
+		final List<String> warnings = messagesOf(warningsWhile(GridSpork.class, () ->
 			assertThat(spork.isTakenByTheNetwork(), is(false))
 		));
 
@@ -147,7 +146,7 @@ public class SporkCheckFailureTest implements BoardKeysFixture.TwoKeysBuiltIn {
 		final GridSpork unknown = supplyBy(key(0), key(1));
 
 		unknown.setType((short) 0);
-		assertThat(warningsWhile(() -> assertStandsForNothing(unknown)), empty());
+		assertThat(warningsWhile(GridSpork.class, () -> assertStandsForNothing(unknown)), empty());
 	}
 
 	@Example
@@ -155,7 +154,7 @@ public class SporkCheckFailureTest implements BoardKeysFixture.TwoKeysBuiltIn {
 		final GridSpork spork = supplyBy(key(0), key(1));
 
 		NetworkKey.install(NetworkKey.getActiveKeys().after(List.of("not a key")));
-		assertThat(warningsWhile(() -> assertStandsForNothing(spork)), empty());
+		assertThat(warningsWhile(GridSpork.class, () -> assertStandsForNothing(spork)), empty());
 	}
 
 	/* No standing is worked out of checks that were not paid for, so the next read checks again */
@@ -174,7 +173,8 @@ public class SporkCheckFailureTest implements BoardKeysFixture.TwoKeysBuiltIn {
 
 		failSignerOf(spork, () -> new IllegalStateException(DETAIL));
 
-		final List<String> warnings = messagesOf(warningsWhile(() -> assertStandsForNothing(spork)));
+		final List<String> warnings = messagesOf(warningsWhile(GridSpork.class,
+			() -> assertStandsForNothing(spork)));
 
 		assertThat(warnings, contains(containsString(IllegalStateException.class.getName())));
 		assertThat(warnings, contains(not(containsString(DETAIL))));
@@ -187,25 +187,5 @@ public class SporkCheckFailureTest implements BoardKeysFixture.TwoKeysBuiltIn {
 
 	private static List<String> messagesOf(List<ILoggingEvent> warnings) {
 		return warnings.stream().map(ILoggingEvent::getFormattedMessage).toList();
-	}
-
-	/* What the spork warns about while the action runs, read as ChainOutboxTest#warningsWhile reads the outbox's */
-	private static List<ILoggingEvent> warningsWhile(Runnable action) {
-		SporkCheckFailureTest.class.getModule().addReads(ModuleLayer.boot().findModule("ch.qos.logback.core")
-			.orElseThrow());
-
-		final Logger logger = (Logger) LoggerFactory.getLogger(GridSpork.class);
-		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
-
-		appender.start();
-		logger.addAppender(appender);
-
-		try {
-			action.run();
-		} finally {
-			logger.detachAppender(appender);
-		}
-
-		return appender.list.stream().filter(event -> event.getLevel().isGreaterOrEqual(Level.WARN)).toList();
 	}
 }

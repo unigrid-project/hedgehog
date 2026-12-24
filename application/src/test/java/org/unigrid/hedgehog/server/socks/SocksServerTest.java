@@ -18,10 +18,7 @@
 
 package org.unigrid.hedgehog.server.socks;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.bootstrap.ServerBootstrapConfig;
 import io.netty.channel.Channel;
@@ -66,7 +63,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
-import org.slf4j.LoggerFactory;
+import static org.unigrid.hedgehog.jqwik.Logged.warningsWhile;
 import org.unigrid.hedgehog.model.option.SocksOptions;
 import org.unigrid.hedgehog.jqwik.Expect;
 import org.unigrid.hedgehog.proxy.socks.Tunnel;
@@ -101,26 +98,6 @@ public class SocksServerTest extends BaseServerTest {
 
 		group.setAccessible(true);
 		return (EventLoopGroup) group.get(server);
-	}
-
-	/* The module descriptor reads logback-classic only, so the in-memory appender of logback-core is out of reach */
-	private static List<ILoggingEvent> warningsWhile(Expect.Action action) throws Throwable {
-		SocksServerTest.class.getModule()
-			.addReads(ModuleLayer.boot().findModule("ch.qos.logback.core").orElseThrow());
-
-		final Logger logger = (Logger) LoggerFactory.getLogger(SocksServer.class);
-		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
-
-		appender.start();
-		logger.addAppender(appender);
-
-		try {
-			action.run();
-		} finally {
-			logger.detachAppender(appender);
-		}
-
-		return appender.list.stream().filter(event -> event.getLevel().isGreaterOrEqual(Level.WARN)).toList();
 	}
 
 	private static void startAndStop(String host) throws ReflectiveOperationException {
@@ -224,9 +201,9 @@ public class SocksServerTest extends BaseServerTest {
 
 	@Example
 	public void shouldWarnOnlyWhenListeningBeyondLoopback() throws Throwable {
-		final List<ILoggingEvent> beyond = warningsWhile(() -> startAndStop(EVERY_INTERFACE));
+		final List<ILoggingEvent> beyond = warningsWhile(SocksServer.class, () -> startAndStop(EVERY_INTERFACE));
 
-		assertThat(warningsWhile(() -> startAndStop(LOOPBACK)), empty());
+		assertThat(warningsWhile(SocksServer.class, () -> startAndStop(LOOPBACK)), empty());
 		assertThat(beyond, hasSize(1));
 		assertThat(beyond.get(0).getFormattedMessage(), containsString("asks for no credentials"));
 	}

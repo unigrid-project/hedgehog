@@ -29,7 +29,6 @@ import static org.hamcrest.Matchers.is;
 import org.unigrid.hedgehog.jqwik.MockitHook;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 
 /* What a spork remembers of the check of its head holds for the signatures it was checked with, and not for whatever
    the arrays they came in hold later. The release builds in keys 0 and 1. */

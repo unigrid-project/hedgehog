@@ -18,10 +18,7 @@
 
 package org.unigrid.hedgehog.service.chain;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import io.netty.channel.Channel;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
@@ -60,8 +57,8 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.unigrid.hedgehog.jqwik.Logged.warningsWhile;
 import static org.unigrid.hedgehog.service.chain.ChainFleet.awaitIn;
-import org.slf4j.LoggerFactory;
 import org.unigrid.hedgehog.jqwik.Expect;
 import org.unigrid.hedgehog.model.network.packet.ChainEntry;
 import org.unigrid.hedgehog.model.network.packet.ChainStem;
@@ -237,26 +234,6 @@ public class ChainOutboxTest {
 			thread.setDaemon(true);
 			return thread;
 		});
-	}
-
-	/* What the outbox warns about while the action runs, read as ChainFleet#warningsWhile reads the host's */
-	private static List<ILoggingEvent> warningsWhile(final Runnable action) {
-		ChainOutboxTest.class.getModule().addReads(ModuleLayer.boot().findModule("ch.qos.logback.core")
-			.orElseThrow());
-
-		final Logger logger = (Logger) LoggerFactory.getLogger(ChainOutbox.class);
-		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
-
-		appender.start();
-		logger.addAppender(appender);
-
-		try {
-			action.run();
-		} finally {
-			logger.detachAppender(appender);
-		}
-
-		return appender.list.stream().filter(event -> event.getLevel().isGreaterOrEqual(Level.WARN)).toList();
 	}
 
 	@Provide
@@ -596,7 +573,7 @@ public class ChainOutboxTest {
 	public void takesNothingMoreOnceItsChainIsGoneOrWillNeverTakeAnEntry() {
 		for (final Admission answer : ENDING) {
 			final Scripted scripted = Scripted.answering(answer);
-			final List<ILoggingEvent> warnings = warningsWhile(() -> {
+			final List<ILoggingEvent> warnings = warningsWhile(ChainOutbox.class, () -> {
 				scripted.accept(0, 2);
 				scripted.host().pauses().pause(EntryRefused.of(FEED.get(0), Admission.FULL));
 
@@ -620,7 +597,7 @@ public class ChainOutboxTest {
 	public void dropsWhatWaitedOnceItsChainIsGoneOrWillNeverTakeTheFirst() {
 		for (final Admission answer : ENDING) {
 			final Scripted scripted = Scripted.answering(Admission.FULL, answer);
-			final List<ILoggingEvent> warnings = warningsWhile(() -> {
+			final List<ILoggingEvent> warnings = warningsWhile(ChainOutbox.class, () -> {
 				scripted.accept(0, 3);
 				scripted.outbox().tick();
 				scripted.accept(3, 5);
@@ -686,7 +663,7 @@ public class ChainOutboxTest {
 	@Example
 	public void waitsWithAnEntryTheHostFailedToTakeAndSaysOnlyWhatFailed() {
 		final Scripted scripted = Scripted.answering(throwingFirst());
-		final List<ILoggingEvent> warnings = warningsWhile(() -> scripted.accept(0, 2));
+		final List<ILoggingEvent> warnings = warningsWhile(ChainOutbox.class, () -> scripted.accept(0, 2));
 
 		assertThat(warnings.stream().map(ILoggingEvent::getFormattedMessage).toList(),
 			contains("Posting an entry of this node failed with java.lang.IllegalStateException"));

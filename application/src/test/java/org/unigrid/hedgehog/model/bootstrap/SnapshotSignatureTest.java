@@ -21,6 +21,7 @@ package org.unigrid.hedgehog.model.bootstrap;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.trustedKey;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -31,14 +32,11 @@ import java.util.Arrays;
 import java.util.Collections;
 import lombok.Cleanup;
 import lombok.SneakyThrows;
-import mockit.Mock;
-import mockit.MockUp;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.Size;
-import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.model.crypto.SigningException;
 
@@ -278,19 +276,6 @@ public class SnapshotSignatureTest {
 
 		ByteBuffer.wrap(contents, offset, Integer.BYTES).putInt(length);
 		Files.write(snapshot, contents);
-	}
-
-	@SneakyThrows
-	private static Signature trustedKey() {
-		final Signature signature = new Signature();
-
-		new MockUp<NetworkKey>() {
-			@Mock public String[] getPublicKeys() {
-				return new String[] { signature.getPublicKey() };
-			}
-		};
-
-		return signature;
 	}
 
 	@SneakyThrows

@@ -21,8 +21,6 @@ package org.unigrid.hedgehog.model.spork;
 import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.BooleanSupplier;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
@@ -34,12 +32,12 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import org.unigrid.hedgehog.jqwik.MockitHook;
-import org.unigrid.hedgehog.model.crypto.CheckMeter;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.KEYS;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
+import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.checksOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 
 /* The signers of the next version of a spork are most likely those of the version before it and of its proposal, so
@@ -59,13 +57,6 @@ public class LikelySignersTest {
 	public void after() {
 		NetworkKey.reset();
 		LikelySigners.forget();
-	}
-
-	private static int checksOf(BooleanSupplier work) {
-		final AtomicInteger checks = new AtomicInteger();
-
-		CheckMeter.charging(() -> checks.incrementAndGet() > 0, work::getAsBoolean);
-		return checks.get();
 	}
 
 	@SneakyThrows

@@ -37,7 +37,6 @@ import org.unigrid.hedgehog.transport.handler.PublishSporkChannelHandler;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import org.unigrid.hedgehog.model.spork.SporkLag.Pool;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
-import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 
 /* One active key makes as many proposals as it likes, each of them genuine, and every node checks each one it is sent,
    so a proposal that is taken gives nothing back of what checking it cost, and a node takes no more than so many

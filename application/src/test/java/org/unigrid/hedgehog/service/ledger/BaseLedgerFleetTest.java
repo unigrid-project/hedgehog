@@ -18,17 +18,10 @@
 
 package org.unigrid.hedgehog.service.ledger;
 
-import jakarta.enterprise.inject.spi.CDI;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Objects;
-import mockit.Delegate;
-import mockit.Expectations;
 import net.jqwik.api.lifecycle.AfterContainer;
 import net.jqwik.api.lifecycle.BeforeTry;
-import org.jboss.weld.environment.se.WeldContainer;
 import org.unigrid.hedgehog.jqwik.Instances;
-import org.unigrid.hedgehog.model.option.NetOptions;
 import org.unigrid.hedgehog.server.BaseServerTest;
 
 /* The base of a test on a fleet of ledger nodes. The fleet is started by the first example that asks for it and is
@@ -39,8 +32,6 @@ import org.unigrid.hedgehog.server.BaseServerTest;
 public abstract class BaseLedgerFleetTest extends BaseServerTest {
 	private static LedgerFleet fleet;
 	private static Throwable failure;
-
-	private final Map<String, Integer> ports = new HashMap<>();
 
 	@Override
 	protected boolean isolateContainers() {
@@ -90,18 +81,7 @@ public abstract class BaseLedgerFleetTest extends BaseServerTest {
 	   hello. Each container is given the port of its own server. */
 	@BeforeTry
 	void giveEachContainerItsOwnPort() {
-		for (int i = 0; i < servers().size(); i++) {
-			ports.put(containerName(i), servers().get(i).getP2p().getPort());
-		}
-
-		new Expectations() {{
-			NetOptions.getPort(); minTimes = 0;
-			result = new Delegate<Integer>() {
-				int port() {
-					return ports.get(((WeldContainer) CDI.current()).getId());
-				}
-			};
-		}};
+		recordAPortForEachContainer();
 	}
 
 	@BeforeTry

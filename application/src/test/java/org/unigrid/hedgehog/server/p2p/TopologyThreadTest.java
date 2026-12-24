@@ -19,10 +19,8 @@
 package org.unigrid.hedgehog.server.p2p;
 
 import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.IThrowableProxy;
-import ch.qos.logback.core.read.ListAppender;
 import io.netty.channel.Channel;
 import io.netty.channel.embedded.EmbeddedChannel;
 import jakarta.inject.Inject;
@@ -52,7 +50,7 @@ import net.jqwik.api.lifecycle.BeforeTry;
 import static org.awaitility.Awaitility.*;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
-import org.slf4j.LoggerFactory;
+import static org.unigrid.hedgehog.jqwik.Logged.loggedWhile;
 import org.unigrid.hedgehog.client.p2p.P2PClient;
 import org.unigrid.hedgehog.model.option.NetOptions;
 import org.unigrid.hedgehog.model.option.RestOptions;
@@ -411,7 +409,7 @@ public class TopologyThreadTest extends BaseMockedWeldTest {
 		quickRounds();
 
 		final AtomicInteger rounds = roundsFailingFirst(failure);
-		final List<ILoggingEvent> logged = loggedWhile(() -> {
+		final List<ILoggingEvent> logged = loggedWhile(TopologyThread.class, () -> {
 			topologyThread.start();
 			await().until(rounds::get, greaterThanOrEqualTo(2));
 		});
@@ -483,29 +481,6 @@ public class TopologyThreadTest extends BaseMockedWeldTest {
 
 		topologyThread.start();
 		assertThat(topologyThread.join(STOP_WAIT), is(true));
-	}
-
-	/* The module descriptor reads logback-classic only, so the in-memory appender of logback-core is out of reach */
-	private static List<ILoggingEvent> loggedWhile(Runnable action) {
-		TopologyThreadTest.class.getModule()
-			.addReads(ModuleLayer.boot().findModule("ch.qos.logback.core").orElseThrow());
-
-		final Logger logger = (Logger) LoggerFactory.getLogger(TopologyThread.class);
-		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
-
-		appender.start();
-		logger.addAppender(appender);
-
-		try {
-			action.run();
-		} finally {
-			logger.detachAppender(appender);
-		}
-
-		/* The appender takes events under its own lock, which the thread under test may still hold */
-		synchronized (appender) {
-			return List.copyOf(appender.list);
-		}
 	}
 
 	private static List<ILoggingEvent> warnings(List<ILoggingEvent> logged) {

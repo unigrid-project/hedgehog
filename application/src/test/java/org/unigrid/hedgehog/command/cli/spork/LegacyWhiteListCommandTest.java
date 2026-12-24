@@ -47,7 +47,6 @@ import org.unigrid.hedgehog.command.cli.SporkCommands;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.PROPOSER;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.submitted;
 import static org.unigrid.hedgehog.command.cli.SporkCommands.subcommand;
-import static org.unigrid.hedgehog.command.cli.SporkCommands.tree;
 import static org.unigrid.hedgehog.model.bootstrap.AddressSnapshots.addressOf;
 import org.unigrid.hedgehog.command.util.FakeSporkNode;
 import org.unigrid.hedgehog.command.util.RestCommandFixture;

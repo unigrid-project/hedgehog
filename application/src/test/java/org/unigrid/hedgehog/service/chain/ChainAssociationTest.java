@@ -18,10 +18,7 @@
 
 package org.unigrid.hedgehog.service.chain;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import io.netty.handler.codec.socksx.v5.Socks5AddressType;
 import io.netty.handler.codec.socksx.v5.Socks5CommandStatus;
 import io.netty.handler.codec.socksx.v5.Socks5CommandType;
@@ -57,7 +54,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
-import org.slf4j.LoggerFactory;
+import static org.unigrid.hedgehog.jqwik.Logged.warningsWhile;
 import org.unigrid.hedgehog.proxy.group.ProxySettings;
 import org.unigrid.hedgehog.proxy.session.Close;
 import org.unigrid.hedgehog.proxy.session.CloseReason;
@@ -280,26 +277,6 @@ public class ChainAssociationTest {
 		for (Thread thread : waiting) {
 			thread.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS));
 		}
-	}
-
-	/* What the tunnel warns about while the action runs */
-	private static List<ILoggingEvent> warningsWhile(final Runnable action) {
-		ChainAssociationTest.class.getModule().addReads(ModuleLayer.boot().findModule("ch.qos.logback.core")
-			.orElseThrow());
-
-		final Logger logger = (Logger) LoggerFactory.getLogger(ChainTunnel.class);
-		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
-
-		appender.start();
-		logger.addAppender(appender);
-
-		try {
-			action.run();
-		} finally {
-			logger.detachAppender(appender);
-		}
-
-		return appender.list.stream().filter(event -> event.getLevel().isGreaterOrEqual(Level.WARN)).toList();
 	}
 
 	/* The message of a failure may quote what the association carries, so only its class is logged */
@@ -602,7 +579,7 @@ public class ChainAssociationTest {
 			throw new IllegalStateException("The front end failed with " + REMOTE);
 		};
 
-		final List<ILoggingEvent> warnings = warningsWhile(() -> {
+		final List<ILoggingEvent> warnings = warningsWhile(ChainTunnel.class, () -> {
 			opened();
 			session.listener.received(new Datagram(ANSWERING, new byte[] { 1 }));
 			session.listener.received(new Datagram(ANSWERING, new byte[] { 2 }));
@@ -771,7 +748,7 @@ public class ChainAssociationTest {
 
 		stopped.shutdown();
 
-		final List<ILoggingEvent> warnings = warningsWhile(() -> broken.forEach(each -> {
+		final List<ILoggingEvent> warnings = warningsWhile(ChainTunnel.class, () -> broken.forEach(each -> {
 			final Heard failed = new Heard();
 
 			each.associate(Optional.empty(), failed);

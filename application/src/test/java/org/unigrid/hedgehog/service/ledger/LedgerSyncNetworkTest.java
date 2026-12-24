@@ -18,23 +18,17 @@
 
 package org.unigrid.hedgehog.service.ledger;
 
-import jakarta.enterprise.inject.spi.CDI;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import lombok.SneakyThrows;
-import mockit.Delegate;
-import mockit.Expectations;
 import net.jqwik.api.Property;
 import net.jqwik.api.ShrinkingMode;
 import net.jqwik.api.lifecycle.AfterTry;
 import net.jqwik.api.lifecycle.BeforeTry;
-import org.jboss.weld.environment.se.WeldContainer;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -47,7 +41,6 @@ import static org.unigrid.hedgehog.service.ledger.FleetContainers.bean;
 import static org.unigrid.hedgehog.service.ledger.FleetContainers.within;
 import org.unigrid.hedgehog.client.p2p.P2PClient;
 import org.unigrid.hedgehog.jqwik.Instances;
-import org.unigrid.hedgehog.model.option.NetOptions;
 import org.unigrid.hedgehog.ledger.Block;
 import org.unigrid.hedgehog.ledger.LedgerDriver.Checkpoint;
 import org.unigrid.hedgehog.ledger.LedgerDriver.DriverOptions;
@@ -83,7 +76,6 @@ public class LedgerSyncNetworkTest extends BaseServerTest {
 	private record Dial(Station from, P2PClient client, Node added) {
 	}
 
-	private final Map<String, Integer> ports = new HashMap<>();
 	private final List<Station> stations = new ArrayList<>();
 	private final List<Dial> dials = new ArrayList<>();
 
@@ -101,18 +93,7 @@ public class LedgerSyncNetworkTest extends BaseServerTest {
 	   and says it in its hello. Each container is given the port of its own server. */
 	@BeforeTry
 	private void giveEachContainerItsOwnPort() {
-		for (int i = 0; i < servers().size(); i++) {
-			ports.put(containerName(i), servers().get(i).getP2p().getPort());
-		}
-
-		new Expectations() {{
-			NetOptions.getPort(); minTimes = 0;
-			result = new Delegate<Integer>() {
-				int port() {
-					return ports.get(((WeldContainer) CDI.current()).getId());
-				}
-			};
-		}};
+		recordAPortForEachContainer();
 	}
 
 	@AfterTry

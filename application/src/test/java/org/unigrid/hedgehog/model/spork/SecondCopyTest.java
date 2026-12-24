@@ -22,8 +22,6 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.BooleanSupplier;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
@@ -33,11 +31,11 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
 import org.unigrid.hedgehog.jqwik.MockitHook;
-import org.unigrid.hedgehog.model.crypto.CheckMeter;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.spork.GridSpork.Type;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.change;
+import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.checksOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.rootOf;
@@ -46,13 +44,6 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.rootOf;
    bytes, so what verified once costs no check when it comes again, from any peer and in any copy */
 @AddLifecycleHook(value = MockitHook.class, propagateTo = PropagationMode.ALL_DESCENDANTS)
 public class SecondCopyTest implements BoardKeysFixture.KeysPutBack {
-	private static int checksOf(BooleanSupplier work) {
-		final AtomicInteger checks = new AtomicInteger();
-
-		CheckMeter.charging(() -> checks.incrementAndGet() > 0, work::getAsBoolean);
-		return checks.get();
-	}
-
 	@SneakyThrows
 	private static GridSpork version(GridSpork over, long maxSupply) {
 		final GridSpork spork = GridSpork.nextVersion(Type.MINT_SUPPLY, over, Optional.empty());

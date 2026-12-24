@@ -18,10 +18,7 @@
 
 package org.unigrid.hedgehog.service.chain;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
@@ -82,7 +79,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
-import org.slf4j.LoggerFactory;
+import static org.unigrid.hedgehog.jqwik.Logged.warningsWhile;
 import org.unigrid.hedgehog.jqwik.Expect;
 import org.unigrid.hedgehog.model.geo.CountryLookup;
 import org.unigrid.hedgehog.model.gridnode.Gridnode;
@@ -336,26 +333,6 @@ public class ChainClientTest {
 				}
 			}).toList();
 		}
-	}
-
-	/* What the client warns about while the action runs, read as ChainFleet#warningsWhile reads the host's */
-	private static List<ILoggingEvent> warningsWhile(final Runnable action) {
-		ChainClientTest.class.getModule().addReads(ModuleLayer.boot().findModule("ch.qos.logback.core")
-			.orElseThrow());
-
-		final Logger logger = (Logger) LoggerFactory.getLogger(ChainClient.class);
-		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
-
-		appender.start();
-		logger.addAppender(appender);
-
-		try {
-			action.run();
-		} finally {
-			logger.detachAppender(appender);
-		}
-
-		return appender.list.stream().filter(event -> event.getLevel().isGreaterOrEqual(Level.WARN)).toList();
 	}
 
 	private static ChainClient clientOf(final ChainFleet fleet, final CountryLookup countries,
@@ -1643,7 +1620,7 @@ public class ChainClientTest {
 			throw new IllegalStateException(FAILURE_DETAIL);
 		};
 
-		final List<ILoggingEvent> warnings = warningsWhile(() -> client.isCurrent(held));
+		final List<ILoggingEvent> warnings = warningsWhile(ChainClient.class, () -> client.isCurrent(held));
 
 		assertThat(warnings, hasSize(1));
 		assertThat(warnings.get(0).getFormattedMessage(), containsString(IllegalStateException.class.getName()));
@@ -1660,7 +1637,8 @@ public class ChainClientTest {
 
 		scripted.chainFails = true;
 
-		final List<ILoggingEvent> warnings = warningsWhile(() -> assertThat(client.isCurrent(held), is(false)));
+		final List<ILoggingEvent> warnings = warningsWhile(ChainClient.class,
+			() -> assertThat(client.isCurrent(held), is(false)));
 
 		assertThat(warnings, hasSize(1));
 		assertThat(warnings.get(0).getFormattedMessage(), containsString(IllegalStateException.class.getName()));

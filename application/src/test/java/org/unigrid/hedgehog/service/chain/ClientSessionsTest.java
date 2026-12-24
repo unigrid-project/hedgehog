@@ -18,10 +18,7 @@
 
 package org.unigrid.hedgehog.service.chain;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import io.netty.handler.codec.socksx.v5.Socks5AddressType;
 import io.netty.handler.codec.socksx.v5.Socks5CommandStatus;
 import io.netty.handler.codec.socksx.v5.Socks5CommandType;
@@ -63,7 +60,6 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
-import org.slf4j.LoggerFactory;
 import org.unigrid.hedgehog.model.network.packet.ChainEntry;
 import org.unigrid.hedgehog.model.network.packet.JoinChain;
 import org.unigrid.hedgehog.model.network.packet.LeaveChain;
@@ -85,6 +81,7 @@ import org.unigrid.hedgehog.proxy.session.SessionContext;
 import org.unigrid.hedgehog.proxy.session.SocksAddress;
 import org.unigrid.hedgehog.proxy.socks.TunnelFailure;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
+import static org.unigrid.hedgehog.jqwik.Logged.warningsWhile;
 
 public class ClientSessionsTest {
 	private static final String CLIENT = "client";
@@ -1203,26 +1200,6 @@ public class ClientSessionsTest {
 		assertThat(rig.fleet.host(CLIENT).chain(attachments.get(0).chainId()), equalTo(Optional.empty()));
 	}
 
-	/* What the sessions warn about while the action runs, read as ChainFleet#warningsWhile reads the host's */
-	private static List<ILoggingEvent> warningsWhile(final Runnable action) {
-		ClientSessionsTest.class.getModule().addReads(ModuleLayer.boot().findModule("ch.qos.logback.core")
-			.orElseThrow());
-
-		final Logger logger = (Logger) LoggerFactory.getLogger(ClientSessions.class);
-		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
-
-		appender.start();
-		logger.addAppender(appender);
-
-		try {
-			action.run();
-		} finally {
-			logger.detachAppender(appender);
-		}
-
-		return appender.list.stream().filter(event -> event.getLevel().isGreaterOrEqual(Level.WARN)).toList();
-	}
-
 	/* The sessions read the spork through a source the test sets, the members and the client through the fleet's */
 	private static Rig withSpork(final ChainFleet fleet, final AtomicReference<Optional<ProxySettings>> spork) {
 		return new Rig(fleet, fleet.clock::get, spork::get, new SecureRandom());
@@ -1367,7 +1344,7 @@ public class ClientSessionsTest {
 		turnTheEpoch(rig);
 		unreadable.set(true);
 
-		final List<ILoggingEvent> warnings = warningsWhile(() -> rig.after(0));
+		final List<ILoggingEvent> warnings = warningsWhile(ClientSessions.class, () -> rig.after(0));
 
 		assertThat(warnings, hasSize(1));
 		assertThat(warnings.get(0).getFormattedMessage(), containsString(IllegalStateException.class.getName()));

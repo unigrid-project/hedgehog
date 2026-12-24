@@ -18,10 +18,7 @@
 
 package org.unigrid.hedgehog.service.chain;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -50,7 +47,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
-import org.slf4j.LoggerFactory;
+import static org.unigrid.hedgehog.jqwik.Logged.warningsWhile;
 import org.unigrid.hedgehog.model.network.codec.ChainCodecs;
 import org.unigrid.hedgehog.model.network.packet.ChainEntry;
 import org.unigrid.hedgehog.model.network.packet.EntryRefused;
@@ -61,7 +58,6 @@ import org.unigrid.hedgehog.proxy.chain.ChainId;
 import org.unigrid.hedgehog.proxy.chain.Entry;
 import org.unigrid.hedgehog.proxy.chain.EntryCodec;
 import org.unigrid.hedgehog.proxy.chain.FeedWriter;
-import org.unigrid.hedgehog.proxy.chain.Tag;
 
 public class ChainHostFloodTest {
 	private static final int PACKET_SIZE = ChainCodecs.MAX_ENTRIES_PER_PACKET;
@@ -249,7 +245,7 @@ public class ChainHostFloodTest {
 
 		members.get(failing).failure = new IllegalStateException(FAILURE_DETAIL);
 
-		final List<ILoggingEvent> warnings = warningsWhile(() -> host.post(entry));
+		final List<ILoggingEvent> warnings = warningsWhile(ChainHost.class, () -> host.post(entry));
 
 		for (final ScriptedStream stream : members) {
 			assertThat(stream.writes, hasSize(1));
@@ -266,24 +262,6 @@ public class ChainHostFloodTest {
 	private static void readLogbackCore() {
 		ChainHostFloodTest.class.getModule()
 			.addReads(ModuleLayer.boot().findModule("ch.qos.logback.core").orElseThrow());
-	}
-
-	private static List<ILoggingEvent> warningsWhile(final Runnable action) {
-		readLogbackCore();
-
-		final Logger logger = (Logger) LoggerFactory.getLogger(ChainHost.class);
-		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
-
-		appender.start();
-		logger.addAppender(appender);
-
-		try {
-			action.run();
-		} finally {
-			logger.detachAppender(appender);
-		}
-
-		return appender.list.stream().filter(event -> event.getLevel().isGreaterOrEqual(Level.WARN)).toList();
 	}
 
 	@Example

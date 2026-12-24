@@ -19,9 +19,7 @@
 package org.unigrid.hedgehog.model.geo;
 
 import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -38,7 +36,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.unigrid.hedgehog.jqwik.Expect.assertThrows;
-import org.slf4j.LoggerFactory;
+import static org.unigrid.hedgehog.jqwik.Logged.loggedWhile;
 
 public class MmdbCountryLookupTest {
 	/* The fake country database of the MaxMind DB repository, whose networks are listed next to it there */
@@ -77,26 +75,6 @@ public class MmdbCountryLookupTest {
 			equalTo(new byte[SEPARATOR_BYTES]));
 		Arrays.fill(database, TREE_BYTES + SEPARATOR_BYTES, metadata, (byte) 0xFF);
 		return new MmdbCountryLookup(new ByteArrayInputStream(database));
-	}
-
-	/* The module descriptor reads logback-classic only, so the in-memory appender of logback-core is out of reach */
-	private static List<ILoggingEvent> loggedWhile(final Runnable action) {
-		MmdbCountryLookupTest.class.getModule()
-			.addReads(ModuleLayer.boot().findModule("ch.qos.logback.core").orElseThrow());
-
-		final Logger logger = (Logger) LoggerFactory.getLogger(MmdbCountryLookup.class);
-		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
-
-		appender.start();
-		logger.addAppender(appender);
-
-		try {
-			action.run();
-		} finally {
-			logger.detachAppender(appender);
-		}
-
-		return List.copyOf(appender.list);
 	}
 
 	@Example
@@ -165,14 +143,15 @@ public class MmdbCountryLookupTest {
 	@Example
 	public void saysOnceThatItsLookupsFail() {
 		final CountryLookup lookup = damaged();
-		final List<ILoggingEvent> logged = loggedWhile(() -> {
+		final List<ILoggingEvent> logged = loggedWhile(MmdbCountryLookup.class, () -> {
 			assertThat(lookup.countryOf(InetAddress.ofLiteral("89.160.20.112")), equalTo(Optional.empty()));
 			assertThat(lookup.countryOf(InetAddress.ofLiteral("2001:218::1")), equalTo(Optional.empty()));
 			assertThat(lookup.countryOf(InetAddress.ofLiteral("81.2.69.160")), equalTo(Optional.empty()));
 		});
 
 		assertThat(logged.stream().map(ILoggingEvent::getLevel).toList(), equalTo(List.of(Level.WARN)));
-		assertThat(loggedWhile(() -> damaged().countryOf(InetAddress.ofLiteral("89.160.20.112"))), hasSize(1));
+		assertThat(loggedWhile(MmdbCountryLookup.class,
+			() -> damaged().countryOf(InetAddress.ofLiteral("89.160.20.112"))), hasSize(1));
 	}
 
 	@Example

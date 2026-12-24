@@ -19,9 +19,7 @@
 package org.unigrid.hedgehog.producer;
 
 import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import com.google.common.jimfs.Configuration;
 import com.google.common.jimfs.Jimfs;
 import io.netty.handler.codec.socksx.v5.Socks5AddressType;
@@ -50,8 +48,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.sameInstance;
-import org.slf4j.LoggerFactory;
-import org.unigrid.hedgehog.jqwik.Expect;
+import static org.unigrid.hedgehog.jqwik.Logged.loggedWhile;
 import org.unigrid.hedgehog.model.geo.CountryLookup;
 import org.unigrid.hedgehog.model.geo.MmdbCountryLookup;
 import org.unigrid.hedgehog.model.geo.MmdbCountryLookupTest;
@@ -116,26 +113,6 @@ public class TunnelProducerTest {
 		});
 
 		return heard;
-	}
-
-	/* The module descriptor reads logback-classic only, so the in-memory appender of logback-core is out of reach */
-	private static List<ILoggingEvent> loggedWhile(final Expect.Action action) throws Throwable {
-		TunnelProducerTest.class.getModule()
-			.addReads(ModuleLayer.boot().findModule("ch.qos.logback.core").orElseThrow());
-
-		final Logger logger = (Logger) LoggerFactory.getLogger(TunnelProducer.class);
-		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
-
-		appender.start();
-		logger.addAppender(appender);
-
-		try {
-			action.run();
-		} finally {
-			logger.detachAppender(appender);
-		}
-
-		return List.copyOf(appender.list);
 	}
 
 	private static List<Level> levels(final List<ILoggingEvent> logged) {
@@ -220,8 +197,9 @@ public class TunnelProducerTest {
 	@SneakyThrows
 	public void knowsNoCountryWithoutAGeoipDatabaseAndSaysSoOnce() {
 		try (FileSystem fs = Jimfs.newFileSystem(Configuration.unix())) {
-			final List<ILoggingEvent> logged = loggedWhile(() -> assertThat(TunnelProducer.countryLookup(
-				fs.getPath(GEOIP)), sameInstance(CountryLookup.NONE)));
+			final List<ILoggingEvent> logged = loggedWhile(TunnelProducer.class,
+				() -> assertThat(TunnelProducer.countryLookup(
+					fs.getPath(GEOIP)), sameInstance(CountryLookup.NONE)));
 
 			assertThat(levels(logged), equalTo(List.of(Level.INFO)));
 		}
@@ -242,8 +220,9 @@ public class TunnelProducerTest {
 				channel.write(ByteBuffer.wrap(new byte[1]), MmdbCountryLookup.MAX_BYTES);
 			}
 
-			final List<ILoggingEvent> logged = loggedWhile(() -> assertThat(TunnelProducer.countryLookup(database),
-				sameInstance(CountryLookup.NONE)));
+			final List<ILoggingEvent> logged = loggedWhile(TunnelProducer.class,
+				() -> assertThat(TunnelProducer.countryLookup(database),
+					sameInstance(CountryLookup.NONE)));
 
 			assertThat(levels(logged), equalTo(List.of(Level.WARN)));
 			assertThat(logged.get(0).getFormattedMessage(), containsString(GEOIP));
@@ -264,8 +243,9 @@ public class TunnelProducerTest {
 			Files.createDirectories(database.getParent());
 			Files.write(database, metadata);
 
-			final List<ILoggingEvent> logged = loggedWhile(() -> assertThat(TunnelProducer.countryLookup(database),
-				sameInstance(CountryLookup.NONE)));
+			final List<ILoggingEvent> logged = loggedWhile(TunnelProducer.class,
+				() -> assertThat(TunnelProducer.countryLookup(database),
+					sameInstance(CountryLookup.NONE)));
 
 			assertThat(levels(logged), equalTo(List.of(Level.WARN)));
 			assertThat(logged.get(0).getFormattedMessage(), containsString(GEOIP));
@@ -281,8 +261,9 @@ public class TunnelProducerTest {
 			Files.createDirectories(database.getParent());
 			Files.write(database, new byte[64]);
 
-			final List<ILoggingEvent> logged = loggedWhile(() -> assertThat(TunnelProducer.countryLookup(database),
-				sameInstance(CountryLookup.NONE)));
+			final List<ILoggingEvent> logged = loggedWhile(TunnelProducer.class,
+				() -> assertThat(TunnelProducer.countryLookup(database),
+					sameInstance(CountryLookup.NONE)));
 
 			assertThat(levels(logged), equalTo(List.of(Level.WARN)));
 		}

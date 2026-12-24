@@ -43,6 +43,7 @@ import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.publicKeysOf;
+import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.trustedKey;
 
 public class BootstrapSnapshotTest implements BoardKeysFixture.KeysPutBack {
 	@Example
@@ -286,19 +287,6 @@ public class BootstrapSnapshotTest implements BoardKeysFixture.KeysPutBack {
 	public void shouldReportNoReaderWhenThereIsNoSnapshot() {
 		assertThat(new BootstrapSnapshot(Path.of("/nonexistent/bootstrap.dat"))
 			.getReader().isPresent(), equalTo(false));
-	}
-
-	@SneakyThrows
-	private static Signature trustedKey() {
-		final Signature signature = new Signature();
-
-		new MockUp<NetworkKey>() {
-			@Mock public String[] getPublicKeys() {
-				return new String[] { signature.getPublicKey() };
-			}
-		};
-
-		return signature;
 	}
 
 	@SneakyThrows

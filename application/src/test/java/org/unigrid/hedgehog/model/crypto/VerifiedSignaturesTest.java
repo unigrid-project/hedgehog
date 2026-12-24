@@ -19,8 +19,6 @@
 package org.unigrid.hedgehog.model.crypto;
 
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import lombok.SneakyThrows;
 import net.jqwik.api.Example;
@@ -29,6 +27,7 @@ import org.unigrid.hedgehog.model.spork.BoardKeysFixture;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
+import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.checksOf;
 
 /* A signature of a board key that verified is never checked again, whichever way it is checked, over what it signs or
    over the digest of that, while one that did not verify is checked each time, as anyone can make another, and so is
@@ -36,13 +35,6 @@ import static org.unigrid.hedgehog.command.util.KeyArbitraries.newKey;
 public class VerifiedSignaturesTest implements BoardKeysFixture.KeysPutBack {
 	private static final byte[] DATA = "a spork".getBytes(StandardCharsets.UTF_8);
 	private static final Signature SIGNER = newKey();
-
-	private static int checksOf(BooleanSupplier work) {
-		final AtomicInteger checks = new AtomicInteger();
-
-		CheckMeter.charging(() -> checks.incrementAndGet() > 0, work::getAsBoolean);
-		return checks.get();
-	}
 
 	@SneakyThrows
 	private static boolean verifiesDigest(byte[] signature) {

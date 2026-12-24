@@ -20,8 +20,6 @@ package org.unigrid.hedgehog.model.spork;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.BooleanSupplier;
 import net.jqwik.api.Example;
 import net.jqwik.api.lifecycle.AddLifecycleHook;
 import net.jqwik.api.lifecycle.AfterTry;
@@ -30,12 +28,12 @@ import net.jqwik.api.lifecycle.PropagationMode;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import org.unigrid.hedgehog.jqwik.MockitHook;
-import org.unigrid.hedgehog.model.crypto.CheckMeter;
 import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.asReleased;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.buildIn;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.chainOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.change;
+import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.checksOf;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.key;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.keys;
 import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.rootOf;
@@ -62,13 +60,6 @@ public class BoardKeysPinTest {
 		NetworkKey.reset();
 		BoardKeyChain.forget();
 		asReleased();
-	}
-
-	private static int checksOf(BooleanSupplier work) {
-		final AtomicInteger checks = new AtomicInteger();
-
-		CheckMeter.charging(() -> checks.incrementAndGet() > 0, work::getAsBoolean);
-		return checks.get();
 	}
 
 	private List<KeyChange> grown(List<KeyChange> chain, int length) {

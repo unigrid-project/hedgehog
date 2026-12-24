@@ -18,8 +18,12 @@
 
 package org.unigrid.hedgehog.server;
 
+import jakarta.enterprise.inject.spi.CDI;
 import jakarta.inject.Inject;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import mockit.Delegate;
 import mockit.Expectations;
 import mockit.Mocked;
 import net.jqwik.api.constraints.IntRange;
@@ -29,6 +33,7 @@ import net.jqwik.api.ForAll;
 import net.jqwik.api.Provide;
 import net.jqwik.api.lifecycle.BeforeContainer;
 import net.jqwik.api.lifecycle.BeforeTry;
+import org.jboss.weld.environment.se.WeldContainer;
 import org.unigrid.hedgehog.model.option.LedgerOptions;
 import org.unigrid.hedgehog.model.option.NetOptions;
 import org.unigrid.hedgehog.model.option.PreviewMockUp;
@@ -110,5 +115,23 @@ public class BaseServerTest extends BaseMockedWeldTest {
 				TestServer.mockProperties(server, runsRest());
 			}
 		}
+	}
+
+	/* Only for tests that isolate their containers: each reads the port of its own server from the one NetOptions */
+	protected final void recordAPortForEachContainer() {
+		final Map<String, Integer> ports = new HashMap<>();
+
+		for (int i = 0; i < servers().size(); i++) {
+			ports.put(containerName(i), servers().get(i).getP2p().getPort());
+		}
+
+		new Expectations() {{
+			NetOptions.getPort(); minTimes = 0;
+			result = new Delegate<Integer>() {
+				int port() {
+					return ports.get(((WeldContainer) CDI.current()).getId());
+				}
+			};
+		}};
 	}
 }

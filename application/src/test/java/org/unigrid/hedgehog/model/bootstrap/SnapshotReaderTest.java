@@ -20,6 +20,7 @@ package org.unigrid.hedgehog.model.bootstrap;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.unigrid.hedgehog.model.spork.BoardKeysFixture.trustedKey;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -32,8 +33,6 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import lombok.SneakyThrows;
-import mockit.Mock;
-import mockit.MockUp;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
@@ -41,7 +40,6 @@ import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
 import net.jqwik.api.constraints.LongRange;
-import org.unigrid.hedgehog.model.crypto.NetworkKey;
 import org.unigrid.hedgehog.model.crypto.Signature;
 
 public class SnapshotReaderTest {
@@ -331,19 +329,6 @@ public class SnapshotReaderTest {
 	private static long decimalUnitsOf(SnapshotReader reader, String hash) {
 		return reader.balanceOf(AddressSnapshots.addressOf(hash)).map(AddressBalance::getBalance)
 			.map(balance -> balance.movePointRight(Coin.DECIMALS).longValueExact()).orElse(0L);
-	}
-
-	@SneakyThrows
-	private static Signature trustedKey() {
-		final Signature signature = new Signature();
-
-		new MockUp<NetworkKey>() {
-			@Mock public /* static */ String[] getPublicKeys() {
-				return new String[] { signature.getPublicKey() };
-			}
-		};
-
-		return signature;
 	}
 
 	@SneakyThrows
