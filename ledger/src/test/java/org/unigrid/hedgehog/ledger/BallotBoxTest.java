@@ -50,7 +50,7 @@ public class BallotBoxTest {
 	private static final byte[] B = Digests.sha512("b".getBytes(StandardCharsets.US_ASCII));
 	private static final Ballot.Type PREVOTE = Ballot.Type.PREVOTE;
 	private static final Ballot.Type PRECOMMIT = Ballot.Type.PRECOMMIT;
-	private static final int LAST_VIEW = 3;
+	private static final int LAST_VIEW = 9;
 	private static final int MOST_VALIDATORS = 7;
 
 	/* The keys of the most validators there are, and last the one that is a stranger to any of the sets */
