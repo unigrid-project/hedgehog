@@ -117,6 +117,8 @@ public class LedgerRefusedBlockTest {
 		final Transfer uncovered = Transfer.signed(STRANGER, holder, 1 + pick, 0, 0, draft.before().chainId());
 		final Transfer forged = new Transfer(holder, holder, 1, 0, draft.after().nonceOf(holder),
 			new byte[Ed25519.SIGNATURE_SIZE]);
+		final Vote forgedVote = new Vote(draft.after().validators().getFirst(), Ed25519.publicKey(STRANGER),
+			Vote.Action.ADD, draft.after().round(), new byte[Ed25519.SIGNATURE_SIZE]);
 		final List<Transaction> altered = with(sound.subList(0, sound.size() - 1), sound.size() - 1,
 			new Mint(holder, last.amount() + 1 + pick, last.reference()));
 
@@ -124,6 +126,7 @@ public class LedgerRefusedBlockTest {
 			proposal(draft, with(sound, sound.size(), repeated), reasonToRefuseASecond(repeated)),
 			proposal(draft, with(sound, sound.size(), uncovered), "Balance does not cover the transfer"),
 			proposal(draft, with(sound, sound.size(), forged), "Transfer signature is not valid"),
+			proposal(draft, with(sound, sound.size(), forgedVote), "Vote signature is not valid"),
 			proposal(draft, altered, "State root does not match"),
 			proposal(draft, draft.block().toBuilder().transactions(altered), "Transaction root does not match"));
 	}
