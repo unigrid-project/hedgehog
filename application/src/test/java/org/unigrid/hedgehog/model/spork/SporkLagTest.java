@@ -148,9 +148,10 @@ public class SporkLagTest {
 		return lag.isBehind(Type.MINT_SUPPLY, database);
 	}
 
-	private enum Signer { NOBODY, PROPOSER, COSIGNER, OUTSIDER }
+	/* A scribbler leaves bytes that are no signature of any key */
+	private enum Signer { NOBODY, SCRIBBLER, PROPOSER, COSIGNER, OUTSIDER }
 
-	/* A spork by the minutes since it was made and by who signed it, and whether it was given that time after it was
+	/* A spork by the seconds since it was made and by who signed it, and whether it was given that time after it was
 	   signed */
 	private record Sent(Type type, int age, Signer first, Signer second, boolean isRestamped) {
 		private static Sent agreed(Type type, int age) {
@@ -169,7 +170,7 @@ public class SporkLagTest {
 	@Provide
 	public Arbitrary<Step> steps() {
 		final Arbitrary<Type> types = Arbitraries.of(Type.MINT_SUPPLY, Type.LEDGER_FEE);
-		final Arbitrary<Integer> ages = Arbitraries.of(-9, 0, 5, 60, 600);
+		final Arbitrary<Integer> ages = Arbitraries.of(-540, 0, 1, 300, 3_600, 36_000);
 		final Arbitrary<Signer> signers = Arbitraries.of(Signer.class);
 
 		return Combinators.combine(
@@ -185,6 +186,7 @@ public class SporkLagTest {
 	private static byte[] signatureOf(Signer signer, GridSpork spork) throws SigningException {
 		return switch (signer) {
 			case NOBODY -> null;
+			case SCRIBBLER -> new byte[] { 1, 2, 3 };
 			case PROPOSER -> proposer.sign(spork.getSignable());
 			case COSIGNER -> cosigner.sign(spork.getSignable());
 			case OUTSIDER -> outsider.sign(spork.getSignable());
@@ -193,7 +195,7 @@ public class SporkLagTest {
 
 	@SneakyThrows
 	private static GridSpork sign(Sent sent) {
-		final Instant stamp = NOW.minus(Duration.ofMinutes(sent.age()));
+		final Instant stamp = NOW.minus(Duration.ofSeconds(sent.age()));
 		final GridSpork spork = proposal(sent.type() == Type.MINT_SUPPLY ? new MintSupply() : new LedgerFee(),
 			sent.isRestamped() ? stamp.minus(Duration.ofHours(1)) : stamp, proposer);
 
