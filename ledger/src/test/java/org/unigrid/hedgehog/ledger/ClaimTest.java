@@ -19,9 +19,11 @@
 package org.unigrid.hedgehog.ledger;
 
 import java.util.Random;
+import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
+import net.jqwik.api.Provide;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
@@ -34,9 +36,13 @@ public class ClaimTest {
 	private static final AccountKey RECIPIENT = new AccountKey(new byte[AccountKey.SIZE]);
 	private static final byte[] CHAIN = new byte[Digests.HASH_SIZE];
 
+	@Provide
+	private static Arbitrary<Claim> claims() {
+		return CodecFixtures.claims();
+	}
+
 	@Property(tries = 100)
-	public void shouldBeEqualByContent(@ForAll long seed) {
-		final Claim claim = CodecFixtures.claim(new Random(seed));
+	public void shouldBeEqualByContent(@ForAll("claims") Claim claim) {
 		final Claim same = new Claim(claim.publicKey(), claim.recipient(), claim.signature());
 
 		assertThat(claim, equalTo(same));

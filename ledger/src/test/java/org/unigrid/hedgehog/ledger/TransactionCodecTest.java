@@ -22,9 +22,11 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
+import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
+import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -33,9 +35,13 @@ import static org.hamcrest.Matchers.is;
 import static org.unigrid.hedgehog.ledger.Expect.assertThrows;
 
 public class TransactionCodecTest {
+	@Provide
+	private static Arbitrary<Transaction> transactions() {
+		return CodecFixtures.transactions();
+	}
+
 	@Property(tries = 200)
-	public void shouldRoundTripAnyTransaction(@ForAll long seed) {
-		final Transaction transaction = CodecFixtures.transaction(new Random(seed));
+	public void shouldRoundTripAnyTransaction(@ForAll("transactions") Transaction transaction) {
 		final ByteBuffer in = ByteBuffer.wrap(transaction.encode());
 
 		assertThat(TransactionCodec.decode(in), equalTo(transaction));

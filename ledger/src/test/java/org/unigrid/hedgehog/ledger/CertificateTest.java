@@ -22,9 +22,11 @@ import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Random;
 import java.util.stream.IntStream;
+import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
+import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -37,14 +39,16 @@ public class CertificateTest {
 			CodecFixtures.account(random), CodecFixtures.random(random, Ed25519.SIGNATURE_SIZE))).toList());
 	}
 
-	@Property(tries = 100)
-	public void shouldRoundTrip(@ForAll long seed, @ForAll @IntRange(min = 0, max = 50) int view,
-		@ForAll @IntRange(min = 0, max = 10) int endorsements) {
-		final Certificate certificate = certificate(new Random(seed), view, endorsements);
+	@Provide
+	private static Arbitrary<Certificate> certificates() {
+		return CodecFixtures.certificates(10);
+	}
 
+	@Property(tries = 100)
+	public void shouldRoundTrip(@ForAll("certificates") Certificate certificate) {
 		assertThat(Certificate.decode(ByteBuffer.wrap(certificate.encode())), equalTo(certificate));
-		assertThat(certificate.encode().length,
-			equalTo(Integer.BYTES + Short.BYTES + endorsements * Certificate.ENDORSEMENT_SIZE));
+		assertThat(certificate.encode().length, equalTo(Integer.BYTES + Short.BYTES
+			+ certificate.endorsements().size() * Certificate.ENDORSEMENT_SIZE));
 	}
 
 	@Example

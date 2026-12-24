@@ -20,10 +20,11 @@ package org.unigrid.hedgehog.ledger;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Random;
+import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
+import net.jqwik.api.Provide;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
@@ -40,9 +41,13 @@ public class TransferTest {
 		return Transfer.signed(accountSeed(1), account(2), 300, 10, 4, CHAIN);
 	}
 
+	@Provide
+	private static Arbitrary<Transfer> transfers() {
+		return CodecFixtures.transfers();
+	}
+
 	@Property(tries = 100)
-	public void shouldBeEqualByContent(@ForAll long seed) {
-		final Transfer transfer = CodecFixtures.transfer(new Random(seed));
+	public void shouldBeEqualByContent(@ForAll("transfers") Transfer transfer) {
 		final Transfer same = new Transfer(transfer.sender(), transfer.recipient(), transfer.amount(),
 			transfer.fee(), transfer.nonce(), transfer.signature());
 

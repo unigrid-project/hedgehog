@@ -23,11 +23,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.stream.IntStream;
+import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
+import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
-import net.jqwik.api.constraints.LongRange;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
@@ -162,9 +163,19 @@ public class ConsensusCodecTest {
 		assertThat(decided[0], equalTo(DECISION_KIND));
 	}
 
+	@Provide
+	private static Arbitrary<Long> heights() {
+		return CodecFixtures.longsFrom(1);
+	}
+
+	@Provide
+	private static Arbitrary<Integer> views() {
+		return CodecFixtures.views();
+	}
+
 	@Property(tries = 50)
-	public void shouldRoundTripAnyBallot(@ForAll boolean precommit, @ForAll @LongRange(min = 1, max = 1000) long height,
-		@ForAll @IntRange(min = 0, max = 1000) int view, @ForAll boolean nil,
+	public void shouldRoundTripAnyBallot(@ForAll boolean precommit, @ForAll("heights") long height,
+		@ForAll("views") int view, @ForAll boolean nil,
 		@ForAll @IntRange(min = 1, max = 100) int validator) {
 		final byte[] hash = Digests.sha512(Bytes.longBytes(height));
 

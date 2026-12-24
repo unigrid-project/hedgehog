@@ -18,12 +18,19 @@
 
 package org.unigrid.hedgehog.ledger;
 
+import java.util.List;
 import java.util.Random;
-import java.util.stream.IntStream;
+import net.jqwik.api.Arbitraries;
+import net.jqwik.api.Arbitrary;
+import net.jqwik.api.Builders;
+import net.jqwik.api.Combinators;
+import net.jqwik.api.RandomDistribution;
 
-/* Structurally valid values made of random bytes; their signatures do not verify */
+/* Structurally valid values made of random bytes; their signatures do not verify. Every number spans all that its
+   field may hold, because a codec that drops the upper half of a field still reads every small number back. */
 final class CodecFixtures {
 	static final int LAST_COMMIT_ENDORSEMENTS = 2;
+	private static final int GENERATOR_SIZE = 1000;
 
 	private CodecFixtures() {
 		/* Static helpers only */
@@ -36,64 +43,136 @@ final class CodecFixtures {
 		return bytes;
 	}
 
-	static AccountKey account(Random random) {
-		return new AccountKey(random(random, AccountKey.SIZE));
+	/* The bytes of a key, a hash or a signature mean nothing one by one, so they are not shrunk */
+	static Arbitrary<byte[]> bytes(int size) {
+		return Arbitraries.randomValue(random -> random(random, size));
 	}
 
-	static LegacyAddress legacyAddress(Random random) {
-		return new LegacyAddress(random(random, LegacyAddress.SIZE));
+	/* Half of the numbers are an end of the range or 1. The others are spread evenly, or most would be small. */
+	static Arbitrary<Long> longsFrom(long least) {
+		return Arbitraries.oneOf(Arbitraries.of(least, 1L, Long.MAX_VALUE),
+			Arbitraries.longs().between(least, Long.MAX_VALUE).withDistribution(RandomDistribution.uniform()));
+	}
+
+	static Arbitrary<Integer> views() {
+		return Arbitraries.oneOf(Arbitraries.of(0, 1, Integer.MAX_VALUE),
+			Arbitraries.integers().between(0, Integer.MAX_VALUE).withDistribution(RandomDistribution.uniform()));
+	}
+
+	/* A block takes any height and any time, below 0 too: whether they are right is for the ledger to say */
+	private static Arbitrary<Long> anyLongs() {
+		return Arbitraries.oneOf(Arbitraries.of(0L, 1L, Long.MIN_VALUE, Long.MAX_VALUE),
+			Arbitraries.longs().withDistribution(RandomDistribution.uniform()));
+	}
+
+	static Arbitrary<AccountKey> accounts() {
+		return bytes(AccountKey.SIZE).map(AccountKey::new);
+	}
+
+	private static Arbitrary<Address> addresses() {
+		return Arbitraries.oneOf(accounts(), bytes(LegacyAddress.SIZE).map(LegacyAddress::new));
+	}
+
+	static Arbitrary<Mint> mints() {
+		return Combinators.combine(addresses(), longsFrom(1), bytes(Reference.SIZE).map(Reference::new))
+			.as(Mint::new);
+	}
+
+	static Arbitrary<Vote> votes() {
+		return Combinators.combine(accounts(), accounts(), Arbitraries.of(Vote.Action.class), longsFrom(0),
+			bytes(Ed25519.SIGNATURE_SIZE)).as(Vote::new);
+	}
+
+	private static Arbitrary<byte[]> publicKeys(boolean compressed) {
+		final Arbitrary<Integer> prefixes = compressed ? Arbitraries.of(2, 3) : Arbitraries.just(4);
+		final int size = compressed ? LegacySignature.COMPRESSED_KEY_SIZE : LegacySignature.UNCOMPRESSED_KEY_SIZE;
+
+		return Combinators.combine(prefixes, bytes(size - 1))
+			.as((prefix, coordinates) -> Bytes.concat(new byte[] { prefix.byteValue() }, coordinates));
+	}
+
+	static Arbitrary<Claim> claims(boolean compressed) {
+		return Combinators.combine(publicKeys(compressed), accounts(), bytes(LegacySignature.SIZE)).as(Claim::new);
+	}
+
+	static Arbitrary<Claim> claims() {
+		return Arbitraries.oneOf(claims(true), claims(false));
+	}
+
+	static Arbitrary<Transfer> transfers() {
+		return Combinators.combine(accounts(), addresses(), longsFrom(1), longsFrom(0), longsFrom(0),
+			bytes(Ed25519.SIGNATURE_SIZE)).as(Transfer::new);
+	}
+
+	static Arbitrary<Transaction> transactions() {
+		return Arbitraries.oneOf(mints(), votes(), claims(), transfers());
+	}
+
+	private static Arbitrary<Endorsement> endorsements() {
+		return Combinators.combine(accounts(), bytes(Ed25519.SIGNATURE_SIZE)).as(Endorsement::new);
+	}
+
+	private static Arbitrary<Certificate> certificates(Arbitrary<List<Endorsement>> endorsements) {
+		return Combinators.combine(views(), endorsements).as(Certificate::new);
+	}
+
+	static Arbitrary<Certificate> certificates(int maxEndorsements) {
+		return certificates(endorsements().list().ofMaxSize(maxEndorsements));
+	}
+
+	private static Arbitrary<Block> blocks(Arbitrary<List<Transaction>> transactions,
+		Arbitrary<Certificate> certificates, Arbitrary<Certificate> lastCommits) {
+		return Builders.withBuilder(Block::builder)
+			.use(anyLongs()).in(Block.BlockBuilder::height)
+			.use(views()).in(Block.BlockBuilder::view)
+			.use(bytes(Digests.HASH_SIZE)).in(Block.BlockBuilder::previousHash)
+			.use(anyLongs()).in(Block.BlockBuilder::time)
+			.use(bytes(Digests.HASH_SIZE)).in(Block.BlockBuilder::stateRoot)
+			.use(bytes(Digests.HASH_SIZE)).in(Block.BlockBuilder::transactionRoot)
+			.use(transactions).in(Block.BlockBuilder::transactions)
+			.use(accounts()).in(Block.BlockBuilder::proposer)
+			.use(certificates).in(Block.BlockBuilder::certificate)
+			.use(lastCommits).in(Block.BlockBuilder::lastCommit)
+			.build(Block.BlockBuilder::build);
+	}
+
+	static Arbitrary<Block> blocks(int maxTransactions, int maxEndorsements) {
+		return blocks(transactions().list().ofMaxSize(maxTransactions), certificates(maxEndorsements),
+			certificates(maxEndorsements));
+	}
+
+	/* The one value that the state of the random source leads to, for a test that needs the same value twice */
+	private static <T> T one(Arbitrary<T> values, Random random) {
+		return values.generator(GENERATOR_SIZE).next(random).value();
+	}
+
+	static AccountKey account(Random random) {
+		return one(accounts(), random);
 	}
 
 	static Mint mint(Random random) {
-		final Address recipient = random.nextBoolean() ? account(random) : legacyAddress(random);
-
-		return new Mint(recipient, 1 + random.nextInt(1_000_000), new Reference(random(random, Reference.SIZE)));
+		return one(mints(), random);
 	}
 
 	static Vote vote(Random random) {
-		final Vote.Action action = random.nextBoolean() ? Vote.Action.ADD : Vote.Action.REMOVE;
-
-		return new Vote(account(random), account(random), action, random.nextInt(1000),
-			random(random, Ed25519.SIGNATURE_SIZE));
+		return one(votes(), random);
 	}
 
 	static Claim claim(Random random, boolean compressed) {
-		final byte[] key = random(random, compressed ? 33 : 65);
-
-		key[0] = (byte) (compressed ? 2 + random.nextInt(2) : 4);
-		return new Claim(key, account(random), random(random, LegacySignature.SIZE));
-	}
-
-	static Claim claim(Random random) {
-		return claim(random, random.nextBoolean());
+		return one(claims(compressed), random);
 	}
 
 	static Transfer transfer(Random random) {
-		final Address recipient = random.nextBoolean() ? account(random) : legacyAddress(random);
-
-		return new Transfer(account(random), recipient, 1 + random.nextInt(1_000_000), random.nextInt(1000),
-			random.nextInt(100), random(random, Ed25519.SIGNATURE_SIZE));
+		return one(transfers(), random);
 	}
 
 	static Transaction transaction(Random random) {
-		return switch (random.nextInt(4)) {
-			case 0 -> mint(random);
-			case 1 -> vote(random);
-			case 2 -> claim(random);
-			default -> transfer(random);
-		};
+		return one(transactions(), random);
 	}
 
 	static Block block(Random random, int transactions, int endorsements) {
-		return Block.builder().height(random.nextInt(1000) + 1L).view(random.nextInt(5))
-			.previousHash(random(random, Digests.HASH_SIZE)).time(random.nextInt(100000))
-			.stateRoot(random(random, Digests.HASH_SIZE)).transactionRoot(random(random, Digests.HASH_SIZE))
-			.transactions(IntStream.range(0, transactions).mapToObj(i -> transaction(random)).toList())
-			.proposer(account(random))
-			.certificate(new Certificate(random.nextInt(5), IntStream.range(0, endorsements)
-				.mapToObj(i -> new Endorsement(account(random), random(random, Ed25519.SIGNATURE_SIZE))).toList()))
-			.lastCommit(new Certificate(random.nextInt(5), IntStream.range(0, LAST_COMMIT_ENDORSEMENTS)
-				.mapToObj(i -> new Endorsement(account(random), random(random, Ed25519.SIGNATURE_SIZE))).toList()))
-			.build();
+		return one(blocks(transactions().list().ofSize(transactions),
+			certificates(endorsements().list().ofSize(endorsements)),
+			certificates(endorsements().list().ofSize(LAST_COMMIT_ENDORSEMENTS))), random);
 	}
 }

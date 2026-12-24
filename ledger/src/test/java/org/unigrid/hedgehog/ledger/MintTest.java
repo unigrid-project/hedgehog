@@ -18,10 +18,11 @@
 
 package org.unigrid.hedgehog.ledger;
 
-import java.util.Random;
+import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
+import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.LongRange;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -32,9 +33,13 @@ public class MintTest {
 	private static final AccountKey RECIPIENT = new AccountKey(new byte[32]);
 	private static final Reference REFERENCE = new Reference(new byte[32]);
 
+	@Provide
+	private static Arbitrary<Mint> mints() {
+		return CodecFixtures.mints();
+	}
+
 	@Property(tries = 100)
-	public void shouldBeEqualByContent(@ForAll long seed) {
-		final Mint mint = CodecFixtures.mint(new Random(seed));
+	public void shouldBeEqualByContent(@ForAll("mints") Mint mint) {
 		final Mint same = new Mint(mint.recipient(), mint.amount(), new Reference(mint.reference().bytes()));
 
 		assertThat(mint, equalTo(same));

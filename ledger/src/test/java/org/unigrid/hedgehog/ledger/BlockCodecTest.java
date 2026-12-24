@@ -23,9 +23,11 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.stream.IntStream;
+import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
+import net.jqwik.api.Provide;
 import net.jqwik.api.constraints.IntRange;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -47,11 +49,13 @@ public class BlockCodecTest {
 		return Block.HEADER_SIZE + certificateSize(endorsements);
 	}
 
-	@Property(tries = 100)
-	public void shouldRoundTripABlock(@ForAll long seed, @ForAll @IntRange(min = 0, max = 20) int transactions,
-		@ForAll @IntRange(min = 0, max = 8) int endorsements) {
-		final Block block = CodecFixtures.block(new Random(seed), transactions, endorsements);
+	@Provide
+	private static Arbitrary<Block> blocks() {
+		return CodecFixtures.blocks(20, 8);
+	}
 
+	@Property(tries = 100)
+	public void shouldRoundTripABlock(@ForAll("blocks") Block block) {
 		assertThat(BlockCodec.decode(BlockCodec.encode(block)), equalTo(block));
 	}
 
