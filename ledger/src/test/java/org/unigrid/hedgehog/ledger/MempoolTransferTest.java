@@ -189,6 +189,16 @@ public class MempoolTransferTest {
 	}
 
 	@Example
+	public void shouldRefuseWhatTheBalanceDoesNotCoverTogetherWithWhatAlreadyWaits() {
+		final LedgerState state = funded();
+		final Mempool mempool = new Mempool();
+
+		assertThat(mempool.admit(send(state, 1, 590, 10, 0), state).isEmpty(), is(true));
+		assertThat(mempool.admit(send(state, 1, 490, 10, 1), state).isEmpty(), is(false));
+		assertThat(mempool.admit(send(state, 1, 390, 10, 1), state).isEmpty(), is(true));
+	}
+
+	@Example
 	public void shouldReplaceATransferOnlyForAHigherFee() {
 		final LedgerState state = funded();
 		final Mempool mempool = new Mempool();

@@ -52,10 +52,14 @@ import static org.unigrid.hedgehog.ledger.LedgerFixtures.*;
 public class MempoolRulesTest {
 	private static final int SENDERS = 3;
 	private static final long FUNDS = 1000;
+	private static final long HIGHEST_FEE = 5;
 
-	/* Sums of a small and of a large part of the funds, and around all of them */
-	private static final Arbitrary<Long> AMOUNTS = Arbitraries.frequencyOf(
-		Tuple.of(3, Arbitraries.longs().between(1, 100)), Tuple.of(4, Arbitraries.longs().between(200, 600)),
+	/* What a transfer costs with its fee: a small or a large part of the funds, about all of them, or a part that adds
+	   up with others to exactly the funds or to one more */
+	private static final Arbitrary<Long> COSTS = Arbitraries.frequencyOf(
+		Tuple.of(3, Arbitraries.longs().between(HIGHEST_FEE + 1, 100)),
+		Tuple.of(3, Arbitraries.longs().between(200, 600)),
+		Tuple.of(3, Arbitraries.of(200L, 400L, 401L, 600L, 601L, 800L)),
 		Tuple.of(1, Arbitraries.longs().between(FUNDS - 10, FUNDS + 10)));
 
 	/* The accounts of the senders, and last one that sends nothing */
@@ -90,10 +94,10 @@ public class MempoolRulesTest {
 		Transaction on(LedgerState state);
 	}
 
-	private record Send(int sender, int recipient, long amount, long fee, int ahead) implements Offer {
+	private record Send(int sender, int recipient, long cost, long fee, int ahead) implements Offer {
 		@Override
 		public Transaction on(LedgerState state) {
-			return transfer(state, sender, ACCOUNTS.get(recipient - 1), amount, fee,
+			return transfer(state, sender, ACCOUNTS.get(recipient - 1), cost - fee, fee,
 				Math.max(0, state.nonceOf(ACCOUNTS.get(sender - 1)) + ahead));
 		}
 	}
@@ -139,8 +143,8 @@ public class MempoolRulesTest {
 		private final Mempool mempool;
 		private final int places;
 
-		/* The senders of whom a block took a transfer that never waited here, while others of theirs do. What waits was
-		   covered together with what waited before it and not with what was spent instead, so the balance may cover
+		/* The senders of whom a block took a transfer that did not wait here, while others of theirs do. What waits was
+		   covered together with what waited beside it and not with what was spent instead, so the balance may cover
 		   each of these transfers and no longer all of them. */
 		private final Set<AccountKey> spentElsewhere = new HashSet<>();
 
@@ -250,6 +254,10 @@ public class MempoolRulesTest {
 			final List<Transaction> proposable = mempool.proposable(Integer.MAX_VALUE, state);
 			final List<Transaction> applicable = state.applicable(state.tipTime(), proposable);
 
+			for (int count = 0; count <= proposable.size(); count++) {
+				assertThat(mempool.proposable(count, state), equalTo(proposable.subList(0, count)));
+			}
+
 			assertThat(proposable.stream().filter(held -> !(held instanceof Transfer)).toList(),
 				equalTo(waiting.stream().filter(held -> !(held instanceof Transfer)).toList()));
 
@@ -299,8 +307,8 @@ public class MempoolRulesTest {
 
 	private static Arbitrary<Offer> sends(Arbitrary<Integer> ahead) {
 		return Combinators.combine(Arbitraries.frequency(Tuple.of(3, 1), Tuple.of(1, 2), Tuple.of(1, SENDERS)),
-			Arbitraries.frequency(Tuple.of(1, 1), Tuple.of(1, 2), Tuple.of(4, SENDERS + 1)), AMOUNTS,
-			Arbitraries.longs().between(0, 5), ahead).as(Send::new);
+			Arbitraries.frequency(Tuple.of(1, 1), Tuple.of(1, 2), Tuple.of(4, SENDERS + 1)), COSTS,
+			Arbitraries.longs().between(0, HIGHEST_FEE), ahead).as(Send::new);
 	}
 
 	private static Arbitrary<Offer> offers(Arbitrary<Integer> ahead) {
