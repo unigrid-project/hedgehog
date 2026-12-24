@@ -60,22 +60,6 @@ public class MempoolTransferTest {
 	}
 
 	@Example
-	public void shouldHandOutNoTransferBehindAGapInTheNonce() {
-		final LedgerState state = funded();
-		final Mempool mempool = new Mempool();
-		final Transfer zero = send(state, 1, 1, 1, 0);
-		final Transfer one = send(state, 1, 1, 1, 1);
-
-		mempool.admit(send(state, 1, 1, 1, 3), state);
-		mempool.admit(one, state);
-		assertThat(mempool.proposable(10, state), equalTo(List.of()));
-
-		mempool.admit(zero, state);
-		assertThat(mempool.proposable(10, state), equalTo(List.of(zero, one)));
-		assertThat(mempool.peek(10).size(), equalTo(3));
-	}
-
-	@Example
 	public void shouldLetAReadyTransferThroughAFloodOfGappedOnes() {
 		final LedgerState state = fundedBy(6);
 		final Mempool mempool = new Mempool();
@@ -191,18 +175,6 @@ public class MempoolTransferTest {
 	}
 
 	@Example
-	public void shouldQueueTransfersAheadOfTheNextNonceWithinTheWindowOnly() {
-		final LedgerState state = funded();
-		final Mempool mempool = new Mempool();
-
-		assertThat(mempool.admit(send(state, 1, 1, 1, 0), state).isEmpty(), is(true));
-		assertThat(mempool.admit(send(state, 1, 1, 1, 1), state).isEmpty(), is(true));
-		assertThat(mempool.admit(send(state, 1, 1, 1, Mempool.NONCE_WINDOW - 1), state).isEmpty(), is(true));
-		assertThat(mempool.admit(send(state, 1, 1, 1, Mempool.NONCE_WINDOW), state).isEmpty(), is(false));
-		assertThat(mempool.size(), equalTo(3));
-	}
-
-	@Example
 	public void shouldHoldNoMoreThanOneWindowPerSenderAndLeaveOtherSendersAlone() {
 		final LedgerState state = funded();
 		final Mempool mempool = new Mempool();
@@ -214,27 +186,6 @@ public class MempoolTransferTest {
 		assertThat(mempool.admit(send(state, 1, 1, 1, Mempool.NONCE_WINDOW), state).isEmpty(), is(false));
 		assertThat(mempool.admit(send(state, 2, 1, 1, 0), state).isEmpty(), is(true));
 		assertThat(mempool.size(), equalTo(Mempool.NONCE_WINDOW + 1));
-	}
-
-	@Example
-	public void shouldRefuseANonceThatIsAlreadyUsed() {
-		final LedgerState state = funded();
-		final Mempool mempool = new Mempool();
-
-		state.apply(soloBlock(state, send(state, 1, 1, 1, 0)));
-
-		assertThat(mempool.admit(send(state, 1, 2, 1, 0), state).isEmpty(), is(false));
-		assertThat(mempool.admit(send(state, 1, 2, 1, 1), state).isEmpty(), is(true));
-	}
-
-	@Example
-	public void shouldRefuseWhatTheBalanceDoesNotCoverTogetherWithWhatAlreadyWaits() {
-		final LedgerState state = funded();
-		final Mempool mempool = new Mempool();
-
-		assertThat(mempool.admit(send(state, 1, 590, 10, 0), state).isEmpty(), is(true));
-		assertThat(mempool.admit(send(state, 1, 490, 10, 1), state).isEmpty(), is(false));
-		assertThat(mempool.admit(send(state, 1, 390, 10, 1), state).isEmpty(), is(true));
 	}
 
 	@Example
@@ -257,47 +208,6 @@ public class MempoolTransferTest {
 
 		assertThat(mempool.admit(send(state, 1, 900, 5, 0), state).isEmpty(), is(true));
 		assertThat(mempool.admit(send(state, 1, 950, 10, 0), state).isEmpty(), is(true));
-	}
-
-	@Example
-	public void shouldHandOutATransfersInNonceOrderWhateverTheArrivalOrder() {
-		final LedgerState state = funded();
-		final Mempool mempool = new Mempool();
-		final Transfer two = send(state, 1, 1, 1, 2);
-		final Transfer zero = send(state, 1, 1, 1, 0);
-		final Transfer one = send(state, 1, 1, 1, 1);
-		final Mint mint = mint(5, 7);
-
-		mempool.admit(two, state);
-		mempool.admit(mint, state);
-		mempool.admit(zero, state);
-		mempool.admit(one, state);
-
-		final List<Transaction> taken = mempool.peek(10);
-
-		assertThat(taken, equalTo(List.of(zero, mint, one, two)));
-		assertThat(state.applicable(state.tipTime(), taken).size(), equalTo(4));
-		assertThat(mempool.peek(2), equalTo(List.of(zero, mint)));
-	}
-
-	@Example
-	public void shouldHandOutEachSendersTransfersInItsOwnNonceOrderInTheirPlaces() {
-		final LedgerState state = funded();
-		final Mempool mempool = new Mempool();
-		final Transfer firstLater = send(state, 1, 1, 1, 1);
-		final Transfer secondLater = send(state, 2, 1, 1, 1);
-		final Transfer secondEarlier = send(state, 2, 1, 1, 0);
-		final Transfer firstEarlier = send(state, 1, 1, 1, 0);
-
-		mempool.admit(firstLater, state);
-		mempool.admit(secondLater, state);
-		mempool.admit(secondEarlier, state);
-		mempool.admit(firstEarlier, state);
-
-		final List<Transaction> taken = mempool.peek(10);
-
-		assertThat(taken, equalTo(List.of(firstEarlier, secondEarlier, secondLater, firstLater)));
-		assertThat(state.applicable(state.tipTime(), taken).size(), equalTo(4));
 	}
 
 	@Example

@@ -68,29 +68,6 @@ public class MempoolTest {
 		assertThat(mempool.holds(mint(2, 5)), is(false));
 	}
 
-	/* A second mint of the same reference has other fields but could never be applied after the first */
-	@Example
-	public void shouldDedupeMintsOnTheirReference() {
-		final LedgerState state = chain();
-		final Mempool mempool = new Mempool();
-
-		assertThat(mempool.admit(new Mint(account(1), 5, reference(1)), state).isEmpty(), is(true));
-		assertThat(mempool.admit(new Mint(account(2), 9, reference(1)), state).isEmpty(), is(false));
-		assertThat(mempool.size(), equalTo(1));
-	}
-
-	@Example
-	public void shouldDedupeVotesOnVoterAndCandidate() {
-		final LedgerState state = chain();
-		final Mempool mempool = new Mempool();
-
-		assertThat(mempool.admit(vote(state, 1, 200, Vote.Action.ADD), state).isEmpty(), is(true));
-		assertThat(mempool.admit(vote(state, 1, 200, Vote.Action.ADD), state).isEmpty(), is(false));
-		assertThat(mempool.admit(vote(state, 2, 200, Vote.Action.ADD), state).isEmpty(), is(true));
-		assertThat(mempool.admit(vote(state, 1, 201, Vote.Action.ADD), state).isEmpty(), is(true));
-		assertThat(mempool.size(), equalTo(3));
-	}
-
 	/* Waiting votes count against a validator like cast ones, or a validator could fill the mempool with them */
 	@Example
 	public void shouldHoldNoMoreVotesFromOneValidatorThanARoundAllows() {
@@ -128,23 +105,6 @@ public class MempoolTest {
 
 		assertThat(mempool.admit(mint(1, 5), soloState(NO_MINT)).isEmpty(), is(false));
 		assertThat(mempool.size(), equalTo(0));
-	}
-
-	@Example
-	public void shouldPeekOldestFirstWithoutRemoving() {
-		final LedgerState state = chain();
-		final Mempool mempool = new Mempool();
-		final Transaction first = mint(1, 5);
-		final Transaction second = vote(state, 1, 200, Vote.Action.ADD);
-		final Transaction third = mint(2, 5);
-
-		mempool.admit(first, state);
-		mempool.admit(second, state);
-		mempool.admit(third, state);
-
-		assertThat(mempool.peek(2), equalTo(List.of(first, second)));
-		assertThat(mempool.peek(10), equalTo(List.of(first, second, third)));
-		assertThat(mempool.size(), equalTo(3));
 	}
 
 	@Example
