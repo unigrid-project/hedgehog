@@ -263,9 +263,14 @@ record LedgerScript(int foundation, List<Long> owed, long unlisted, List<Step> s
 			anyStep(amounts).list().ofMinSize(fewestSteps).ofMaxSize(mostSteps)).as(LedgerScript::new);
 	}
 
+	/* One step in five comes right at the tip or at the edge of a round, which any time would seldom hit */
 	private static Arbitrary<Step> anyStep(Arbitrary<Long> amounts) {
+		final Arbitrary<Integer> millis = Arbitraries.frequencyOf(
+			Tuple.of(4, Arbitraries.integers().between(0, (int) ROUND / 4)),
+			Tuple.of(1, Arbitraries.integers().between(0, 1)));
+
 		return Combinators.combine(Arbitraries.frequency(Tuple.of(5, 0), Tuple.of(4, 1), Tuple.of(1, 2)),
-			Arbitraries.integers().between(0, (int) ROUND / 4), Arbitraries.integers().between(0, 2),
+			millis, Arbitraries.integers().between(0, 2),
 			Arbitraries.integers().between(0, 1), Arbitraries.integers().between(0, 6).list().ofMaxSize(2),
 			anyMove(amounts).list().ofMaxSize(12)).as(Step::new);
 	}
