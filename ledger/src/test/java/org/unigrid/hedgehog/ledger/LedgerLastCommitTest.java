@@ -18,8 +18,6 @@
 
 package org.unigrid.hedgehog.ledger;
 
-import com.google.common.jimfs.Configuration;
-import com.google.common.jimfs.Jimfs;
 import java.io.IOException;
 import java.nio.file.FileSystem;
 import java.util.ArrayList;
@@ -42,6 +40,8 @@ public class LedgerLastCommitTest {
 	private static final List<byte[]> THREE = seeds(1, 3);
 	private static final List<byte[]> FIVE = Stream.concat(FOUR.stream(), Stream.of(seed(200))).toList();
 	private static final long ROUND = 60_000;
+
+	private final FileSystem fileSystem = newFileSystem();
 
 	private static LedgerState afterOneBlock(List<byte[]> seeds) {
 		final LedgerState state = state(1000, ANY_MINT, seeds);
@@ -179,7 +179,7 @@ public class LedgerLastCommitTest {
 		return state;
 	}
 
-	private static Ledger ledgerOf(FileSystem fileSystem, LongSupplier clock) throws IOException {
+	private Ledger ledgerOf(LongSupplier clock) throws IOException {
 		return new Ledger(state(ROUND, ANY_MINT, FOUR), BlockLog.open(fileSystem.getPath("/data/blocks.log")),
 			clock);
 	}
@@ -215,26 +215,24 @@ public class LedgerLastCommitTest {
 
 	@Example
 	public void shouldValidateWithTheLastCommitOfTheSetBeforeTheChange() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final AtomicLong clock = new AtomicLong(2000);
-			final Ledger ledger = ledgerOf(fileSystem, clock::get);
+		final AtomicLong clock = new AtomicLong(2000);
+		final Ledger ledger = ledgerOf(clock::get);
 
-			for (int voter = 1; voter <= 3; voter++) {
-				ledger.submit(Vote.signed(seed(voter), key(200), Vote.Action.ADD, 0, ledger.chainId()));
-			}
-
-			ledger.commit(nextBlock(ledger, THREE, 2000));
-			clock.set(GENESIS_TIME + ROUND);
-			ledger.submit(mint(1, 5));
-			ledger.commit(nextBlock(ledger, THREE, clock.get()));
-			ledger.submit(mint(2, 5));
-
-			final Block second = proposed(ledger, clock.get());
-
-			assertThat(ledger.validators().size(), equalTo(5));
-			assertThat(second.getLastCommit().endorsements().size(), equalTo(3));
-			assertThat(ledger.validate(second), equalTo(Optional.empty()));
+		for (int voter = 1; voter <= 3; voter++) {
+			ledger.submit(Vote.signed(seed(voter), key(200), Vote.Action.ADD, 0, ledger.chainId()));
 		}
+
+		ledger.commit(nextBlock(ledger, THREE, 2000));
+		clock.set(GENESIS_TIME + ROUND);
+		ledger.submit(mint(1, 5));
+		ledger.commit(nextBlock(ledger, THREE, clock.get()));
+		ledger.submit(mint(2, 5));
+
+		final Block second = proposed(ledger, clock.get());
+
+		assertThat(ledger.validators().size(), equalTo(5));
+		assertThat(second.getLastCommit().endorsements().size(), equalTo(3));
+		assertThat(ledger.validate(second), equalTo(Optional.empty()));
 	}
 
 	/* The block that ends a round may change the set; the next block still carries the commit of the old set,

@@ -18,8 +18,6 @@
 
 package org.unigrid.hedgehog.ledger;
 
-import com.google.common.jimfs.Configuration;
-import com.google.common.jimfs.Jimfs;
 import java.io.IOException;
 import java.nio.file.FileSystem;
 import java.util.List;
@@ -41,74 +39,68 @@ public class LedgerValidateTest {
 	private static final Mint DUE = mint(1, 700);
 	private static final long CLOCK_FAR_BEHIND = 1;
 
-	private static Ledger open(FileSystem fileSystem, LedgerState state) throws IOException {
+	private final FileSystem fileSystem = newFileSystem();
+
+	private Ledger open(LedgerState state) throws IOException {
 		return new Ledger(state, BlockLog.open(fileSystem.getPath("/data/blocks.log")), () -> CLOCK_FAR_BEHIND);
 	}
 
 	@Example
 	public void shouldAcceptACertifiedBlockWithABlacklistedClaim() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final LedgerState lenient = stateWithSnapshot(ANY_MINT, FOUNDATION, 500, SNAPSHOT);
-			final Block block = block(lenient, FOUNDATION, List.of(HELD.claim(account(1), lenient.chainId())));
-			final Ledger strict = open(fileSystem,
-				stateWithSnapshot(blacklisting(Set.of(HELD.address())), FOUNDATION, 500, SNAPSHOT));
+		final LedgerState lenient = stateWithSnapshot(ANY_MINT, FOUNDATION, 500, SNAPSHOT);
+		final Block block = block(lenient, FOUNDATION, List.of(HELD.claim(account(1), lenient.chainId())));
+		final Ledger strict = open(stateWithSnapshot(blacklisting(Set.of(HELD.address())), FOUNDATION,
+			500, SNAPSHOT));
 
-			assertThat(strict.validateCertified(block), equalTo(Optional.empty()));
+		assertThat(strict.validateCertified(block), equalTo(Optional.empty()));
 
-			strict.commit(block);
+		strict.commit(block);
 
-			assertThat(strict.balanceOf(account(1)), equalTo(500L));
-		}
+		assertThat(strict.balanceOf(account(1)), equalTo(500L));
 	}
 
 	@Example
 	public void shouldAcceptACertifiedBlockWithATransferBelowTheMinimumFee() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final LedgerState lenient = state(1000, ANY_MINT, FOUNDATION);
-			final Ledger strict = open(fileSystem, state(1000, minimumFee(5), FOUNDATION));
-			final Block funding = block(lenient, FOUNDATION, List.of(mint(1, 1000)));
+		final LedgerState lenient = state(1000, ANY_MINT, FOUNDATION);
+		final Ledger strict = open(state(1000, minimumFee(5), FOUNDATION));
+		final Block funding = block(lenient, FOUNDATION, List.of(mint(1, 1000)));
 
-			strict.commit(funding);
-			lenient.apply(funding);
+		strict.commit(funding);
+		lenient.apply(funding);
 
-			final Block block = block(lenient, FOUNDATION, List.of(transfer(lenient, 1, account(2), 10, 1, 0)));
+		final Block block = block(lenient, FOUNDATION, List.of(transfer(lenient, 1, account(2), 10, 1, 0)));
 
-			assertThat(strict.validateCertified(block), equalTo(Optional.empty()));
+		assertThat(strict.validateCertified(block), equalTo(Optional.empty()));
 
-			strict.commit(block);
+		strict.commit(block);
 
-			assertThat(strict.balanceOf(account(2)), equalTo(10L));
-		}
+		assertThat(strict.balanceOf(account(2)), equalTo(10L));
 	}
 
 	@Example
 	public void shouldAcceptACertifiedBlockWithAMintDatedBeforeItIsDue() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final LedgerState lenient = state(1000, ANY_MINT, FOUNDATION);
-			final Block block = block(lenient, FOUNDATION, FOUNDATION.size(), 100_000, List.of(DUE));
-			final Ledger strict = open(fileSystem, state(1000, dueAt(Map.of(DUE, 200_000L)), FOUNDATION));
+		final LedgerState lenient = state(1000, ANY_MINT, FOUNDATION);
+		final Block block = block(lenient, FOUNDATION, FOUNDATION.size(), 100_000, List.of(DUE));
+		final Ledger strict = open(state(1000, dueAt(Map.of(DUE, 200_000L)), FOUNDATION));
 
-			assertThat(strict.validateCertified(block), equalTo(Optional.empty()));
+		assertThat(strict.validateCertified(block), equalTo(Optional.empty()));
 
-			strict.commit(block);
+		strict.commit(block);
 
-			assertThat(strict.balanceOf(account(1)), equalTo(700L));
-		}
+		assertThat(strict.balanceOf(account(1)), equalTo(700L));
 	}
 
 	@Example
 	public void shouldRefuseWhatCommitRefuses() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final LedgerState lenient = state(1000, ANY_MINT, FOUNDATION);
-			final Block block = block(lenient, FOUNDATION, List.of(mint(1, 5)));
-			final Ledger ledger = open(fileSystem, state(1000, ANY_MINT, FOUNDATION));
+		final LedgerState lenient = state(1000, ANY_MINT, FOUNDATION);
+		final Block block = block(lenient, FOUNDATION, List.of(mint(1, 5)));
+		final Ledger ledger = open(state(1000, ANY_MINT, FOUNDATION));
 
-			ledger.commit(block);
+		ledger.commit(block);
 
-			final String reason = ledger.validateCertified(block).orElseThrow();
+		final String reason = ledger.validateCertified(block).orElseThrow();
 
-			assertThat(assertThrows(InvalidBlockException.class, () -> ledger.commit(block)).getMessage(),
-				equalTo(reason));
-		}
+		assertThat(assertThrows(InvalidBlockException.class, () -> ledger.commit(block)).getMessage(),
+			equalTo(reason));
 	}
 }

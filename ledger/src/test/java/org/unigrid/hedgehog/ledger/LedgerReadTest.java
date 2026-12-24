@@ -26,6 +26,7 @@ import java.util.Optional;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
+import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.constraints.LongRange;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -39,7 +40,14 @@ public class LedgerReadTest {
 	private static final long OWED = 500;
 	private static final String LOG = "/data/blocks.log";
 
-	private static Ledger open(FileSystem fileSystem) throws IOException {
+	private FileSystem fileSystem;
+
+	@BeforeTry
+	void openFiles() {
+		fileSystem = newFileSystem();
+	}
+
+	private Ledger open() throws IOException {
 		return new Ledger(soloSnapshotState(ANY_MINT, Map.of(LEGACY, OWED)), BlockLog.open(fileSystem.getPath(LOG)));
 	}
 
@@ -53,51 +61,45 @@ public class LedgerReadTest {
 
 	@Example
 	public void shouldGiveTheNextNonceOfAnAccountThatHasMadeTransfers() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Ledger ledger = open(fileSystem);
+		final Ledger ledger = open();
 
-			assertThat(ledger.nonceOf(account(1)), equalTo(0L));
+		assertThat(ledger.nonceOf(account(1)), equalTo(0L));
 
-			seal(ledger, mint(1, 1000));
-			seal(ledger, paying(ledger, 100, 1, 0));
+		seal(ledger, mint(1, 1000));
+		seal(ledger, paying(ledger, 100, 1, 0));
 
-			assertThat(ledger.nonceOf(account(1)), equalTo(1L));
-			assertThat(ledger.nonceOf(account(2)), equalTo(0L));
-		}
+		assertThat(ledger.nonceOf(account(1)), equalTo(1L));
+		assertThat(ledger.nonceOf(account(2)), equalTo(0L));
 	}
 
 	@Example
 	public void shouldNameTheAccountAClaimMovedAnAddressOntoAlsoAfterReplay() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Ledger ledger = open(fileSystem);
+		final Ledger ledger = open();
 
-			assertThat(ledger.claimedBy(LEGACY), equalTo(Optional.empty()));
+		assertThat(ledger.claimedBy(LEGACY), equalTo(Optional.empty()));
 
-			seal(ledger, WALLET.claim(account(1), ledger.chainId()));
+		seal(ledger, WALLET.claim(account(1), ledger.chainId()));
 
-			assertThat(ledger.claimedBy(LEGACY), equalTo(Optional.of(account(1))));
-			assertThat(ledger.claimedBy(new LegacyWallet(2, true).address()), equalTo(Optional.empty()));
-			assertThat(open(fileSystem).claimedBy(LEGACY), equalTo(Optional.of(account(1))));
-		}
+		assertThat(ledger.claimedBy(LEGACY), equalTo(Optional.of(account(1))));
+		assertThat(ledger.claimedBy(new LegacyWallet(2, true).address()), equalTo(Optional.empty()));
+		assertThat(open().claimedBy(LEGACY), equalTo(Optional.of(account(1))));
 	}
 
 	@Example
 	public void shouldCountWhatWasMintedToTheAddressAsClaimableAndNothingOnceClaimed() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Ledger ledger = open(fileSystem);
+		final Ledger ledger = open();
 
-			assertThat(ledger.claimable(LEGACY), equalTo(OWED));
-			assertThat(ledger.claimable(new LegacyWallet(2, true).address()), equalTo(0L));
+		assertThat(ledger.claimable(LEGACY), equalTo(OWED));
+		assertThat(ledger.claimable(new LegacyWallet(2, true).address()), equalTo(0L));
 
-			seal(ledger, new Mint(LEGACY, 30, reference(1)));
+		seal(ledger, new Mint(LEGACY, 30, reference(1)));
 
-			assertThat(ledger.claimable(LEGACY), equalTo(OWED + 30));
+		assertThat(ledger.claimable(LEGACY), equalTo(OWED + 30));
 
-			seal(ledger, WALLET.claim(account(1), ledger.chainId()));
-			seal(ledger, new Mint(LEGACY, 20, reference(2)));
+		seal(ledger, WALLET.claim(account(1), ledger.chainId()));
+		seal(ledger, new Mint(LEGACY, 20, reference(2)));
 
-			assertThat(ledger.claimable(LEGACY), equalTo(0L));
-		}
+		assertThat(ledger.claimable(LEGACY), equalTo(0L));
 	}
 
 	@Example
@@ -122,37 +124,33 @@ public class LedgerReadTest {
 	public void shouldBeExactlyWhatTheClaimCredits(@ForAll @LongRange(min = 0, max = 1_000_000) long minted)
 		throws IOException {
 
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Ledger ledger = open(fileSystem);
+		final Ledger ledger = open();
 
-			if (minted > 0) {
-				seal(ledger, new Mint(LEGACY, minted, reference(1)));
-			}
-
-			final long claimable = ledger.claimable(LEGACY);
-
-			seal(ledger, WALLET.claim(account(1), ledger.chainId()));
-
-			assertThat(claimable, equalTo(OWED + minted));
-			assertThat(ledger.balanceOf(account(1)), equalTo(claimable));
+		if (minted > 0) {
+			seal(ledger, new Mint(LEGACY, minted, reference(1)));
 		}
+
+		final long claimable = ledger.claimable(LEGACY);
+
+		seal(ledger, WALLET.claim(account(1), ledger.chainId()));
+
+		assertThat(claimable, equalTo(OWED + minted));
+		assertThat(ledger.balanceOf(account(1)), equalTo(claimable));
 	}
 
 	@Example
 	public void shouldGiveTheBlockOfAHeightAndNothingOutsideTheChain() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Ledger ledger = open(fileSystem);
+		final Ledger ledger = open();
 
-			seal(ledger, mint(1, 1000));
-			seal(ledger, mint(2, 1000));
+		seal(ledger, mint(1, 1000));
+		seal(ledger, mint(2, 1000));
 
-			assertThat(ledger.block(1), equalTo(Optional.of(ledger.blocksFrom(1, 1).get(0))));
-			assertThat(ledger.block(1).orElseThrow().getHeight(), equalTo(1L));
-			assertThat(ledger.block(2).orElseThrow().getHeight(), equalTo(ledger.height()));
+		assertThat(ledger.block(1), equalTo(Optional.of(ledger.blocksFrom(1, 1).get(0))));
+		assertThat(ledger.block(1).orElseThrow().getHeight(), equalTo(1L));
+		assertThat(ledger.block(2).orElseThrow().getHeight(), equalTo(ledger.height()));
 
-			for (final long outside : new long[] { 0, -1, Long.MIN_VALUE, ledger.height() + 1, Long.MAX_VALUE }) {
-				assertThat("height " + outside, ledger.block(outside).isPresent(), is(false));
-			}
+		for (final long outside : new long[] { 0, -1, Long.MIN_VALUE, ledger.height() + 1, Long.MAX_VALUE }) {
+			assertThat("height " + outside, ledger.block(outside).isPresent(), is(false));
 		}
 	}
 }

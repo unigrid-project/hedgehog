@@ -19,7 +19,6 @@
 package org.unigrid.hedgehog.ledger;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
@@ -65,11 +64,13 @@ public class SignStateFileTest {
 	private static final int BALLOT_SIZE = 174;
 	private static final int CHECKSUM_SIZE = 64;
 
+	private final FileSystem fileSystem = newFileSystem();
+
 	private static Block block(int n) {
 		return CodecFixtures.block(new Random(n), 2, 3).toBuilder().height(1).build();
 	}
 
-	private static Path fileIn(FileSystem fileSystem) {
+	private Path fileIn() {
 		return fileSystem.getPath("/data/sign/state");
 	}
 
@@ -173,165 +174,141 @@ public class SignStateFileTest {
 
 	@Example
 	public void shouldFindNothingWhereNothingWasSaved() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			assertThat(load(fileIn(fileSystem)), equalTo(Optional.empty()));
-		}
+		assertThat(load(fileIn()), equalTo(Optional.empty()));
 	}
 
 	@Example
 	public void shouldLoadWhatWasSaved() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
+		final Path file = fileIn();
 
-			new SignStateFile(file).save(signed(), LARGEST_PROOF);
-			assertThat(load(file), equalTo(Optional.of(signed())));
-		}
+		new SignStateFile(file).save(signed(), LARGEST_PROOF);
+		assertThat(load(file), equalTo(Optional.of(signed())));
 	}
 
 	@Example
 	public void shouldLoadWhatAnotherInstanceSaved() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
+		final Path file = fileIn();
 
-			new SignStateFile(file).save(signed(), LARGEST_PROOF);
-			assertThat(new SignStateFile(file).load(), equalTo(Optional.of(signed())));
-		}
+		new SignStateFile(file).save(signed(), LARGEST_PROOF);
+		assertThat(new SignStateFile(file).load(), equalTo(Optional.of(signed())));
 	}
 
 	@Example
 	public void shouldReplaceTheFirstStateWithTheSecond() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final SignStateFile store = new SignStateFile(file);
+		final Path file = fileIn();
+		final SignStateFile store = new SignStateFile(file);
 
-			store.save(small(), LARGEST_PROOF);
-			store.save(signed(), LARGEST_PROOF);
-			assertThat(load(file), equalTo(Optional.of(signed())));
+		store.save(small(), LARGEST_PROOF);
+		store.save(signed(), LARGEST_PROOF);
+		assertThat(load(file), equalTo(Optional.of(signed())));
 
-			store.save(small(), LARGEST_PROOF);
-			assertThat(load(file), equalTo(Optional.of(small())));
-		}
+		store.save(small(), LARGEST_PROOF);
+		assertThat(load(file), equalTo(Optional.of(small())));
 	}
 
 	@Example
 	public void shouldCreateItsDirectory() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileSystem.getPath("/not/yet/there/state");
+		final Path file = fileSystem.getPath("/not/yet/there/state");
 
-			new SignStateFile(file).save(small(), LARGEST_PROOF);
-			assertThat(load(file), equalTo(Optional.of(small())));
-		}
+		new SignStateFile(file).save(small(), LARGEST_PROOF);
+		assertThat(load(file), equalTo(Optional.of(small())));
 	}
 
 	@Example
 	public void shouldWriteTheMagicTheVersionTheSetSizeTheLengthThePayloadAndTheChecksum() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
+		final Path file = fileIn();
 
-			new SignStateFile(file).save(signed(), LARGEST_PROOF);
+		new SignStateFile(file).save(signed(), LARGEST_PROOF);
 
-			final byte[] written = Files.readAllBytes(file);
-			final byte[] payload = signed().encode();
-			final int checksumAt = written.length - CHECKSUM_SIZE;
+		final byte[] written = Files.readAllBytes(file);
+		final byte[] payload = signed().encode();
+		final int checksumAt = written.length - CHECKSUM_SIZE;
 
-			assertThat(Bytes.hex(Arrays.copyOf(written, HEADER_SIZE)),
-				equalTo("55475353" + "03" + "00000004" + Bytes.hex(Bytes.intBytes(payload.length))));
-			assertThat(Arrays.copyOfRange(written, HEADER_SIZE, checksumAt), equalTo(payload));
-			assertThat(Arrays.copyOfRange(written, checksumAt, written.length),
-				equalTo(Digests.sha512(Arrays.copyOf(written, checksumAt))));
-		}
+		assertThat(Bytes.hex(Arrays.copyOf(written, HEADER_SIZE)),
+			equalTo("55475353" + "03" + "00000004" + Bytes.hex(Bytes.intBytes(payload.length))));
+		assertThat(Arrays.copyOfRange(written, HEADER_SIZE, checksumAt), equalTo(payload));
+		assertThat(Arrays.copyOfRange(written, checksumAt, written.length),
+			equalTo(Digests.sha512(Arrays.copyOf(written, checksumAt))));
 	}
 
 	@Example
 	public void shouldRefuseAFileWithAnyOneByteChangedAnywhere() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
+		final Path file = fileIn();
 
-			new SignStateFile(file).save(small(), LARGEST_PROOF);
+		new SignStateFile(file).save(small(), LARGEST_PROOF);
 
-			final byte[] good = Files.readAllBytes(file);
+		final byte[] good = Files.readAllBytes(file);
 
-			for (int position = 0; position < good.length; position++) {
-				final byte[] damaged = good.clone();
+		for (int position = 0; position < good.length; position++) {
+			final byte[] damaged = good.clone();
 
-				damaged[position] ^= 1;
-				Files.write(file, damaged);
-				assertCorrupt(file);
-			}
-
-			Files.write(file, good);
-			assertThat(load(file), equalTo(Optional.of(small())));
+			damaged[position] ^= 1;
+			Files.write(file, damaged);
+			assertCorrupt(file);
 		}
+
+		Files.write(file, good);
+		assertThat(load(file), equalTo(Optional.of(small())));
 	}
 
 	@Example
 	public void shouldRefuseAFileOfASignedStateWithAnyOneByteChanged() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
+		final Path file = fileIn();
 
-			new SignStateFile(file).save(signed(), LARGEST_PROOF);
+		new SignStateFile(file).save(signed(), LARGEST_PROOF);
 
-			final byte[] good = Files.readAllBytes(file);
+		final byte[] good = Files.readAllBytes(file);
 
-			for (int position = 0; position < good.length; position++) {
-				final byte[] damaged = good.clone();
+		for (int position = 0; position < good.length; position++) {
+			final byte[] damaged = good.clone();
 
-				damaged[position] ^= (byte) 0x80;
-				Files.write(file, damaged);
-				assertCorrupt(file);
-			}
-		}
-	}
-
-	@Example
-	public void shouldRefuseAFileCutShortAtEveryLength() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-
-			new SignStateFile(file).save(signed(), LARGEST_PROOF);
-
-			final byte[] good = Files.readAllBytes(file);
-
-			for (int length = 0; length < good.length; length++) {
-				Files.write(file, Arrays.copyOf(good, length));
-				assertCorrupt(file);
-			}
-		}
-	}
-
-	@Example
-	public void shouldRefuseAFileWithBytesAfterTheChecksum() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-
-			new SignStateFile(file).save(small(), LARGEST_PROOF);
-			Files.write(file, Bytes.concat(Files.readAllBytes(file), new byte[] { 0 }));
+			damaged[position] ^= (byte) 0x80;
+			Files.write(file, damaged);
 			assertCorrupt(file);
 		}
 	}
 
 	@Example
-	public void shouldLoadAFrameBuiltByHand() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
+	public void shouldRefuseAFileCutShortAtEveryLength() throws IOException {
+		final Path file = fileIn();
 
-			Files.createDirectories(file.getParent());
-			Files.write(file, framed(signed().encode()));
-			assertThat(load(file), equalTo(Optional.of(signed())));
+		new SignStateFile(file).save(signed(), LARGEST_PROOF);
+
+		final byte[] good = Files.readAllBytes(file);
+
+		for (int length = 0; length < good.length; length++) {
+			Files.write(file, Arrays.copyOf(good, length));
+			assertCorrupt(file);
 		}
 	}
 
 	@Example
-	public void shouldRefuseAFileWithTheWrongMagicEvenIfItsChecksumIsRight() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final byte[] payload = small().encode();
-			final byte[] foreign = "UGSX".getBytes(StandardCharsets.US_ASCII);
+	public void shouldRefuseAFileWithBytesAfterTheChecksum() throws IOException {
+		final Path file = fileIn();
 
-			Files.createDirectories(file.getParent());
-			Files.write(file, framed(foreign, VERSION, LARGEST_PROOF, payload.length, payload));
-			assertThat(refusalOf(file), containsString("magic"));
-		}
+		new SignStateFile(file).save(small(), LARGEST_PROOF);
+		Files.write(file, Bytes.concat(Files.readAllBytes(file), new byte[] { 0 }));
+		assertCorrupt(file);
+	}
+
+	@Example
+	public void shouldLoadAFrameBuiltByHand() throws IOException {
+		final Path file = fileIn();
+
+		Files.createDirectories(file.getParent());
+		Files.write(file, framed(signed().encode()));
+		assertThat(load(file), equalTo(Optional.of(signed())));
+	}
+
+	@Example
+	public void shouldRefuseAFileWithTheWrongMagicEvenIfItsChecksumIsRight() throws IOException {
+		final Path file = fileIn();
+		final byte[] payload = small().encode();
+		final byte[] foreign = "UGSX".getBytes(StandardCharsets.US_ASCII);
+
+		Files.createDirectories(file.getParent());
+		Files.write(file, framed(foreign, VERSION, LARGEST_PROOF, payload.length, payload));
+		assertThat(refusalOf(file), containsString("magic"));
 	}
 
 	/* A payload of version 2 ends before the count of the polka */
@@ -341,81 +318,71 @@ public class SignStateFileTest {
 
 	@Example
 	public void shouldReadAFileOfTheVersionWithoutThePolkaAndWriteItInTheNewOne() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final SignState now = signed();
-			final SignState then = new SignState(1, true, 1, Consensus.Step.PRECOMMIT, 2, now.lockedBlock(), 0,
-				now.validBlock(), 1, List.of(), now.ballots(), List.of());
-			final byte[] encoded = then.encode();
+		final Path file = fileIn();
+		final SignState now = signed();
+		final SignState then = new SignState(1, true, 1, Consensus.Step.PRECOMMIT, 2, now.lockedBlock(), 0,
+			now.validBlock(), 1, List.of(), now.ballots(), List.of());
+		final byte[] encoded = then.encode();
 
-			Files.createDirectories(file.getParent());
-			Files.write(file, framedWithoutPolka(Arrays.copyOf(encoded, encoded.length - COUNT_SIZE)));
-			assertThat(load(file), equalTo(Optional.of(then)));
+		Files.createDirectories(file.getParent());
+		Files.write(file, framedWithoutPolka(Arrays.copyOf(encoded, encoded.length - COUNT_SIZE)));
+		assertThat(load(file), equalTo(Optional.of(then)));
 
-			new SignStateFile(file).save(now, LARGEST_PROOF);
-			assertThat(Files.readAllBytes(file)[MAGIC.length], equalTo(VERSION));
-			assertThat(load(file), equalTo(Optional.of(now)));
-		}
+		new SignStateFile(file).save(now, LARGEST_PROOF);
+		assertThat(Files.readAllBytes(file)[MAGIC.length], equalTo(VERSION));
+		assertThat(load(file), equalTo(Optional.of(now)));
 	}
 
 	@Example
 	public void shouldRefuseAFileOfTheVersionWithoutThePolkaThatHoldsOne() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
+		final Path file = fileIn();
 
-			Files.createDirectories(file.getParent());
-			Files.write(file, framedWithoutPolka(signed().encode()));
-			assertCorrupt(file);
-			Files.write(file, framedWithoutPolka(small().encode()));
-			assertCorrupt(file);
-		}
+		Files.createDirectories(file.getParent());
+		Files.write(file, framedWithoutPolka(signed().encode()));
+		assertCorrupt(file);
+		Files.write(file, framedWithoutPolka(small().encode()));
+		assertCorrupt(file);
 	}
 
 	@Example
 	public void shouldRefuseAFileOfAnotherVersionEvenIfItsChecksumIsRight() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final byte[] payload = small().encode();
+		final Path file = fileIn();
+		final byte[] payload = small().encode();
 
-			Files.createDirectories(file.getParent());
+		Files.createDirectories(file.getParent());
 
-			for (final byte version : new byte[] { VERSION_WITHOUT_POLKA - 1, VERSION + 1 }) {
-				Files.write(file, framed(MAGIC, version, LARGEST_PROOF, payload.length, payload));
-				assertThat(refusalOf(file), containsString("version"));
-			}
+		for (final byte version : new byte[] { VERSION_WITHOUT_POLKA - 1, VERSION + 1 }) {
+			Files.write(file, framed(MAGIC, version, LARGEST_PROOF, payload.length, payload));
+			assertThat(refusalOf(file), containsString("version"));
 		}
 	}
 
 	@Example
 	public void shouldRefuseALengthThatDoesNotMatchTheFileEvenIfItsChecksumIsRight() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final byte[] payload = small().encode();
+		final Path file = fileIn();
+		final byte[] payload = small().encode();
 
-			Files.createDirectories(file.getParent());
-			Files.write(file, framed(MAGIC, VERSION, LARGEST_PROOF, payload.length + 1, payload));
-			assertThat(refusalOf(file), containsString("length"));
-			Files.write(file, framed(MAGIC, VERSION, LARGEST_PROOF, payload.length - 1, payload));
-			assertThat(refusalOf(file), containsString("length"));
-			Files.write(file, framed(MAGIC, VERSION, LARGEST_PROOF, -1, payload));
-			assertThat(refusalOf(file), containsString("length"));
-		}
+		Files.createDirectories(file.getParent());
+		Files.write(file, framed(MAGIC, VERSION, LARGEST_PROOF, payload.length + 1, payload));
+		assertThat(refusalOf(file), containsString("length"));
+		Files.write(file, framed(MAGIC, VERSION, LARGEST_PROOF, payload.length - 1, payload));
+		assertThat(refusalOf(file), containsString("length"));
+		Files.write(file, framed(MAGIC, VERSION, LARGEST_PROOF, -1, payload));
+		assertThat(refusalOf(file), containsString("length"));
 	}
 
 	@Example
 	public void shouldRefuseAPayloadThatIsNoStateEvenIfItsChecksumIsRight() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final byte[] trailing = Bytes.concat(small().encode(), new byte[] { 0 });
+		final Path file = fileIn();
+		final byte[] trailing = Bytes.concat(small().encode(), new byte[] { 0 });
 
-			Files.createDirectories(file.getParent());
-			Files.write(file, framed(trailing));
-			assertCorrupt(file);
-			Files.write(file, framed(new byte[0]));
-			assertCorrupt(file);
-			Files.write(file, framed(Arrays.copyOf(small().encode(), 20)));
-			assertCorrupt(file);
-		}
+		Files.createDirectories(file.getParent());
+		Files.write(file, framed(trailing));
+		assertCorrupt(file);
+		Files.write(file, framed(new byte[0]));
+		assertCorrupt(file);
+		Files.write(file, framed(Arrays.copyOf(small().encode(), 20)));
+		assertCorrupt(file);
 	}
 
 	private static SignState withProofOf(int ballots, long height) {
@@ -431,197 +398,167 @@ public class SignStateFileTest {
 
 	@Example
 	public void shouldLoadAProofAsLongAsTheSetItWasSavedUnderWithoutBeingToldTheSetSize() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final SignState state = withProofOf(LARGEST_PROOF, 1);
+		final Path file = fileIn();
+		final SignState state = withProofOf(LARGEST_PROOF, 1);
 
-			new SignStateFile(file).save(state, LARGEST_PROOF);
-			assertThat(load(file), equalTo(Optional.of(state)));
-		}
+		new SignStateFile(file).save(state, LARGEST_PROOF);
+		assertThat(load(file), equalTo(Optional.of(state)));
 	}
 
 	@Example
 	public void shouldLoadTheStateOfAnEarlierHeightWhoseSetHasShrunkSince() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final SignState stale = withProofOf(LARGEST_PROOF, 5);
+		final Path file = fileIn();
+		final SignState stale = withProofOf(LARGEST_PROOF, 5);
 
-			new SignStateFile(file).save(stale, LARGEST_PROOF);
-			assertThat(new SignStateFile(file).load(), equalTo(Optional.of(stale)));
-		}
+		new SignStateFile(file).save(stale, LARGEST_PROOF);
+		assertThat(new SignStateFile(file).load(), equalTo(Optional.of(stale)));
 	}
 
 	@Example
 	public void shouldReadAProofUnderTheSetSizeThatTheFileRecords() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final byte[] payload = withProofOf(3, 1).encode();
+		final Path file = fileIn();
+		final byte[] payload = withProofOf(3, 1).encode();
 
-			Files.createDirectories(file.getParent());
-			Files.write(file, framed(3, payload));
-			assertThat(load(file), equalTo(Optional.of(withProofOf(3, 1))));
-			Files.write(file, framed(2, payload));
-			assertCorrupt(file);
-		}
+		Files.createDirectories(file.getParent());
+		Files.write(file, framed(3, payload));
+		assertThat(load(file), equalTo(Optional.of(withProofOf(3, 1))));
+		Files.write(file, framed(2, payload));
+		assertCorrupt(file);
 	}
 
 	@Example
 	public void shouldRefuseASetSizeThatNoSetCanHaveEvenIfTheChecksumIsRight() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final byte[] payload = small().encode();
+		final Path file = fileIn();
+		final byte[] payload = small().encode();
 
-			Files.createDirectories(file.getParent());
+		Files.createDirectories(file.getParent());
 
-			for (final int validators : new int[] { 0, -1, ValidatorSet.MAX_SIZE + 1, Integer.MAX_VALUE }) {
-				Files.write(file, framed(validators, payload));
-				assertThat(refusalOf(file), containsString("validators"));
-			}
-
-			Files.write(file, framed(ValidatorSet.MAX_SIZE, payload));
-			assertThat(load(file), equalTo(Optional.of(small())));
-			Files.write(file, framed(1, payload));
-			assertThat(load(file), equalTo(Optional.of(small())));
+		for (final int validators : new int[] { 0, -1, ValidatorSet.MAX_SIZE + 1, Integer.MAX_VALUE }) {
+			Files.write(file, framed(validators, payload));
+			assertThat(refusalOf(file), containsString("validators"));
 		}
+
+		Files.write(file, framed(ValidatorSet.MAX_SIZE, payload));
+		assertThat(load(file), equalTo(Optional.of(small())));
+		Files.write(file, framed(1, payload));
+		assertThat(load(file), equalTo(Optional.of(small())));
 	}
 
 	@Example
 	public void shouldNoticeAChangedSetSizeThatStillIsPossible() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
+		final Path file = fileIn();
 
-			new SignStateFile(file).save(small(), LARGEST_PROOF);
+		new SignStateFile(file).save(small(), LARGEST_PROOF);
 
-			final byte[] written = Files.readAllBytes(file);
+		final byte[] written = Files.readAllBytes(file);
 
-			written[VALIDATORS_OFFSET + Integer.BYTES - 1] ^= 1;
-			Files.write(file, written);
-			assertThat(refusalOf(file), containsString("checksum"));
-		}
+		written[VALIDATORS_OFFSET + Integer.BYTES - 1] ^= 1;
+		Files.write(file, written);
+		assertThat(refusalOf(file), containsString("checksum"));
 	}
 
 	@Example
-	public void shouldRefuseToSaveForASetSizeThatNoSetCanHave() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
+	public void shouldRefuseToSaveForASetSizeThatNoSetCanHave() {
+		final Path file = fileIn();
 
-			assertThrows(IllegalArgumentException.class, () -> new SignStateFile(file).save(small(), 0));
-			assertThrows(IllegalArgumentException.class,
-				() -> new SignStateFile(file).save(small(), ValidatorSet.MAX_SIZE + 1));
-			assertThat(Files.exists(file), equalTo(false));
-		}
+		assertThrows(IllegalArgumentException.class, () -> new SignStateFile(file).save(small(), 0));
+		assertThrows(IllegalArgumentException.class,
+			() -> new SignStateFile(file).save(small(), ValidatorSet.MAX_SIZE + 1));
+		assertThat(Files.exists(file), equalTo(false));
 	}
 
 	@Example
 	public void shouldIgnoreAStaleTemporaryFileNextToAGoodOne() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
+		final Path file = fileIn();
 
-			new SignStateFile(file).save(small(), LARGEST_PROOF);
-			Files.write(temporaryOf(file), new byte[] { 1, 2, 3 });
-			assertThat(load(file), equalTo(Optional.of(small())));
+		new SignStateFile(file).save(small(), LARGEST_PROOF);
+		Files.write(temporaryOf(file), new byte[] { 1, 2, 3 });
+		assertThat(load(file), equalTo(Optional.of(small())));
 
-			Files.write(temporaryOf(file), framed(signed().encode()));
-			assertThat(load(file), equalTo(Optional.of(small())));
-		}
+		Files.write(temporaryOf(file), framed(signed().encode()));
+		assertThat(load(file), equalTo(Optional.of(small())));
 	}
 
 	@Example
 	public void shouldReplaceAStaleTemporaryFileAtTheNextSave() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
+		final Path file = fileIn();
 
-			new SignStateFile(file).save(small(), LARGEST_PROOF);
-			Files.write(temporaryOf(file), Bytes.concat(framed(signed().encode()), new byte[1000]));
-			new SignStateFile(file).save(signed(), LARGEST_PROOF);
+		new SignStateFile(file).save(small(), LARGEST_PROOF);
+		Files.write(temporaryOf(file), Bytes.concat(framed(signed().encode()), new byte[1000]));
+		new SignStateFile(file).save(signed(), LARGEST_PROOF);
 
-			assertThat(load(file), equalTo(Optional.of(signed())));
-			assertThat(Files.exists(temporaryOf(file)), equalTo(false));
-		}
+		assertThat(load(file), equalTo(Optional.of(signed())));
+		assertThat(Files.exists(temporaryOf(file)), equalTo(false));
 	}
 
 	@Example
 	public void shouldFindNothingIfOnlyATemporaryFileIsThere() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
+		final Path file = fileIn();
 
-			Files.createDirectories(file.getParent());
-			Files.write(temporaryOf(file), framed(signed().encode()));
-			assertThat(load(file), equalTo(Optional.empty()));
-		}
+		Files.createDirectories(file.getParent());
+		Files.write(temporaryOf(file), framed(signed().encode()));
+		assertThat(load(file), equalTo(Optional.empty()));
 	}
 
 	@Example
 	public void shouldLeaveNoTemporaryFileBehindAfterASave() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final SignStateFile store = new SignStateFile(file);
+		final Path file = fileIn();
+		final SignStateFile store = new SignStateFile(file);
 
-			store.save(small(), LARGEST_PROOF);
-			store.save(signed(), LARGEST_PROOF);
+		store.save(small(), LARGEST_PROOF);
+		store.save(signed(), LARGEST_PROOF);
 
-			try (Stream<Path> entries = Files.list(file.getParent())) {
-				assertThat(entries.toList(), containsInAnyOrder(file, lockOf(file)));
-			}
+		try (Stream<Path> entries = Files.list(file.getParent())) {
+			assertThat(entries.toList(), containsInAnyOrder(file, lockOf(file)));
 		}
 	}
 
 	@Example
 	public void shouldKeepTheOldStateIfTheNewOneCannotBeWritten() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
+		final Path file = fileIn();
 
-			new SignStateFile(file).save(small(), LARGEST_PROOF);
-			Files.createDirectory(temporaryOf(file));
+		new SignStateFile(file).save(small(), LARGEST_PROOF);
+		Files.createDirectory(temporaryOf(file));
 
-			assertThrows(IOException.class, () -> new SignStateFile(file).save(signed(), LARGEST_PROOF));
-			assertThat(load(file), equalTo(Optional.of(small())));
-		}
+		assertThrows(IOException.class, () -> new SignStateFile(file).save(signed(), LARGEST_PROOF));
+		assertThat(load(file), equalTo(Optional.of(small())));
 	}
 
 	@Example
 	public void shouldNotTakeAnUnreadablePathForAMissingFile() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
+		final Path file = fileIn();
 
-			Files.createDirectories(file);
-			assertThrows(IOException.class, () -> new SignStateFile(file).load());
-		}
+		Files.createDirectories(file);
+		assertThrows(IOException.class, () -> new SignStateFile(file).load());
 	}
 
 	@Example
 	public void shouldLoadAStateOfAnyHeightAndLeaveItToTheCallerToJudgeIt() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
+		final Path file = fileIn();
 
-			new SignStateFile(file).save(SignState.empty(5), LARGEST_PROOF);
-			assertThat(load(file).orElseThrow().height(), equalTo(5L));
-		}
+		new SignStateFile(file).save(SignState.empty(5), LARGEST_PROOF);
+		assertThat(load(file).orElseThrow().height(), equalTo(5L));
 	}
 
 	@Example
 	public void shouldNotLetAFailingMoveGoUnnoticed() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final Path child = file.resolve("child");
+		final Path file = fileIn();
+		final Path child = file.resolve("child");
 
-			Files.createDirectories(file);
-			Files.write(child, new byte[] { 7 });
+		Files.createDirectories(file);
+		Files.write(child, new byte[] { 7 });
 
-			assertThrows(IOException.class, () -> new SignStateFile(file).save(signed(), LARGEST_PROOF));
-			assertThat(Files.readAllBytes(child), equalTo(new byte[] { 7 }));
-		}
+		assertThrows(IOException.class, () -> new SignStateFile(file).save(signed(), LARGEST_PROOF));
+		assertThat(Files.readAllBytes(child), equalTo(new byte[] { 7 }));
 	}
 
 	@Example
-	public void shouldForceTheDirectoryOnlyWhereThereIsADiskAndTheSystemAllowsIt() throws IOException {
+	public void shouldForceTheDirectoryOnlyWhereThereIsADiskAndTheSystemAllowsIt() {
 		assertThat(SignStateFile.canForceDirectories(FileSystems.getDefault(), "Linux"), equalTo(true));
 		assertThat(SignStateFile.canForceDirectories(FileSystems.getDefault(), "Mac OS X"), equalTo(true));
 		assertThat(SignStateFile.canForceDirectories(FileSystems.getDefault(), "Windows 11"), equalTo(false));
 
-		try (FileSystem fileSystem = newFileSystem()) {
-			assertThat(SignStateFile.canForceDirectories(fileSystem, "Linux"), equalTo(false));
-		}
+		assertThat(SignStateFile.canForceDirectories(fileSystem, "Linux"), equalTo(false));
 	}
 
 	@Example
@@ -644,111 +581,97 @@ public class SignStateFileTest {
 
 	@Example
 	public void shouldRefuseAFileOneByteOverTheLargestSizeBeforeReadingIt() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final long limit = SignStateFile.largestFile(PROOF, LAST_VIEW);
+		final Path file = fileIn();
+		final long limit = SignStateFile.largestFile(PROOF, LAST_VIEW);
 
-			Files.createDirectories(file.getParent());
-			Files.write(file, headerOnly(PROOF, (int) limit + 1));
+		Files.createDirectories(file.getParent());
+		Files.write(file, headerOnly(PROOF, (int) limit + 1));
 
-			final String refusal = assertThrows(CorruptSignStateException.class,
-				() -> new SignStateFile(file, LAST_VIEW).load()).getMessage();
+		final String refusal = assertThrows(CorruptSignStateException.class,
+			() -> new SignStateFile(file, LAST_VIEW).load()).getMessage();
 
-			assertThat(refusal, containsString(String.valueOf(limit + 1)));
-			assertThat(refusal, not(containsString("length")));
-			assertThat(refusal, not(containsString("checksum")));
-		}
+		assertThat(refusal, containsString(String.valueOf(limit + 1)));
+		assertThat(refusal, not(containsString("length")));
+		assertThat(refusal, not(containsString("checksum")));
 	}
 
 	@Example
 	public void shouldReadAFileOfExactlyTheLargestSizeForTheSetItRecords() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
+		final Path file = fileIn();
 
-			Files.createDirectories(file.getParent());
-			Files.write(file, headerOnly(PROOF, (int) SignStateFile.largestFile(PROOF, LAST_VIEW)));
+		Files.createDirectories(file.getParent());
+		Files.write(file, headerOnly(PROOF, (int) SignStateFile.largestFile(PROOF, LAST_VIEW)));
 
-			final String refusal = assertThrows(CorruptSignStateException.class,
-				() -> new SignStateFile(file, LAST_VIEW).load()).getMessage();
+		final String refusal = assertThrows(CorruptSignStateException.class,
+			() -> new SignStateFile(file, LAST_VIEW).load()).getMessage();
 
-			assertThat(refusal, containsString("length"));
-		}
+		assertThat(refusal, containsString("length"));
 	}
 
 	@Example
 	public void shouldJudgeTheSizeOfAFileBySetSizeItRecordsAndNotByAnotherOne() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final int size = (int) SignStateFile.largestFile(PROOF, LAST_VIEW);
+		final Path file = fileIn();
+		final int size = (int) SignStateFile.largestFile(PROOF, LAST_VIEW);
 
-			Files.createDirectories(file.getParent());
-			Files.write(file, headerOnly(1, size));
-			assertThat(refusalOf(file, LAST_VIEW), containsString("length"));
-			Files.write(file, headerOnly(ValidatorSet.MAX_SIZE, size));
-			assertThat(refusalOf(file, LAST_VIEW), containsString("more than"));
-		}
+		Files.createDirectories(file.getParent());
+		Files.write(file, headerOnly(1, size));
+		assertThat(refusalOf(file, LAST_VIEW), containsString("length"));
+		Files.write(file, headerOnly(ValidatorSet.MAX_SIZE, size));
+		assertThat(refusalOf(file, LAST_VIEW), containsString("more than"));
 	}
 
 	@Example
 	public void shouldSaveAndLoadTheFullestStateTheSizeAllowsAtItsExactSize() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final SignStateFile store = new SignStateFile(file, LAST_VIEW);
-			final SignState fullest = fullestState(List.of());
+		final Path file = fileIn();
+		final SignStateFile store = new SignStateFile(file, LAST_VIEW);
+		final SignState fullest = fullestState(List.of());
 
-			store.save(fullest, PROOF);
-			assertThat(Files.size(file), equalTo(SignStateFile.largestFile(PROOF, LAST_VIEW)));
-			assertThat(store.load(), equalTo(Optional.of(fullest)));
-		}
+		store.save(fullest, PROOF);
+		assertThat(Files.size(file), equalTo(SignStateFile.largestFile(PROOF, LAST_VIEW)));
+		assertThat(store.load(), equalTo(Optional.of(fullest)));
 	}
 
 	@Example
 	public void shouldRefuseToSaveWhatIsOneProposalPastTheLargestSize() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final SignStateFile store = new SignStateFile(file, LAST_VIEW);
-			final SignState past = fullestState(List.of(signedProposal(0, -1, fullBlock(), List.of())));
+		final Path file = fileIn();
+		final SignStateFile store = new SignStateFile(file, LAST_VIEW);
+		final SignState past = fullestState(List.of(signedProposal(0, -1, fullBlock(), List.of())));
 
-			store.save(SignState.empty(1), PROOF);
+		store.save(SignState.empty(1), PROOF);
 
-			final String refusal = assertThrows(IllegalArgumentException.class, () -> store.save(past, PROOF))
-				.getMessage();
+		final String refusal = assertThrows(IllegalArgumentException.class, () -> store.save(past, PROOF))
+			.getMessage();
 
-			assertThat(refusal, containsString(String.valueOf(SignStateFile.largestFile(PROOF, LAST_VIEW))));
-			assertThat(store.load(), equalTo(Optional.of(SignState.empty(1))));
-			assertThat(Files.exists(temporaryOf(file)), equalTo(false));
-		}
+		assertThat(refusal, containsString(String.valueOf(SignStateFile.largestFile(PROOF, LAST_VIEW))));
+		assertThat(store.load(), equalTo(Optional.of(SignState.empty(1))));
+		assertThat(Files.exists(temporaryOf(file)), equalTo(false));
 	}
 
 	@Example
 	public void shouldKeepTheStateOfTheFirstTwoViewsThroughThePublicConstructor() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final List<Proposal> proposals = List.of(signedProposal(0, -1, block(1), List.of()),
-				signedProposal(1, -1, block(2), List.of()));
-			final List<Ballot> ballots = List.of(ConsensusFixtures.ballot(PREVOTE, SELF, 0, null),
-				ConsensusFixtures.ballot(PRECOMMIT, SELF, 0, null),
-				ConsensusFixtures.ballot(PREVOTE, SELF, 1, null),
-				ConsensusFixtures.ballot(PRECOMMIT, SELF, 1, null));
-			final SignState state = new SignState(1, true, 1, Consensus.Step.PRECOMMIT, 2, null, -1, null, -1,
-				proposals, ballots, List.of());
+		final Path file = fileIn();
+		final List<Proposal> proposals = List.of(signedProposal(0, -1, block(1), List.of()),
+			signedProposal(1, -1, block(2), List.of()));
+		final List<Ballot> ballots = List.of(ConsensusFixtures.ballot(PREVOTE, SELF, 0, null),
+			ConsensusFixtures.ballot(PRECOMMIT, SELF, 0, null),
+			ConsensusFixtures.ballot(PREVOTE, SELF, 1, null),
+			ConsensusFixtures.ballot(PRECOMMIT, SELF, 1, null));
+		final SignState state = new SignState(1, true, 1, Consensus.Step.PRECOMMIT, 2, null, -1, null, -1,
+			proposals, ballots, List.of());
 
-			new SignStateFile(file).save(state, LARGEST_PROOF);
-			assertThat(new SignStateFile(file).load(), equalTo(Optional.of(state)));
-			assertThat(SignStateFile.MAX_VIEW, equalTo(4096));
-		}
+		new SignStateFile(file).save(state, LARGEST_PROOF);
+		assertThat(new SignStateFile(file).load(), equalTo(Optional.of(state)));
+		assertThat(SignStateFile.MAX_VIEW, equalTo(4096));
 	}
 
 	@Example
-	public void shouldSizeTheFileByTheNumberOfValidatorsItIsSavedFor() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final SignStateFile store = new SignStateFile(file, LAST_VIEW);
-			final SignState fullest = fullestState(List.of());
+	public void shouldSizeTheFileByTheNumberOfValidatorsItIsSavedFor() {
+		final Path file = fileIn();
+		final SignStateFile store = new SignStateFile(file, LAST_VIEW);
+		final SignState fullest = fullestState(List.of());
 
-			assertThrows(IllegalArgumentException.class, () -> store.save(fullest, LARGEST_PROOF));
-			assertThat(Files.exists(file), equalTo(false));
-		}
+		assertThrows(IllegalArgumentException.class, () -> store.save(fullest, LARGEST_PROOF));
+		assertThat(Files.exists(file), equalTo(false));
 	}
 
 	/* The bound for the default highest view stays under what an array holds, but a file sized for a higher view does
@@ -800,131 +723,115 @@ public class SignStateFileTest {
 
 	@Example
 	public void shouldTakeTheLockAtTheFirstLoadAndKeepItUntilItIsClosed() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final SeenLocks locks = new SeenLocks(true);
-			final SignStateFile store = lockedBy(file, locks);
+		final Path file = fileIn();
+		final SeenLocks locks = new SeenLocks(true);
+		final SignStateFile store = lockedBy(file, locks);
 
-			assertThat(locks.taken, is(empty()));
-			assertThat(Files.exists(lockOf(file)), equalTo(false));
-			assertThat(store.load(), equalTo(Optional.empty()));
-			assertThat(locks.taken, hasSize(1));
-			assertThat(locks.taken.get(0).isValid(), equalTo(true));
-			assertThat(Files.exists(lockOf(file)), equalTo(true));
+		assertThat(locks.taken, is(empty()));
+		assertThat(Files.exists(lockOf(file)), equalTo(false));
+		assertThat(store.load(), equalTo(Optional.empty()));
+		assertThat(locks.taken, hasSize(1));
+		assertThat(locks.taken.get(0).isValid(), equalTo(true));
+		assertThat(Files.exists(lockOf(file)), equalTo(true));
 
-			store.save(small(), LARGEST_PROOF);
-			assertThat(store.load(), equalTo(Optional.of(small())));
-			assertThat(locks.taken, hasSize(1));
-			assertThat(locks.taken.get(0).isValid(), equalTo(true));
+		store.save(small(), LARGEST_PROOF);
+		assertThat(store.load(), equalTo(Optional.of(small())));
+		assertThat(locks.taken, hasSize(1));
+		assertThat(locks.taken.get(0).isValid(), equalTo(true));
 
-			store.close();
-			assertThat(locks.taken.get(0).isValid(), equalTo(false));
-			assertThat(locks.channels.get(0).isOpen(), equalTo(false));
-		}
+		store.close();
+		assertThat(locks.taken.get(0).isValid(), equalTo(false));
+		assertThat(locks.channels.get(0).isOpen(), equalTo(false));
 	}
 
 	@Example
 	public void shouldTakeTheLockAtTheFirstSave() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final SeenLocks locks = new SeenLocks(true);
-			final SignStateFile store = lockedBy(fileIn(fileSystem), locks);
+		final SeenLocks locks = new SeenLocks(true);
+		final SignStateFile store = lockedBy(fileIn(), locks);
 
-			store.save(small(), LARGEST_PROOF);
-			assertThat(locks.taken, hasSize(1));
-			assertThat(locks.taken.get(0).isValid(), equalTo(true));
-		}
+		store.save(small(), LARGEST_PROOF);
+		assertThat(locks.taken, hasSize(1));
+		assertThat(locks.taken.get(0).isValid(), equalTo(true));
 	}
 
 	@Example
 	public void shouldTakeTheLockAgainWhenItIsUsedAfterItWasClosed() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final SeenLocks locks = new SeenLocks(true);
-			final SignStateFile store = lockedBy(fileIn(fileSystem), locks);
+		final SeenLocks locks = new SeenLocks(true);
+		final SignStateFile store = lockedBy(fileIn(), locks);
 
-			store.save(small(), LARGEST_PROOF);
-			store.close();
-			store.close();
-			assertThat(store.load(), equalTo(Optional.of(small())));
-			assertThat(locks.taken, hasSize(2));
-			assertThat(locks.taken.get(0).isValid(), equalTo(false));
-			assertThat(locks.taken.get(1).isValid(), equalTo(true));
-		}
+		store.save(small(), LARGEST_PROOF);
+		store.close();
+		store.close();
+		assertThat(store.load(), equalTo(Optional.of(small())));
+		assertThat(locks.taken, hasSize(2));
+		assertThat(locks.taken.get(0).isValid(), equalTo(false));
+		assertThat(locks.taken.get(1).isValid(), equalTo(true));
 	}
 
 	@Example
 	public void shouldCloseAFileThatWasNeverUsed() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final SeenLocks locks = new SeenLocks(true);
+		final SeenLocks locks = new SeenLocks(true);
 
-			lockedBy(fileIn(fileSystem), locks).close();
-			assertThat(locks.taken, is(empty()));
-		}
+		lockedBy(fileIn(), locks).close();
+		assertThat(locks.taken, is(empty()));
 	}
 
 	@Example
-	public void shouldRefuseToLoadOrSaveWhenAnotherProcessHoldsTheLock() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final SeenLocks locks = new SeenLocks(false);
-			final SignStateFile store = lockedBy(file, locks);
-			final FileLockedException refused = assertThrows(FileLockedException.class, store::load);
+	public void shouldRefuseToLoadOrSaveWhenAnotherProcessHoldsTheLock() {
+		final Path file = fileIn();
+		final SeenLocks locks = new SeenLocks(false);
+		final SignStateFile store = lockedBy(file, locks);
+		final FileLockedException refused = assertThrows(FileLockedException.class, store::load);
 
-			assertThat(refused.getMessage(), containsString(file.toAbsolutePath().toString()));
-			assertThat(refused.getMessage(), containsString("another process or node holds the data directory"));
-			assertThrows(FileLockedException.class, () -> store.save(small(), LARGEST_PROOF));
-			assertThat(Files.exists(file), equalTo(false));
-			assertThat(locks.channels, hasSize(2));
-			assertThat(locks.channels.stream().noneMatch(FileChannel::isOpen), equalTo(true));
-		}
+		assertThat(refused.getMessage(), containsString(file.toAbsolutePath().toString()));
+		assertThat(refused.getMessage(), containsString("another process or node holds the data directory"));
+		assertThrows(FileLockedException.class, () -> store.save(small(), LARGEST_PROOF));
+		assertThat(Files.exists(file), equalTo(false));
+		assertThat(locks.channels, hasSize(2));
+		assertThat(locks.channels.stream().noneMatch(FileChannel::isOpen), equalTo(true));
 	}
 
 	@Example
-	public void shouldRefuseToLoadOrSaveWhenThisProcessHoldsTheLock() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final List<FileChannel> opened = new ArrayList<>();
-			final SignStateFile store = new SignStateFile(file, SignStateFile.MAX_VIEW, (lockFile, channel) -> {
-				opened.add(channel);
-				throw new OverlappingFileLockException();
-			});
-			final FileLockedException refused = assertThrows(FileLockedException.class, store::load);
+	public void shouldRefuseToLoadOrSaveWhenThisProcessHoldsTheLock() {
+		final Path file = fileIn();
+		final List<FileChannel> opened = new ArrayList<>();
+		final SignStateFile store = new SignStateFile(file, SignStateFile.MAX_VIEW, (lockFile, channel) -> {
+			opened.add(channel);
+			throw new OverlappingFileLockException();
+		});
+		final FileLockedException refused = assertThrows(FileLockedException.class, store::load);
 
-			assertThat(refused.getCause(), instanceOf(OverlappingFileLockException.class));
-			assertThat(refused.getMessage(), containsString("another process or node holds the data directory"));
-			assertThrows(FileLockedException.class, () -> store.save(small(), LARGEST_PROOF));
-			assertThat(Files.exists(file), equalTo(false));
-			assertThat(opened.stream().noneMatch(FileChannel::isOpen), equalTo(true));
-		}
+		assertThat(refused.getCause(), instanceOf(OverlappingFileLockException.class));
+		assertThat(refused.getMessage(), containsString("another process or node holds the data directory"));
+		assertThrows(FileLockedException.class, () -> store.save(small(), LARGEST_PROOF));
+		assertThat(Files.exists(file), equalTo(false));
+		assertThat(opened.stream().noneMatch(FileChannel::isOpen), equalTo(true));
 	}
 
 	@Example
 	public void shouldLetASecondFileOverThePathInOnlyWhenTheFirstIsClosed() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Path file = fileIn(fileSystem);
-			final SignStateFile first = StrictLocks.signStateOf(file);
-			final SignStateFile second = StrictLocks.signStateOf(file);
+		final Path file = fileIn();
+		final SignStateFile first = StrictLocks.signStateOf(file);
+		final SignStateFile second = StrictLocks.signStateOf(file);
 
-			first.save(small(), LARGEST_PROOF);
-			assertThrows(FileLockedException.class, second::load);
-			assertThrows(FileLockedException.class, () -> second.save(signed(), LARGEST_PROOF));
-			assertThat(first.load(), equalTo(Optional.of(small())));
+		first.save(small(), LARGEST_PROOF);
+		assertThrows(FileLockedException.class, second::load);
+		assertThrows(FileLockedException.class, () -> second.save(signed(), LARGEST_PROOF));
+		assertThat(first.load(), equalTo(Optional.of(small())));
 
-			first.close();
-			assertThat(second.load(), equalTo(Optional.of(small())));
-			second.close();
-		}
+		first.close();
+		assertThat(second.load(), equalTo(Optional.of(small())));
+		second.close();
 	}
 
 	@Example
 	public void shouldKeepTheLockOfOneFileApartFromTheLockOfAnother() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final SignStateFile first = StrictLocks.signStateOf(fileSystem.getPath("/one/state"));
-			final SignStateFile second = StrictLocks.signStateOf(fileSystem.getPath("/two/state"));
+		final SignStateFile first = StrictLocks.signStateOf(fileSystem.getPath("/one/state"));
+		final SignStateFile second = StrictLocks.signStateOf(fileSystem.getPath("/two/state"));
 
-			first.save(small(), LARGEST_PROOF);
-			second.save(small(), LARGEST_PROOF);
-			first.close();
-			second.close();
-		}
+		first.save(small(), LARGEST_PROOF);
+		second.save(small(), LARGEST_PROOF);
+		first.close();
+		second.close();
 	}
 }

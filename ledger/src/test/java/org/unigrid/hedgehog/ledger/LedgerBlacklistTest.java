@@ -18,8 +18,6 @@
 
 package org.unigrid.hedgehog.ledger;
 
-import com.google.common.jimfs.Configuration;
-import com.google.common.jimfs.Jimfs;
 import java.io.IOException;
 import java.nio.file.FileSystem;
 import java.util.ArrayList;
@@ -44,11 +42,13 @@ public class LedgerBlacklistTest {
 	private static final Map<LegacyAddress, Long> SNAPSHOT = Map.of(HELD.address(), 500L, CLEAN.address(), 300L);
 	private static final long BLOCK_TIME = 2000;
 
+	private final FileSystem fileSystem = newFileSystem();
+
 	private static LedgerState chain(LedgerAuthority authority) {
 		return stateWithSnapshot(authority, FOUNDATION, 800, SNAPSHOT);
 	}
 
-	private static Ledger open(FileSystem fileSystem, String name, LedgerAuthority authority) throws IOException {
+	private Ledger open(String name, LedgerAuthority authority) throws IOException {
 		return new Ledger(chain(authority), BlockLog.open(fileSystem.getPath("/" + name + "/blocks.log")));
 	}
 
@@ -69,123 +69,109 @@ public class LedgerBlacklistTest {
 
 	@Example
 	public void shouldRefuseABlacklistedClaimAtTheDoorOfTheMempool() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final Ledger ledger = open(fileSystem, "a", blacklisting(Set.of(HELD.address())));
+		final Ledger ledger = open("a", blacklisting(Set.of(HELD.address())));
 
-			assertThat(reasonOf(ledger.submit(HELD.claim(account(1), ledger.chainId()))),
-				containsString("not authorized"));
-			assertThat(ledger.submit(CLEAN.claim(account(2), ledger.chainId())), equalTo(Optional.empty()));
-			assertThat(ledger.pending(), equalTo(1));
-		}
+		assertThat(reasonOf(ledger.submit(HELD.claim(account(1), ledger.chainId()))),
+			containsString("not authorized"));
+		assertThat(ledger.submit(CLEAN.claim(account(2), ledger.chainId())), equalTo(Optional.empty()));
+		assertThat(ledger.pending(), equalTo(1));
 	}
 
 	@Example
 	public void shouldNotValidateABlockThatCarriesABlacklistedClaim() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final Ledger lenient = open(fileSystem, "a", ANY_MINT);
-			final Ledger strict = open(fileSystem, "b", blacklisting(Set.of(HELD.address())));
+		final Ledger lenient = open("a", ANY_MINT);
+		final Ledger strict = open("b", blacklisting(Set.of(HELD.address())));
 
-			lenient.submit(HELD.claim(account(1), lenient.chainId()));
+		lenient.submit(HELD.claim(account(1), lenient.chainId()));
 
-			final Block block = proposed(lenient, BLOCK_TIME);
+		final Block block = proposed(lenient, BLOCK_TIME);
 
-			assertThat(reasonOf(strict.validate(block)), containsString("not authorized"));
-			assertThat(lenient.validate(block), equalTo(Optional.empty()));
-		}
+		assertThat(reasonOf(strict.validate(block)), containsString("not authorized"));
+		assertThat(lenient.validate(block), equalTo(Optional.empty()));
 	}
 
 	/* The blacklist is policy of a node, not a rule of the chain: a block that the validators signed is applied
 	   by every node, or two nodes with different lists would disagree about the same chain */
 	@Example
 	public void shouldApplyACertifiedBlockWithABlacklistedClaimOnANodeThatHoldsTheList() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final Ledger lenient = open(fileSystem, "a", ANY_MINT);
-			final Ledger strict = open(fileSystem, "b", blacklisting(Set.of(HELD.address())));
+		final Ledger lenient = open("a", ANY_MINT);
+		final Ledger strict = open("b", blacklisting(Set.of(HELD.address())));
 
-			lenient.submit(HELD.claim(account(1), lenient.chainId()));
+		lenient.submit(HELD.claim(account(1), lenient.chainId()));
 
-			final Block block = certified(lenient);
+		final Block block = certified(lenient);
 
-			lenient.commit(block);
-			strict.commit(block);
+		lenient.commit(block);
+		strict.commit(block);
 
-			assertThat(strict.balanceOf(account(1)), equalTo(500L));
-			assertThat(strict.stateRoot(), equalTo(lenient.stateRoot()));
+		assertThat(strict.balanceOf(account(1)), equalTo(500L));
+		assertThat(strict.stateRoot(), equalTo(lenient.stateRoot()));
 
-			final Ledger restarted = open(fileSystem, "b", blacklisting(Set.of(HELD.address())));
+		final Ledger restarted = open("b", blacklisting(Set.of(HELD.address())));
 
-			assertThat(restarted.balanceOf(account(1)), equalTo(500L));
-			assertThat(restarted.stateRoot(), equalTo(lenient.stateRoot()));
-		}
+		assertThat(restarted.balanceOf(account(1)), equalTo(500L));
+		assertThat(restarted.stateRoot(), equalTo(lenient.stateRoot()));
 	}
 
 	@Example
 	public void shouldTakeTheClaimOnceTheAddressIsOffTheList() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final Ledger held = open(fileSystem, "a", blacklisting(Set.of(HELD.address())));
-			final Ledger lifted = open(fileSystem, "b", blacklisting(Set.of()));
+		final Ledger held = open("a", blacklisting(Set.of(HELD.address())));
+		final Ledger lifted = open("b", blacklisting(Set.of()));
 
-			assertThat(reasonOf(held.submit(HELD.claim(account(1), held.chainId()))),
-				containsString("not authorized"));
-			assertThat(lifted.submit(HELD.claim(account(1), lifted.chainId())), equalTo(Optional.empty()));
-		}
+		assertThat(reasonOf(held.submit(HELD.claim(account(1), held.chainId()))),
+			containsString("not authorized"));
+		assertThat(lifted.submit(HELD.claim(account(1), lifted.chainId())), equalTo(Optional.empty()));
 	}
 
 	@Example
 	public void shouldLeaveABlacklistedAddressAbleToReceiveButNeverToClaim() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final Ledger ledger = open(fileSystem, "a", blacklisting(Set.of(HELD.address())));
+		final Ledger ledger = open("a", blacklisting(Set.of(HELD.address())));
 
-			assertThat(ledger.submit(new Mint(HELD.address(), 40, reference(1))), equalTo(Optional.empty()));
+		assertThat(ledger.submit(new Mint(HELD.address(), 40, reference(1))), equalTo(Optional.empty()));
 
-			final Block minting = certified(ledger);
-			final LedgerState replica = chain(ANY_MINT);
+		final Block minting = certified(ledger);
+		final LedgerState replica = chain(ANY_MINT);
 
-			ledger.commit(minting);
-			replica.apply(minting);
+		ledger.commit(minting);
+		replica.apply(minting);
 
-			assertThat(ledger.stateRoot(), equalTo(replica.stateRoot()));
-			assertThat(replica.unclaimed(), equalTo(800L));
-			assertThat(ledger.balanceOf(HELD.address()), equalTo(40L));
-			assertThat(reasonOf(ledger.submit(HELD.claim(account(1), ledger.chainId()))),
-				containsString("not authorized"));
-			assertThat(ledger.balanceOf(HELD.address()), equalTo(40L));
-		}
+		assertThat(ledger.stateRoot(), equalTo(replica.stateRoot()));
+		assertThat(replica.unclaimed(), equalTo(800L));
+		assertThat(ledger.balanceOf(HELD.address()), equalTo(40L));
+		assertThat(reasonOf(ledger.submit(HELD.claim(account(1), ledger.chainId()))),
+			containsString("not authorized"));
+		assertThat(ledger.balanceOf(HELD.address()), equalTo(40L));
 	}
 
 	/* The list is the node's own and can change while a claim waits in its mempool, so the proposer asks again */
 	@Example
 	public void shouldLeaveOutOfItsBlockAClaimThatWasAdmittedBeforeTheAddressWasListed() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final AtomicReference<Set<LegacyAddress>> held = new AtomicReference<>(Set.of());
-			final Ledger ledger = open(fileSystem, "a",
-				TestAuthority.open().withClaims(claim -> !held.get().contains(claim.address())));
-			final Claim clean = CLEAN.claim(account(2), ledger.chainId());
+		final AtomicReference<Set<LegacyAddress>> held = new AtomicReference<>(Set.of());
+		final Ledger ledger = open("a",
+			TestAuthority.open().withClaims(claim -> !held.get().contains(claim.address())));
+		final Claim clean = CLEAN.claim(account(2), ledger.chainId());
 
-			assertThat(ledger.submit(HELD.claim(account(1), ledger.chainId())), equalTo(Optional.empty()));
-			assertThat(ledger.submit(clean), equalTo(Optional.empty()));
+		assertThat(ledger.submit(HELD.claim(account(1), ledger.chainId())), equalTo(Optional.empty()));
+		assertThat(ledger.submit(clean), equalTo(Optional.empty()));
 
-			held.set(Set.of(HELD.address()));
+		held.set(Set.of(HELD.address()));
 
-			assertThat(proposed(ledger, BLOCK_TIME).getTransactions(), equalTo(List.of(clean)));
-		}
+		assertThat(proposed(ledger, BLOCK_TIME).getTransactions(), equalTo(List.of(clean)));
 	}
 
 	@Example
 	public void shouldLetAnAccountTransferToABlacklistedAddress() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final Ledger ledger = open(fileSystem, "a", blacklisting(Set.of(HELD.address())));
+		final Ledger ledger = open("a", blacklisting(Set.of(HELD.address())));
 
-			ledger.submit(CLEAN.claim(account(2), ledger.chainId()));
-			ledger.commit(certified(ledger));
+		ledger.submit(CLEAN.claim(account(2), ledger.chainId()));
+		ledger.commit(certified(ledger));
 
-			final Transfer toHeld = Transfer.signed(accountSeed(2), HELD.address(), 40, 1, 0, ledger.chainId());
+		final Transfer toHeld = Transfer.signed(accountSeed(2), HELD.address(), 40, 1, 0, ledger.chainId());
 
-			assertThat(ledger.submit(toHeld), equalTo(Optional.empty()));
-			ledger.commit(certified(ledger));
+		assertThat(ledger.submit(toHeld), equalTo(Optional.empty()));
+		ledger.commit(certified(ledger));
 
-			assertThat(ledger.balanceOf(HELD.address()), equalTo(40L));
-		}
+		assertThat(ledger.balanceOf(HELD.address()), equalTo(40L));
 	}
 
 	/* The earlier chain blacklisted 67 addresses: all of them are held back and an address next to them is not */

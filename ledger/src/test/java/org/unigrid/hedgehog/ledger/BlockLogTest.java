@@ -39,23 +39,32 @@ import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
+import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.constraints.IntRange;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.unigrid.hedgehog.ledger.Expect.assertThrows;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.newFileSystem;
 
 public class BlockLogTest {
 	/* Blocks of different sizes, the first with no transaction and no endorsement */
 	private static final List<Block> BLOCKS = IntStream.range(0, 6)
 		.mapToObj(n -> CodecFixtures.block(new Random(n), n, n / 2)).toList();
 
+	private FileSystem fileSystem;
+
+	@BeforeTry
+	void openFiles() {
+		fileSystem = newFileSystem();
+	}
+
 	private static Block block(int n) {
 		return CodecFixtures.block(new Random(n), 2, 2);
 	}
 
-	private static Path logIn(FileSystem fileSystem) {
+	private Path logIn() {
 		return fileSystem.getPath("/data/ledger/blocks.log");
 	}
 
@@ -96,33 +105,27 @@ public class BlockLogTest {
 
 	@Example
 	public void shouldStartEmptyAndCreateItsDirectory() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			assertThat(read(logIn(fileSystem)), empty());
-			assertThat(Files.exists(logIn(fileSystem)), equalTo(true));
-		}
+		assertThat(read(logIn()), empty());
+		assertThat(Files.exists(logIn()), equalTo(true));
 	}
 
 	@Example
 	public void shouldReadBackWhatWasAppended() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			append(logIn(fileSystem), block(1), block(2), block(3));
-			assertThat(read(logIn(fileSystem)), equalTo(List.of(block(1), block(2), block(3))));
-		}
+		append(logIn(), block(1), block(2), block(3));
+		assertThat(read(logIn()), equalTo(List.of(block(1), block(2), block(3))));
 	}
 
 	@Example
 	public void shouldKeepAppendingAcrossReopens() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			append(logIn(fileSystem), block(1));
-			append(logIn(fileSystem), block(2));
-			assertThat(read(logIn(fileSystem)), equalTo(List.of(block(1), block(2))));
-		}
+		append(logIn(), block(1));
+		append(logIn(), block(2));
+		assertThat(read(logIn()), equalTo(List.of(block(1), block(2))));
 	}
 
 	@Example
 	public void shouldListBlocksAppendedAfterOpening() throws IOException {
 		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix());
-			BlockLog log = BlockLog.open(logIn(fileSystem))) {
+			BlockLog log = BlockLog.open(logIn())) {
 			log.append(block(1));
 			assertThat(log.blocks(), equalTo(List.of(block(1))));
 		}
@@ -131,7 +134,7 @@ public class BlockLogTest {
 	@Example
 	public void shouldGiveARangeOfBlocksByPositionAndStopAtTheEnd() throws IOException {
 		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix());
-			BlockLog log = BlockLog.open(logIn(fileSystem))) {
+			BlockLog log = BlockLog.open(logIn())) {
 			assertThat(log.range(0, 3), empty());
 
 			for (int n = 1; n <= 4; n++) {
@@ -190,15 +193,13 @@ public class BlockLogTest {
 	@Property(tries = 1000, edgeCases = EdgeCasesMode.NONE)
 	public void shouldKeepTheWholeRecordsAndAppendBehindThemWhereverTheLogIsCut(@ForAll("cuts") Damage cut)
 		throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final Path file = logIn(fileSystem);
-			final int whole = (int) cut.bounds().stream().filter(bound -> bound <= cut.offset()).count() - 1;
+		final Path file = logIn();
+		final int whole = (int) cut.bounds().stream().filter(bound -> bound <= cut.offset()).count() - 1;
 
-			append(file, cut.written().toArray(Block[]::new));
-			truncate(file, cut.offset());
+		append(file, cut.written().toArray(Block[]::new));
+		truncate(file, cut.offset());
 
-			assertKeepsAndTakesMore(file, cut, whole);
-		}
+		assertKeepsAndTakesMore(file, cut, whole);
 	}
 
 	/* The same log goes on after it was repaired, as a node does that starts again */
@@ -220,104 +221,90 @@ public class BlockLogTest {
 	@Property(tries = 1000, edgeCases = EdgeCasesMode.NONE)
 	public void shouldRefuseTheLogOrDropItsLastRecordWhateverBitIsFlipped(@ForAll("flips") Damage flip,
 		@ForAll @IntRange(max = 7) int bit) throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final Path file = logIn(fileSystem);
-			final int earlier = flip.blocks().size() - 1;
+		final Path file = logIn();
+		final int earlier = flip.blocks().size() - 1;
 
-			append(file, flip.written().toArray(Block[]::new));
+		append(file, flip.written().toArray(Block[]::new));
 
-			final byte[] damaged = Files.readAllBytes(file);
+		final byte[] damaged = Files.readAllBytes(file);
 
-			damaged[(int) flip.offset()] ^= (byte) (1 << bit);
-			Files.write(file, damaged);
+		damaged[(int) flip.offset()] ^= (byte) (1 << bit);
+		Files.write(file, damaged);
 
-			if (flip.offset() >= flip.bounds().get(earlier) + 2 * Integer.BYTES) {
-				assertKeepsAndTakesMore(file, flip, earlier);
-			} else {
-				assertThrows(CorruptLogException.class, () -> BlockLog.open(file));
-				assertThat(Arrays.equals(Files.readAllBytes(file), damaged), is(true));
-			}
+		if (flip.offset() >= flip.bounds().get(earlier) + 2 * Integer.BYTES) {
+			assertKeepsAndTakesMore(file, flip, earlier);
+		} else {
+			assertThrows(CorruptLogException.class, () -> BlockLog.open(file));
+			assertThat(Arrays.equals(Files.readAllBytes(file), damaged), is(true));
 		}
 	}
 
 	/* These bytes are not the start of any record, as those of a cut one are */
 	@Example
 	public void shouldTreatAShortGarbageTailAsATornWrite() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			append(logIn(fileSystem), block(1));
-			appendBytes(logIn(fileSystem), new byte[] { 0x7f, 1, 2 });
-			assertThat(read(logIn(fileSystem)), equalTo(List.of(block(1))));
-		}
+		append(logIn(), block(1));
+		appendBytes(logIn(), new byte[] { 0x7f, 1, 2 });
+		assertThat(read(logIn()), equalTo(List.of(block(1))));
 	}
 
 	@Example
 	public void shouldRefuseARecordThatChecksOutButDoesNotDecode() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			Files.createDirectories(logIn(fileSystem).getParent());
-			Files.write(logIn(fileSystem), BlockLog.encodeRecord(new byte[10]));
+		Files.createDirectories(logIn().getParent());
+		Files.write(logIn(), BlockLog.encodeRecord(new byte[10]));
 
-			assertThrows(CorruptLogException.class, () -> BlockLog.open(logIn(fileSystem)));
-		}
+		assertThrows(CorruptLogException.class, () -> BlockLog.open(logIn()));
 	}
 
 	/* A write that fails half way must not leave its half record behind for the next append to write after */
 	@Example
 	public void shouldRollBackAPartlyWrittenRecordAndKeepGoing() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final Path file = logIn(fileSystem);
+		final Path file = logIn();
 
-			Files.createDirectories(file.getParent());
+		Files.createDirectories(file.getParent());
 
-			final FlakyChannel channel = new FlakyChannel(FileChannel.open(file, StandardOpenOption.READ,
-				StandardOpenOption.WRITE, StandardOpenOption.CREATE));
+		final FlakyChannel channel = new FlakyChannel(FileChannel.open(file, StandardOpenOption.READ,
+			StandardOpenOption.WRITE, StandardOpenOption.CREATE));
 
-			try (BlockLog log = BlockLog.over(channel)) {
-				log.append(block(1));
-				channel.failNextWriteAfter(20);
-				assertThrows(IOException.class, () -> log.append(block(2)));
-				assertThat(log.blocks(), equalTo(List.of(block(1))));
-				log.append(block(3));
-			}
-
-			assertThat(read(file), equalTo(List.of(block(1), block(3))));
+		try (BlockLog log = BlockLog.over(channel)) {
+			log.append(block(1));
+			channel.failNextWriteAfter(20);
+			assertThrows(IOException.class, () -> log.append(block(2)));
+			assertThat(log.blocks(), equalTo(List.of(block(1))));
+			log.append(block(3));
 		}
+
+		assertThat(read(file), equalTo(List.of(block(1), block(3))));
 	}
 
 	/* Filesystems often extend a file with zeros when the machine goes down during a write */
 	@Example
 	public void shouldTreatAZeroFilledTailAsATornWrite() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			append(logIn(fileSystem), block(1));
-			appendBytes(logIn(fileSystem), new byte[5000]);
-			assertThat(read(logIn(fileSystem)), equalTo(List.of(block(1))));
-			assertThat(Files.size(logIn(fileSystem)), equalTo(recordSize(block(1))));
-		}
+		append(logIn(), block(1));
+		appendBytes(logIn(), new byte[5000]);
+		assertThat(read(logIn()), equalTo(List.of(block(1))));
+		assertThat(Files.size(logIn()), equalTo(recordSize(block(1))));
 	}
 
 	/* A flipped bit in a length field in the middle must not read as a cut-off tail that erases what follows */
 	@Example
 	public void shouldRefuseACorruptedLengthBeforeTheLastRecord() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			append(logIn(fileSystem), block(1), block(2), block(3));
+		append(logIn(), block(1), block(2), block(3));
 
-			final long sizeBefore = Files.size(logIn(fileSystem));
+		final long sizeBefore = Files.size(logIn());
 
-			flipBit(logIn(fileSystem), recordSize(block(1)) + 3);
-			assertThrows(CorruptLogException.class, () -> BlockLog.open(logIn(fileSystem)));
-			flipBit(logIn(fileSystem), recordSize(block(1)) + 3);
-			flipBit(logIn(fileSystem), recordSize(block(1)));
-			assertThrows(CorruptLogException.class, () -> BlockLog.open(logIn(fileSystem)));
-			assertThat(Files.size(logIn(fileSystem)), equalTo(sizeBefore));
-		}
+		flipBit(logIn(), recordSize(block(1)) + 3);
+		assertThrows(CorruptLogException.class, () -> BlockLog.open(logIn()));
+		flipBit(logIn(), recordSize(block(1)) + 3);
+		flipBit(logIn(), recordSize(block(1)));
+		assertThrows(CorruptLogException.class, () -> BlockLog.open(logIn()));
+		assertThat(Files.size(logIn()), equalTo(sizeBefore));
 	}
 
 	@Example
 	public void shouldRefuseALengthBeyondTheLargestBlock() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			append(logIn(fileSystem), block(1));
-			appendBytes(logIn(fileSystem), BlockLog.recordHeader(BlockLog.MAX_RECORD + 1, 0));
-			appendBytes(logIn(fileSystem), new byte[100]);
-			assertThrows(CorruptLogException.class, () -> BlockLog.open(logIn(fileSystem)));
-		}
+		append(logIn(), block(1));
+		appendBytes(logIn(), BlockLog.recordHeader(BlockLog.MAX_RECORD + 1, 0));
+		appendBytes(logIn(), new byte[100]);
+		assertThrows(CorruptLogException.class, () -> BlockLog.open(logIn()));
 	}
 }

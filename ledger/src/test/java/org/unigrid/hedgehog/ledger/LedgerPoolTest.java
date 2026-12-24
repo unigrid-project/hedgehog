@@ -18,8 +18,6 @@
 
 package org.unigrid.hedgehog.ledger;
 
-import com.google.common.jimfs.Configuration;
-import com.google.common.jimfs.Jimfs;
 import java.io.IOException;
 import java.nio.file.FileSystem;
 import java.util.List;
@@ -31,6 +29,7 @@ import static org.hamcrest.Matchers.is;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.ANY_MINT;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.mint;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.mintsWhere;
+import static org.unigrid.hedgehog.ledger.LedgerFixtures.newFileSystem;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.seeds;
 import static org.unigrid.hedgehog.ledger.LedgerFixtures.state;
 
@@ -38,7 +37,9 @@ import static org.unigrid.hedgehog.ledger.LedgerFixtures.state;
 public class LedgerPoolTest {
 	private static final List<byte[]> FOUNDATION = seeds(1, 3);
 
-	private static Ledger open(final FileSystem fileSystem, final String name, final LedgerAuthority authority)
+	private final FileSystem fileSystem = newFileSystem();
+
+	private Ledger open(final String name, final LedgerAuthority authority)
 		throws IOException {
 
 		return new Ledger(state(1000, authority, FOUNDATION), BlockLog.open(fileSystem.getPath("/" + name)));
@@ -46,80 +47,70 @@ public class LedgerPoolTest {
 
 	@Example
 	public void shouldTakeInWhatWaitedInTheLedgerItReplacesInTheOrderItCame() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final Ledger replaced = open(fileSystem, "old", ANY_MINT);
-			final Ledger replacing = open(fileSystem, "new", ANY_MINT);
+		final Ledger replaced = open("old", ANY_MINT);
+		final Ledger replacing = open("new", ANY_MINT);
 
-			replaced.submit(mint(3, 300));
-			replaced.submit(mint(1, 100));
-			replaced.submit(mint(2, 200));
-			replacing.takeWaitingFrom(replaced);
+		replaced.submit(mint(3, 300));
+		replaced.submit(mint(1, 100));
+		replaced.submit(mint(2, 200));
+		replacing.takeWaitingFrom(replaced);
 
-			assertThat(replacing.waiting(), contains(mint(3, 300), mint(1, 100), mint(2, 200)));
-		}
+		assertThat(replacing.waiting(), contains(mint(3, 300), mint(1, 100), mint(2, 200)));
 	}
 
 	@Example
 	public void shouldLeaveOutWhatTheReplacingLedgerRefuses() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final Ledger replaced = open(fileSystem, "old", ANY_MINT);
-			final Ledger replacing = open(fileSystem, "new", mintsWhere(mint -> !mint.equals(mint(2, 200))));
+		final Ledger replaced = open("old", ANY_MINT);
+		final Ledger replacing = open("new", mintsWhere(mint -> !mint.equals(mint(2, 200))));
 
-			replaced.submit(mint(1, 100));
-			replaced.submit(mint(2, 200));
-			replaced.submit(mint(3, 300));
-			replacing.takeWaitingFrom(replaced);
+		replaced.submit(mint(1, 100));
+		replaced.submit(mint(2, 200));
+		replaced.submit(mint(3, 300));
+		replacing.takeWaitingFrom(replaced);
 
-			assertThat(replacing.waiting(), contains(mint(1, 100), mint(3, 300)));
-		}
+		assertThat(replacing.waiting(), contains(mint(1, 100), mint(3, 300)));
 	}
 
 	@Example
 	public void shouldLeaveOutWhatMakesTheCheckOfTheReplacingLedgerThrowAndStillHaveWorkForTheRest()
 		throws IOException {
 
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final Ledger replaced = open(fileSystem, "old", ANY_MINT);
-			final Ledger replacing = open(fileSystem, "new", mintsWhere(mint -> {
-				if (mint.equals(mint(2, 200))) {
-					throw new IllegalStateException("The policy cannot answer for this mint");
-				}
+		final Ledger replaced = open("old", ANY_MINT);
+		final Ledger replacing = open("new", mintsWhere(mint -> {
+			if (mint.equals(mint(2, 200))) {
+				throw new IllegalStateException("The policy cannot answer for this mint");
+			}
 
-				return true;
-			}));
+			return true;
+		}));
 
-			replaced.submit(mint(1, 100));
-			replaced.submit(mint(2, 200));
-			replaced.submit(mint(3, 300));
-			replacing.takeWaitingFrom(replaced);
+		replaced.submit(mint(1, 100));
+		replaced.submit(mint(2, 200));
+		replaced.submit(mint(3, 300));
+		replacing.takeWaitingFrom(replaced);
 
-			assertThat(replacing.waiting(), contains(mint(1, 100), mint(3, 300)));
-			assertThat(replacing.hasWork(0), is(true));
-		}
+		assertThat(replacing.waiting(), contains(mint(1, 100), mint(3, 300)));
+		assertThat(replacing.hasWork(0), is(true));
 	}
 
 	@Example
 	public void shouldLeaveTheReplacedLedgerAsItWas() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final Ledger replaced = open(fileSystem, "old", ANY_MINT);
-			final Ledger replacing = open(fileSystem, "new", ANY_MINT);
+		final Ledger replaced = open("old", ANY_MINT);
+		final Ledger replacing = open("new", ANY_MINT);
 
-			replaced.submit(mint(1, 100));
-			replacing.takeWaitingFrom(replaced);
+		replaced.submit(mint(1, 100));
+		replacing.takeWaitingFrom(replaced);
 
-			assertThat(replaced.waiting(), contains(mint(1, 100)));
-			assertThat(replaced.pending(), is(1));
-		}
+		assertThat(replaced.waiting(), contains(mint(1, 100)));
+		assertThat(replaced.pending(), is(1));
 	}
 
 	@Example
 	public void shouldTakeInNothingFromALedgerWithNothingWaiting() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final Ledger replacing = open(fileSystem, "new", ANY_MINT);
+		final Ledger replacing = open("new", ANY_MINT);
 
-			replacing.takeWaitingFrom(open(fileSystem, "old", ANY_MINT));
+		replacing.takeWaitingFrom(open("old", ANY_MINT));
 
-			assertThat(replacing.waiting(), is(empty()));
-		}
+		assertThat(replacing.waiting(), is(empty()));
 	}
 }

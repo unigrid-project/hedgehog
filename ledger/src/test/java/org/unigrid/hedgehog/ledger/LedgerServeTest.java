@@ -38,12 +38,14 @@ public class LedgerServeTest {
 	private static final List<byte[]> FOUNDATION = seeds(1, 3);
 	private static final int BLOCKS = 5;
 
-	private static Path logOf(FileSystem fileSystem) {
+	private final FileSystem fileSystem = newFileSystem();
+
+	private Path logOf() {
 		return fileSystem.getPath("/data/blocks.log");
 	}
 
-	private static Ledger open(FileSystem fileSystem) throws IOException {
-		return new Ledger(state(1000, ANY_MINT, FOUNDATION), BlockLog.open(logOf(fileSystem)));
+	private Ledger open() throws IOException {
+		return new Ledger(state(1000, ANY_MINT, FOUNDATION), BlockLog.open(logOf()));
 	}
 
 	/* One block for each mint, committed in order */
@@ -68,139 +70,119 @@ public class LedgerServeTest {
 
 	@Example
 	public void shouldGiveTheBlocksFromAHeightInOrder() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Ledger ledger = open(fileSystem);
-			final List<Block> sealed = seal(ledger, BLOCKS);
+		final Ledger ledger = open();
+		final List<Block> sealed = seal(ledger, BLOCKS);
 
-			assertThat(ledger.blocksFrom(1, 3), equalTo(sealed.subList(0, 3)));
-			assertThat(heights(ledger.blocksFrom(1, 3)), contains(1L, 2L, 3L));
-			assertThat(ledger.blocksFrom(4, 10), equalTo(sealed.subList(3, 5)));
-			assertThat(ledger.blocksFrom(5, 1), equalTo(sealed.subList(4, 5)));
-			assertThat(ledger.blocksFrom(1, BLOCKS), equalTo(sealed));
-		}
+		assertThat(ledger.blocksFrom(1, 3), equalTo(sealed.subList(0, 3)));
+		assertThat(heights(ledger.blocksFrom(1, 3)), contains(1L, 2L, 3L));
+		assertThat(ledger.blocksFrom(4, 10), equalTo(sealed.subList(3, 5)));
+		assertThat(ledger.blocksFrom(5, 1), equalTo(sealed.subList(4, 5)));
+		assertThat(ledger.blocksFrom(1, BLOCKS), equalTo(sealed));
 	}
 
 	@Example
 	public void shouldGiveNothingFromAboveTheTip() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Ledger ledger = open(fileSystem);
+		final Ledger ledger = open();
 
-			assertThat(ledger.blocksFrom(1, 3), is(empty()));
+		assertThat(ledger.blocksFrom(1, 3), is(empty()));
 
-			seal(ledger, BLOCKS);
+		seal(ledger, BLOCKS);
 
-			assertThat(ledger.blocksFrom(BLOCKS + 1, 1), is(empty()));
-			assertThat(ledger.blocksFrom(1000, 16), is(empty()));
-			assertThat(ledger.blocksFrom(Long.MAX_VALUE, Integer.MAX_VALUE), is(empty()));
-		}
+		assertThat(ledger.blocksFrom(BLOCKS + 1, 1), is(empty()));
+		assertThat(ledger.blocksFrom(1000, 16), is(empty()));
+		assertThat(ledger.blocksFrom(Long.MAX_VALUE, Integer.MAX_VALUE), is(empty()));
 	}
 
 	@Example
 	public void shouldRefuseARequestForNoBlocksOrFromBelowTheFirstHeight() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Ledger ledger = open(fileSystem);
+		final Ledger ledger = open();
 
-			seal(ledger, BLOCKS);
+		seal(ledger, BLOCKS);
 
-			assertThrows(IllegalArgumentException.class, () -> ledger.blocksFrom(1, 0));
-			assertThrows(IllegalArgumentException.class, () -> ledger.blocksFrom(1, -1));
-			assertThrows(IllegalArgumentException.class, () -> ledger.blocksFrom(0, 1));
-			assertThrows(IllegalArgumentException.class, () -> ledger.blocksFrom(-5, 1));
-		}
+		assertThrows(IllegalArgumentException.class, () -> ledger.blocksFrom(1, 0));
+		assertThrows(IllegalArgumentException.class, () -> ledger.blocksFrom(1, -1));
+		assertThrows(IllegalArgumentException.class, () -> ledger.blocksFrom(0, 1));
+		assertThrows(IllegalArgumentException.class, () -> ledger.blocksFrom(-5, 1));
 	}
 
 	@Example
 	public void shouldGiveNoMoreThanABatchHoldsHoweverManyAreAskedFor() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Ledger ledger = open(fileSystem);
-			final List<Block> sealed = seal(ledger, BlockBatch.MAX_BLOCKS + 4);
+		final Ledger ledger = open();
+		final List<Block> sealed = seal(ledger, BlockBatch.MAX_BLOCKS + 4);
 
-			assertThat(ledger.blocksFrom(1, BlockBatch.MAX_BLOCKS), equalTo(sealed.subList(0, 16)));
-			assertThat(ledger.blocksFrom(1, 100), equalTo(sealed.subList(0, 16)));
-			assertThat(ledger.blocksFrom(3, Integer.MAX_VALUE), equalTo(sealed.subList(2, 18)));
-			assertThat(ledger.blocksFrom(10, 100), equalTo(sealed.subList(9, 20)));
-			assertThat(new BlockBatch(ledger.blocksFrom(1, 100)).blocks().size(), equalTo(BlockBatch.MAX_BLOCKS));
-		}
+		assertThat(ledger.blocksFrom(1, BlockBatch.MAX_BLOCKS), equalTo(sealed.subList(0, 16)));
+		assertThat(ledger.blocksFrom(1, 100), equalTo(sealed.subList(0, 16)));
+		assertThat(ledger.blocksFrom(3, Integer.MAX_VALUE), equalTo(sealed.subList(2, 18)));
+		assertThat(ledger.blocksFrom(10, 100), equalTo(sealed.subList(9, 20)));
+		assertThat(new BlockBatch(ledger.blocksFrom(1, 100)).blocks().size(), equalTo(BlockBatch.MAX_BLOCKS));
 	}
 
 	@Example
 	public void shouldServeTheBlocksOfALogItWasReplayedFrom() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Ledger first = open(fileSystem);
-			final List<Block> sealed = seal(first, BLOCKS);
-			final Ledger replayed = open(fileSystem);
+		final Ledger first = open();
+		final List<Block> sealed = seal(first, BLOCKS);
+		final Ledger replayed = open();
 
-			assertThat(replayed.blocksFrom(2, 3), equalTo(sealed.subList(1, 4)));
-			assertThat(replayed.hashAt(BLOCKS).orElseThrow(), equalTo(sealed.get(BLOCKS - 1).hash()));
-		}
+		assertThat(replayed.blocksFrom(2, 3), equalTo(sealed.subList(1, 4)));
+		assertThat(replayed.hashAt(BLOCKS).orElseThrow(), equalTo(sealed.get(BLOCKS - 1).hash()));
 	}
 
 	@Example
 	public void shouldNotMoveTheLedgerWhenServingBlocks() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Ledger ledger = open(fileSystem);
+		final Ledger ledger = open();
 
-			seal(ledger, BLOCKS);
+		seal(ledger, BLOCKS);
 
-			final byte[] root = ledger.stateRoot();
+		final byte[] root = ledger.stateRoot();
 
-			ledger.blocksFrom(1, BLOCKS);
-			ledger.hashAt(BLOCKS);
+		ledger.blocksFrom(1, BLOCKS);
+		ledger.hashAt(BLOCKS);
 
-			assertThat(ledger.height(), equalTo((long) BLOCKS));
-			assertThat(ledger.stateRoot(), equalTo(root));
-			assertThat(ledger.pending(), equalTo(0));
-		}
+		assertThat(ledger.height(), equalTo((long) BLOCKS));
+		assertThat(ledger.stateRoot(), equalTo(root));
+		assertThat(ledger.pending(), equalTo(0));
 	}
 
 	@Example
 	public void shouldGiveTheHashOfTheCommittedBlockAtAHeight() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Ledger ledger = open(fileSystem);
-			final List<Block> sealed = seal(ledger, BLOCKS);
+		final Ledger ledger = open();
+		final List<Block> sealed = seal(ledger, BLOCKS);
 
-			for (int height = 1; height <= BLOCKS; height++) {
-				assertThat(ledger.hashAt(height).orElseThrow(), equalTo(sealed.get(height - 1).hash()));
-			}
+		for (int height = 1; height <= BLOCKS; height++) {
+			assertThat(ledger.hashAt(height).orElseThrow(), equalTo(sealed.get(height - 1).hash()));
 		}
 	}
 
 	@Example
 	public void shouldHaveNoHashAtGenesisAboveTheTipOrBelowTheFirstHeight() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Ledger ledger = open(fileSystem);
+		final Ledger ledger = open();
 
-			assertThat(ledger.hashAt(0), equalTo(Optional.empty()));
-			assertThat(ledger.hashAt(1), equalTo(Optional.empty()));
+		assertThat(ledger.hashAt(0), equalTo(Optional.empty()));
+		assertThat(ledger.hashAt(1), equalTo(Optional.empty()));
 
-			seal(ledger, BLOCKS);
+		seal(ledger, BLOCKS);
 
-			assertThat(ledger.hashAt(0), equalTo(Optional.empty()));
-			assertThat(ledger.hashAt(BLOCKS + 1), equalTo(Optional.empty()));
-			assertThat(ledger.hashAt(-1), equalTo(Optional.empty()));
-			assertThat(ledger.hashAt(Long.MAX_VALUE), equalTo(Optional.empty()));
-		}
+		assertThat(ledger.hashAt(0), equalTo(Optional.empty()));
+		assertThat(ledger.hashAt(BLOCKS + 1), equalTo(Optional.empty()));
+		assertThat(ledger.hashAt(-1), equalTo(Optional.empty()));
+		assertThat(ledger.hashAt(Long.MAX_VALUE), equalTo(Optional.empty()));
 	}
 
 	@Example
 	public void shouldSayThatTheTipIsTheChainIdAtGenesis() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Ledger ledger = open(fileSystem);
+		final Ledger ledger = open();
 
-			assertThat(ledger.status(), equalTo(new Status(ledger.chainId(), 0, ledger.chainId())));
-		}
+		assertThat(ledger.status(), equalTo(new Status(ledger.chainId(), 0, ledger.chainId())));
 	}
 
 	@Example
 	public void shouldSayWhereTheTipIsAfterSomeBlocks() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final Ledger ledger = open(fileSystem);
-			final List<Block> sealed = seal(ledger, BLOCKS);
+		final Ledger ledger = open();
+		final List<Block> sealed = seal(ledger, BLOCKS);
 
-			final byte[] tip = sealed.get(BLOCKS - 1).hash();
+		final byte[] tip = sealed.get(BLOCKS - 1).hash();
 
-			assertThat(ledger.status(), equalTo(new Status(ledger.chainId(), BLOCKS, tip)));
-			assertThat(ledger.status().tipHash(), equalTo(ledger.tipHash()));
-		}
+		assertThat(ledger.status(), equalTo(new Status(ledger.chainId(), BLOCKS, tip)));
+		assertThat(ledger.status().tipHash(), equalTo(ledger.tipHash()));
 	}
 }

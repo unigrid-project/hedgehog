@@ -35,6 +35,8 @@ import static org.unigrid.hedgehog.ledger.LedgerFixtures.*;
 public class LedgerCheckTest {
 	private static final List<byte[]> SOLO = seeds(1, 1);
 
+	private final FileSystem fileSystem = newFileSystem();
+
 	private static LedgerAuthority failingWhile(AtomicBoolean failing) {
 		return TestAuthority.open().withMints((mint, time) -> {
 			if (failing.get()) {
@@ -45,7 +47,7 @@ public class LedgerCheckTest {
 		});
 	}
 
-	private static Ledger open(FileSystem fileSystem, AtomicBoolean failing) throws IOException {
+	private Ledger open(AtomicBoolean failing) throws IOException {
 		final BlockLog log = BlockLog.open(fileSystem.getPath("/data/blocks.log"));
 
 		return new Ledger(state(1000, failingWhile(failing), SOLO), log, () -> 1);
@@ -53,48 +55,42 @@ public class LedgerCheckTest {
 
 	@Example
 	public void shouldRefuseATransactionItCouldNotCheckAndKeepThePoolAsItWas() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final AtomicBoolean failing = new AtomicBoolean(true);
-			final Ledger ledger = open(fileSystem, failing);
+		final AtomicBoolean failing = new AtomicBoolean(true);
+		final Ledger ledger = open(failing);
 
-			final Optional<String> refused = ledger.submit(mint(1, 500)).map(Rejection::reason);
+		final Optional<String> refused = ledger.submit(mint(1, 500)).map(Rejection::reason);
 
-			assertThat(refused.orElseThrow(), startsWith("Could not be checked: "));
-			assertThat(refused.orElseThrow(), containsString("The authority is down"));
-			assertThat(ledger.pending(), equalTo(0));
+		assertThat(refused.orElseThrow(), startsWith("Could not be checked: "));
+		assertThat(refused.orElseThrow(), containsString("The authority is down"));
+		assertThat(ledger.pending(), equalTo(0));
 
-			failing.set(false);
+		failing.set(false);
 
-			assertThat(ledger.submit(mint(1, 500)), equalTo(Optional.empty()));
-			assertThat(ledger.pending(), equalTo(1));
-		}
+		assertThat(ledger.submit(mint(1, 500)), equalTo(Optional.empty()));
+		assertThat(ledger.pending(), equalTo(1));
 	}
 
 	@Example
 	public void shouldJudgeABlockItCouldNotCheckAsRefusedWithoutFailing() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final AtomicBoolean failing = new AtomicBoolean(true);
-			final Ledger ledger = open(fileSystem, failing);
-			final Block block = block(state(1000, ANY_MINT, SOLO), SOLO, List.of(mint(1, 500)));
+		final AtomicBoolean failing = new AtomicBoolean(true);
+		final Ledger ledger = open(failing);
+		final Block block = block(state(1000, ANY_MINT, SOLO), SOLO, List.of(mint(1, 500)));
 
-			assertThat(ledger.validate(block).orElseThrow(), startsWith("Could not be checked: "));
+		assertThat(ledger.validate(block).orElseThrow(), startsWith("Could not be checked: "));
 
-			failing.set(false);
+		failing.set(false);
 
-			assertThat(ledger.validate(block), equalTo(Optional.empty()));
-		}
+		assertThat(ledger.validate(block), equalTo(Optional.empty()));
 	}
 
 	@Example
 	public void shouldCutALongMessageOfTheFailureShort() throws IOException {
-		try (FileSystem fileSystem = newFileSystem()) {
-			final LedgerAuthority wordy = TestAuthority.open().withMints((mint, time) -> {
-				throw new IllegalStateException("x".repeat(5000));
-			});
-			final Ledger ledger = new Ledger(state(1000, wordy, SOLO),
-				BlockLog.open(fileSystem.getPath("/data/blocks.log")), () -> 1);
+		final LedgerAuthority wordy = TestAuthority.open().withMints((mint, time) -> {
+			throw new IllegalStateException("x".repeat(5000));
+		});
+		final Ledger ledger = new Ledger(state(1000, wordy, SOLO),
+			BlockLog.open(fileSystem.getPath("/data/blocks.log")), () -> 1);
 
-			assertThat(ledger.submit(mint(1, 500)).orElseThrow().reason().length() < 200, equalTo(true));
-		}
+		assertThat(ledger.submit(mint(1, 500)).orElseThrow().reason().length() < 200, equalTo(true));
 	}
 }

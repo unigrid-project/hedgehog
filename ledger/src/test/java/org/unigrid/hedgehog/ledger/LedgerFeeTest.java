@@ -18,8 +18,6 @@
 
 package org.unigrid.hedgehog.ledger;
 
-import com.google.common.jimfs.Configuration;
-import com.google.common.jimfs.Jimfs;
 import java.io.IOException;
 import java.nio.file.FileSystem;
 import java.util.Arrays;
@@ -34,6 +32,8 @@ import static org.unigrid.hedgehog.ledger.LedgerFixtures.*;
 
 public class LedgerFeeTest {
 	private static final List<byte[]> FOUR = seeds(1, 4);
+
+	private final FileSystem fileSystem = newFileSystem();
 
 	/* Four validators need three signatures, so a block can be signed by three of them and leave one out */
 	private static LedgerState chain() {
@@ -166,21 +166,19 @@ public class LedgerFeeTest {
 
 	@Example
 	public void shouldProposeAnEmptyBlockWhileFeesWaitAndNotAfterwards() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final Ledger ledger = new Ledger(chain(), BlockLog.open(fileSystem.getPath("/data/blocks.log")));
+		final Ledger ledger = new Ledger(chain(), BlockLog.open(fileSystem.getPath("/data/blocks.log")));
 
-			ledger.submit(mint(1, 1000));
-			ledger.commit(nextBlock(ledger, FOUR, 2000));
-			ledger.submit(paying(ledger, 300, 10, 0));
-			ledger.commit(nextBlock(ledger, FOUR, 2000));
+		ledger.submit(mint(1, 1000));
+		ledger.commit(nextBlock(ledger, FOUR, 2000));
+		ledger.submit(paying(ledger, 300, 10, 0));
+		ledger.commit(nextBlock(ledger, FOUR, 2000));
 
-			final Block empty = nextBlock(ledger, FOUR, 2000);
+		final Block empty = nextBlock(ledger, FOUR, 2000);
 
-			assertThat(empty.getTransactions().isEmpty(), is(true));
-			ledger.commit(empty);
-			assertThat(proposal(ledger, 2000), equalTo(Optional.empty()));
-			assertThat(ledger.supply(), equalTo(1000L));
-		}
+		assertThat(empty.getTransactions().isEmpty(), is(true));
+		ledger.commit(empty);
+		assertThat(proposal(ledger, 2000), equalTo(Optional.empty()));
+		assertThat(ledger.supply(), equalTo(1000L));
 	}
 
 	/* The tip was committed by three validators, but the fourth signed it too, and a block may carry any valid
