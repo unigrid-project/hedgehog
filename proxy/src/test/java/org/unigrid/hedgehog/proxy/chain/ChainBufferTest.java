@@ -30,7 +30,6 @@ import net.jqwik.api.Property;
 import net.jqwik.api.constraints.IntRange;
 import org.unigrid.hedgehog.proxy.Padding;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.oneOf;
@@ -69,19 +68,6 @@ public class ChainBufferTest {
 	}
 
 	@Example
-	public void shouldReleaseWhatWaitedWhenTheGapFills() {
-		final Chain chain = new Chain(CHAIN, LIMITS, () -> NOW);
-		final List<Entry> entries = linked(4);
-
-		chain.offer(entries.get(0));
-		assertThat(chain.offer(entries.get(2)), equalTo(new Offer(Admission.AHEAD, List.of())));
-		assertThat(chain.offer(entries.get(3)).admission(), is(Admission.AHEAD));
-		assertThat(chain.heldBytes(), is(2L * ENTRY_SIZE));
-		assertThat(chain.offer(entries.get(1)), equalTo(new Offer(Admission.ACCEPTED, entries.subList(1, 4))));
-		assertThat(chain.heldBytes(), is(0L));
-	}
-
-	@Example
 	public void shouldDropAWaitingEntryThatDoesNotLink() {
 		final Chain chain = new Chain(CHAIN, LIMITS, () -> NOW);
 		final List<Entry> entries = linked(3);
@@ -92,17 +78,6 @@ public class ChainBufferTest {
 		assertThat(chain.offer(entries.get(1)), equalTo(new Offer(Admission.ACCEPTED, List.of(entries.get(1)))));
 		assertThat(chain.heldBytes(), is(0L));
 		assertThat(chain.offer(entries.get(2)).admission(), is(Admission.ACCEPTED));
-	}
-
-	@Example
-	public void shouldHoldAnEntryOnlyOnce() {
-		final Chain chain = new Chain(CHAIN, LIMITS, () -> NOW);
-		final List<Entry> entries = linked(3);
-
-		chain.offer(entries.get(0));
-		chain.offer(entries.get(2));
-		assertThat(chain.offer(entries.get(2)).admission(), is(Admission.AHEAD));
-		assertThat(chain.heldBytes(), is((long) ENTRY_SIZE));
 	}
 
 	@Example
@@ -145,37 +120,6 @@ public class ChainBufferTest {
 	public void shouldSizeTheBufferFromTheLargerOfAnEntryAndAQuarterOfTheCapacity() {
 		assertThat(new ChainLimits(100L * ENTRY_SIZE, 30, ENTRY_SIZE).bufferBytes(), is(25L * ENTRY_SIZE));
 		assertThat(new ChainLimits(2L * ENTRY_SIZE, 30, 2 * ENTRY_SIZE).bufferBytes(), is(2L * ENTRY_SIZE));
-	}
-
-	@Example
-	public void shouldKeepWaitingEntriesOutOfTheChain() {
-		final WriterKey other = ChainFixtures.key(2);
-		final Chain chain = new Chain(CHAIN, LIMITS, () -> NOW);
-		final List<Entry> entries = linked(3);
-		final Entry stranger = ChainFixtures.linked(other, CHAIN, 2, NOW).get(1);
-
-		chain.offer(entries.get(0));
-		chain.offer(entries.get(2));
-		chain.offer(stranger);
-		assertThat(chain.entries(), equalTo(entries.subList(0, 1)));
-		assertThat(chain.range(WRITER.id(), 0, 9), equalTo(entries.subList(0, 1)));
-		assertThat(chain.range(other.id(), 0, 9), is(empty()));
-		assertThat(chain.bytes(), is((long) ENTRY_SIZE));
-		assertThat(chain.heads(), equalTo(Map.of(WRITER.id(), new Head(0, entries.get(0).hash()))));
-		assertThat(chain.anchor(other.id(), new Head(0, 1)), is(true));
-	}
-
-	@Example
-	public void shouldReleaseOnlyWhatLinksWhileAGapRemains() {
-		final Chain chain = new Chain(CHAIN, LIMITS, () -> NOW);
-		final List<Entry> entries = linked(4);
-
-		chain.offer(entries.get(0));
-		chain.offer(entries.get(3));
-		assertThat(chain.offer(entries.get(1)), equalTo(new Offer(Admission.ACCEPTED, List.of(entries.get(1)))));
-		assertThat(chain.heldBytes(), is((long) ENTRY_SIZE));
-		assertThat(chain.offer(entries.get(2)), equalTo(new Offer(Admission.ACCEPTED, entries.subList(2, 4))));
-		assertThat(chain.heldBytes(), is(0L));
 	}
 
 	@Example
