@@ -319,6 +319,22 @@ public class ChainTrimTest {
 		assertThat(chain.heads().containsKey(WRITER.id()), is(false));
 	}
 
+	/* What waited for a writer whose feed a member named as ended goes with the feed, and starts no other one */
+	@Example
+	public void forgetsWhatWaitedForAWriterWithItsFeed() {
+		final AtomicLong clock = new AtomicLong(NOW);
+		final Chain chain = new Chain(CHAIN, LIMITS, clock::get);
+
+		assertThat(chain.offer(ChainFixtures.signed(WRITER, CHAIN, 5, 7, NOW)).admission(), is(Admission.AHEAD));
+		clock.set(NOW + LIMITS.retentionMillis() + 1000);
+		assertThat(chain.anchor(WRITER.id(), new Head(7, 1, NOW, true)), is(true));
+		assertThat(chain.forgetEnded(clock.get()), equalTo(Set.of(WRITER.id())));
+
+		assertThat(chain.heldBytes(), is(0L));
+		assertThat(chain.expireGaps(), is(empty()));
+		assertThat(chain.heads(), equalTo(Map.of()));
+	}
+
 	/* A feed of two entries one second apart, the second of which ends it */
 	private static List<Entry> ended(WriterKey key, long timestamp) {
 		final FeedWriter writer = new FeedWriter(key, CHAIN);

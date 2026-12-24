@@ -144,8 +144,8 @@ public final class Chain {
 	}
 
 	/* Forgets the feeds that ended, so that the room their writers take comes free: each writer whose last entry is
-	   stamped before the cutoff loses its feed, its head and what the chain retained of it. A feed that did not end
-	   is never forgotten, as its writer may write again however long it was quiet. The cutoff is never later than the
+	   stamped before the cutoff loses its feed, its head and what the chain retained or held of it. A feed that did
+	   not end is never forgotten, as its writer may write again however long it was quiet. The cutoff is never later than the
 	   start of the retention window, and the stamps of a feed never run back, so all a forgotten writer wrote is
 	   refused as EXPIRED from then on and never starts a feed again. */
 	public synchronized Set<WriterId> forgetEnded(long cutoffMillis) {
@@ -311,6 +311,7 @@ public final class Chain {
 		List.copyOf(retained.getOrDefault(writer, Collections.emptyNavigableMap()).values()).forEach(this::forget);
 		retained.remove(writer);
 		feeds.remove(writer);
+		Optional.ofNullable(held.remove(writer)).ifPresent(this::dropHeld);
 	}
 
 	private void dropHeld(Map<Long, Entry> dropped) {
