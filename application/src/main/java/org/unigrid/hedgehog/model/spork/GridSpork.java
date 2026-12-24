@@ -382,9 +382,9 @@ public class GridSpork implements Serializable, Signable {
 	* Decides whether this spork, received from the network, may replace the stored one. It must be signed
 	* by two different current network keys, carry the stored log unchanged, add only entries signed by
 	* current keys, and either extend the log, with the stored spork as the first entry it adds, or win against
-	* a sibling made over the same version by being newer, when it makes the same change or comes within the
-	* lifetime of a proposal after it. A renewal never wins against a next version made over the same version, and a
-	* next version wins against a renewal that is newer than it, made within the lifetime of a proposal after it. A
+	* a sibling made over the same version by being newer, when it makes the same change or when both can have
+	* waited as proposals at one time. A renewal never wins against a next version made over the same version, and a
+	* next version wins against a renewal that is newer than it, if both can have waited as proposals at one time. A
 	* stored spork that no active key signed ({@link #isAnchoring()}) is taken over by any version newer than it and
 	* than every version in its log. A stored spork that does not count ({@link #isCounting()}) is replaced as well
 	* by a copy of its own version, of the same time stamp and digest, that two different current network keys signed.

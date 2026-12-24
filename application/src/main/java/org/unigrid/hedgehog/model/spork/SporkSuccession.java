@@ -226,12 +226,12 @@ final class SporkSuccession {
 	   heard of a change yet makes one of the version before that change. A node that took it in the place of the
 	   change would undo the change, and would refuse the version after it for good, as the log of that one names
 	   the change. So a renewal never wins over a next version, and a next version wins over a renewal that is
-	   newer than it, if that was made within the lifetime of a proposal after it. The proposals that a node holds
-	   settle the same way (PendingSporks). The time stamps tell all of it, so a version that a node holds and is
+	   newer than it, if both can have waited as proposals at one time. The proposals that a node holds settle the
+	   same way (PendingSporks). The time stamps tell all of it, so a version that a node holds and is
 	   sent again still costs nothing more than them. */
 	static boolean settlesOver(final GridSpork spork, final GridSpork other) {
 		return spork.isNewerThan(other) ? !(isRenewal(spork) && isNextVersion(other))
-			: isNextVersion(spork) && isRenewal(other) && isWithinAProposalsLifetimeOf(other, spork);
+			: isNextVersion(spork) && isRenewal(other) && canHaveWaitedWith(other, spork);
 	}
 
 	/* A next version takes the time stamp of the head it was made from for its previous one (archive()), and that
@@ -255,10 +255,10 @@ final class SporkSuccession {
 	}
 
 	/* A sibling takes the place of the stored spork without carrying it in its log, so one with other data undoes its
-	   change unseen: a node that hands out the version before the stored one has a board member sign over it a
-	   sibling that every node takes. Two co-signers racing over one version make siblings only while a proposal
-	   lives, so one with other data is taken within that time after the stored spork: the network still settles on
-	   one of them, the newer or the one that settlesOver() has win, and a rollback is held to the hour after a
+	   change unseen: a node that hands out the version before the stored one has a board member sign over it a sibling
+	   that every node takes. Two co-signers racing over one version make siblings only of proposals that wait at one
+	   time, so one with other data is taken only when made so soon after the stored spork: the network still settles
+	   on one of them, the newer or the one that settlesOver() has win, and a rollback is held to about an hour after a
 	   change. Two versions that make the same change, as two renewals do, settle by time, and so does the first
 	   version, which follows nothing. So do two first versions, with no previous time stamp and no log, however far
 	   apart they were made, as board members may sign the data of a database again hours apart: an older one never
@@ -270,7 +270,7 @@ final class SporkSuccession {
 		}
 
 		return isOverTheSameVersionAs(spork, stored) && (Objects.equals(spork.getData(), stored.getData())
-			|| isFirstVersion(spork) || isWithinAProposalsLifetimeOf(spork, stored));
+			|| isFirstVersion(spork) || canHaveWaitedWith(spork, stored));
 	}
 
 	/* A stored log with entries ends with the head that the stored spork was made from, and a sibling has that very
@@ -289,9 +289,11 @@ final class SporkSuccession {
 		return Instant.EPOCH.equals(spork.getPreviousTimeStamp()) && spork.getSignatureLog().isEmpty();
 	}
 
-	private static boolean isWithinAProposalsLifetimeOf(final GridSpork spork, final GridSpork stored) {
-		return Objects.nonNull(stored.getTimeStamp())
-			&& !spork.getTimeStamp().isAfter(stored.getTimeStamp().plus(PendingSporks.LIFETIME));
+	/* A node holds a proposal from the leeway before its time stamp to the lifetime after it, so the oldest that it
+	   holds and the one stamped furthest ahead that it takes are both of these apart */
+	private static boolean canHaveWaitedWith(final GridSpork spork, final GridSpork earlier) {
+		return Objects.nonNull(earlier.getTimeStamp()) && !spork.getTimeStamp()
+			.isAfter(earlier.getTimeStamp().plus(PendingSporks.LIFETIME).plus(PendingSporks.LEEWAY));
 	}
 
 	/* An entry may carry a single signature, which one key alone can make, so a version that the network never took
