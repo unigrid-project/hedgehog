@@ -30,6 +30,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import net.jqwik.api.Example;
@@ -70,6 +71,7 @@ public class ConsensusSimulationTest {
 	private static final long LINK_MILLIS = 40;
 
 	private static final int FAULTY_GOAL = 3;
+	private static final int LYING_GOAL = 8;
 
 	/* With the precommit timeout of a second, the two views with nothing decided in them end at about 2.7 seconds on
 	   links of 40 ms and the nodes then say again what they signed for the five seconds of the shortest window, so by
@@ -95,6 +97,7 @@ public class ConsensusSimulationTest {
 	/* The network and the schedule of faults must not draw from the same stream, or the delays and losses would be
 	   tied to the choice of node count, crashes and split */
 	private static final long NETWORK_SEED_MASK = 0x5DEECE66DL;
+	private static final long LIARS_SEED_MASK = 0x2545F4914F6CDD1DL;
 
 	/* Over 1500 random runs more than half were not finished when the weather cleared, and the decided blocks came
 	   from views up to the ninth, so the bad stretch is long enough to leave work and view changes for the rest */
@@ -126,6 +129,9 @@ public class ConsensusSimulationTest {
 	}
 
 	private record Run(SimulatedNetwork net, Set<Integer> crashed) {
+	}
+
+	private record Storm(int goal, Set<Integer> down, long slowestMillis, boolean restarting) {
 	}
 
 	/* A validator that lies. Its engine is down, so that nothing honest gets in the way: what it says is signed with
@@ -163,19 +169,45 @@ public class ConsensusSimulationTest {
 		final SimulatedNetwork net = network(count, FAULTY_GOAL, seed ^ NETWORK_SEED_MASK);
 		final Set<Integer> crashed = randomNodes(random, count, random.nextInt((count - 1) / 3 + 1));
 
-		net.latency(5, 20 + random.nextInt(400));
+		return stormyRun(net, random, new Storm(FAULTY_GOAL, crashed, 20 + random.nextInt(400), restarting),
+			restarting ? () -> assertNoEquivocation(net) : () -> assertAgreement(net));
+	}
+
+	/* The same weather on faster links, while of the validators whose engines are down at least one lies all along, also
+	   once the network works. No node restarts: one that does loses the prevotes behind its valid block, and when one of
+	   them came from a liar that does not say it again, the others may never accept that block and the height stalls. */
+	private static Run lyingRun(long seed) {
+		final Random random = new Random(seed);
+		final int count = 4 + random.nextInt(4);
+		final SimulatedNetwork net = network(count, LYING_GOAL, seed ^ NETWORK_SEED_MASK);
+		final Set<Integer> down = randomNodes(random, count, 1 + random.nextInt((count - 1) / 3));
+		final List<Integer> indexes = down.stream().limit(1 + random.nextInt(down.size())).toList();
+
+		down.forEach(net::crash);
+
+		final RandomLiars liars = new RandomLiars(net, indexes, seed ^ LIARS_SEED_MASK);
+
+		liars.begin();
+		net.after(BAD_NETWORK_MIN_MILLIS, liars::endSieges);
+		return stormyRun(net, random, new Storm(LYING_GOAL, down, 20 + random.nextInt(100), false),
+			() -> assertHonestNodesAgree(net, indexes));
+	}
+
+	private static Run stormyRun(SimulatedNetwork net, Random random, Storm storm, Runnable check) {
+		final int count = net.nodes.size();
+
+		net.latency(5, storm.slowestMillis());
 		net.dropRate(random.nextDouble() * 0.4);
-		crashed.forEach(net::crash);
+		storm.down().forEach(net::crash);
 
 		if (random.nextBoolean()) {
 			net.partition(randomNodes(random, count, 1 + random.nextInt(count - 1)));
 		}
 
 		final long badMillis = BAD_NETWORK_MIN_MILLIS + random.nextInt((int) BAD_NETWORK_SPREAD_MILLIS);
-		final Runnable check = restarting ? () -> assertNoEquivocation(net) : () -> assertAgreement(net);
 
-		if (restarting) {
-			scheduleRestarts(net, random, crashed, badMillis);
+		if (storm.restarting()) {
+			scheduleRestarts(net, random, storm.down(), badMillis);
 		}
 
 		net.begin();
@@ -184,8 +216,8 @@ public class ConsensusSimulationTest {
 		net.latency(5, 50);
 		net.dropRate(0);
 		net.heal();
-		runChecking(net, RECOVERY_MILLIS, () -> net.everyoneReached(FAULTY_GOAL, crashed), check);
-		return new Run(net, crashed);
+		runChecking(net, RECOVERY_MILLIS, () -> net.everyoneReached(storm.goal(), storm.down()), check);
+		return new Run(net, storm.down());
 	}
 
 	/* In each window of half a second a node that is up restarts with a chance of one in RESTART_ODDS, at a moment of
@@ -329,11 +361,20 @@ public class ConsensusSimulationTest {
 	   first, and no node has seen a validator say two things. Evidence is wiped when a height ends, so it is looked at
 	   all along, not at the end. */
 	private static void assertNoEquivocation(SimulatedNetwork net) {
+		assertHonestNodesAgree(net, List.of());
+	}
+
+	/* The same when some validators lie, of which alone there may be evidence */
+	private static void assertHonestNodesAgree(SimulatedNetwork net, List<Integer> liars) {
+		final Set<AccountKey> keys = liars.stream().map(index -> net.nodes.get(index).app.self)
+			.collect(Collectors.toSet());
+
 		assertAgreement(net);
 		assertThat(net.contradictions(), equalTo(0));
 		assertThat(net.viewRegressions(), equalTo(0));
 		assertThat(net.unsavedSends(), equalTo(0));
-		assertThat(net.nodes.stream().allMatch(node -> node.engine.evidence().isEmpty()), is(true));
+		assertThat(net.nodes.stream().flatMap(node -> node.engine.evidence().stream())
+			.allMatch(evidence -> keys.contains(evidence.first().validator())), is(true));
 	}
 
 	private static boolean nobodyDecided(SimulatedNetwork net) {
@@ -1148,6 +1189,14 @@ public class ConsensusSimulationTest {
 
 		assertThat(run.net().agreement(), is(true));
 		assertThat(run.net().everyoneReached(FAULTY_GOAL, run.crashed()), is(true));
+	}
+
+	@Property(tries = 40)
+	public void shouldAgreeAndFinishWhateverAThirdOfTheValidatorsSays(@ForAll long seed) {
+		final Run run = lyingRun(seed);
+
+		assertThat(run.net().agreement(), is(true));
+		assertThat(run.net().everyoneReached(LYING_GOAL, run.crashed()), is(true));
 	}
 
 	/* A proposer that came back from its disk holds its valid block but not the prevotes that prove it, and only its
