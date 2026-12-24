@@ -168,10 +168,14 @@ public class CodecContractTest {
 		IntStream.range(0, encoded.length).forEach(cut -> assertRefused(sample.codec(), Arrays.copyOf(encoded, cut)));
 	}
 
+	/* Any bytes and as many zeros: a codec that takes zeros for padding still refuses nearly every other byte */
 	@Property(tries = 500)
 	public void shouldRefuseTrailingBytes(@ForAll("samples") Sample<?> sample,
 		@ForAll @Size(min = 1, max = 8) byte[] extra) {
-		assertRefused(sample.codec(), Bytes.concat(sample.encoded(), extra));
+		final byte[] encoded = sample.encoded();
+
+		assertRefused(sample.codec(), Bytes.concat(encoded, extra));
+		assertRefused(sample.codec(), Arrays.copyOf(encoded, encoded.length + extra.length));
 	}
 
 	/* Every bit in turn, and one value in the place of every byte */
@@ -193,7 +197,7 @@ public class CodecContractTest {
 		}
 	}
 
-	@Property(tries = 2000)
+	@Property(tries = 3000)
 	public void shouldNotReadASecondSpellingAfterSeveralChanges(@ForAll("samples") Sample<?> sample,
 		@ForAll("changes") List<Change> changes, @ForAll("losses") int lost) {
 		final boolean read = isReadAsWritten(sample.codec(), damaged(sample.encoded(), changes, lost));
