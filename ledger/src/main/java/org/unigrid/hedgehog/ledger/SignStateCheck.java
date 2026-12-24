@@ -23,8 +23,8 @@ import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 
 /* Whether a sign state that a node takes up again in Consensus.restore() is one this node could have written: what it
-   holds as signed is its own, its next view is above every view signed in, and every precommit for a block is
-   covered by the lock. A node with no key has no self. */
+   holds as signed is its own, its next view is above every view signed in, every precommit for a block is covered by
+   the lock, and the prevotes for its valid block are signed by validators of the set. A node with no key has no self. */
 @RequiredArgsConstructor
 final class SignStateCheck {
 	private final byte[] chainId;
@@ -38,6 +38,7 @@ final class SignStateCheck {
 		requireOwnMessages(state, newValidators);
 		requireViewsKept(state);
 		requireLocksKept(state);
+		requirePolkaOfTheSet(state, newValidators);
 	}
 
 	/* What the state holds as signed is taken for this node's word when it is said again, so it has to be its own */
@@ -103,6 +104,13 @@ final class SignStateCheck {
 
 		if (!kept) {
 			throw new IllegalArgumentException("The state holds a precommit for a block it does not lock on");
+		}
+	}
+
+	private void requirePolkaOfTheSet(SignState state, ValidatorSet newValidators) {
+		if (!state.polka().stream().allMatch(prevote -> newValidators.contains(prevote.validator())
+			&& prevote.hasValidSignature(chainId))) {
+			throw new IllegalArgumentException("A prevote for the valid block is not signed by a validator");
 		}
 	}
 

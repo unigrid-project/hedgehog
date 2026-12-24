@@ -316,6 +316,25 @@ public class BallotBoxTest {
 	}
 
 	@Example
+	public void shouldKeepToThePrevotesOfTheFirstQuorumInTheOrderOfTheirSigners() {
+		final BallotBox box = box();
+		final List<Ballot> firstThree = List.of(ballot(PREVOTE, 3, 0, A), ballot(PREVOTE, 1, 0, A),
+			ballot(PREVOTE, 4, 0, A));
+		final List<Ballot> bySigner = firstThree.stream().sorted(Comparator.comparing(Ballot::validator)).toList();
+
+		firstThree.forEach(prevote -> {
+			assertThat(box.polkaFor(0, A), equalTo(List.of()));
+			box.add(prevote);
+		});
+
+		assertThat(box.polkaFor(0, A), equalTo(bySigner));
+		box.add(ballot(PREVOTE, 2, 0, A));
+		assertThat(box.polkaFor(0, A), equalTo(bySigner));
+		assertThat(box.polkaFor(0, B), equalTo(List.of()));
+		assertThat(box.polkaFor(1, A), equalTo(List.of()));
+	}
+
+	@Example
 	public void shouldListNoBallotsForAnotherHashViewOrType() {
 		final BallotBox box = box();
 

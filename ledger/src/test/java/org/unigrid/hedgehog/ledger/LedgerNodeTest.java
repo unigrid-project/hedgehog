@@ -240,7 +240,8 @@ public class LedgerNodeTest {
 
 	/* A state that is plausible for the height and says nothing is signed in it, of an engine in the middle of a view */
 	private static SignState midView(long height) {
-		return new SignState(height, true, 2, Consensus.Step.PREVOTE, 3, null, -1, null, -1, List.of(), List.of());
+		return new SignState(height, true, 2, Consensus.Step.PREVOTE, 3, null, -1, null, -1, List.of(), List.of(),
+			List.of());
 	}
 
 	@Example
@@ -393,7 +394,8 @@ public class LedgerNodeTest {
 
 			assertThat(full.ballots(), hasSize(1));
 			file.save(new SignState(full.height(), full.running(), full.view(), Consensus.Step.PROPOSE,
-				full.nextView(), null, -1, null, -1, full.proposals(), List.of()), FOUR_VALIDATORS);
+				full.nextView(), null, -1, null, -1, full.proposals(), List.of(), List.of()),
+				FOUR_VALIDATORS);
 
 			before.close();
 
@@ -631,7 +633,7 @@ public class LedgerNodeTest {
 			final Ballot foreign = vote(ledger, Ballot.Type.PREVOTE, 2, 1, block);
 
 			file.save(new SignState(1, true, 0, Consensus.Step.PREVOTE, 1, null, -1, null, -1, List.of(),
-				List.of(foreign)), FOUR_VALIDATORS);
+				List.of(foreign), List.of()), FOUR_VALIDATORS);
 
 			final LedgerNode node = node(ledger, 1, file, clock::get);
 

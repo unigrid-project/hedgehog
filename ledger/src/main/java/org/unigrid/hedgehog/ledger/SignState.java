@@ -20,6 +20,7 @@ package org.unigrid.hedgehog.ledger;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -27,18 +28,20 @@ import java.util.Objects;
    signing something else for a view it has already signed in. It holds the node's own proposals and ballots as
    they were sent, the step and view, whether the engine runs, `nextView`, the first view this engine has not
    signed in, or the last view, which is where an idle engine begins again, and the locked and valid blocks with
-   their views, which are -1 when there is no such block. What was only received is not held, as peers send it
-   again.
+   their views, which are -1 when there is no such block. Of what was only received it holds `polka`, the prevotes that
+   prove the valid block: one who signed them may be gone for good, and a node that is locked on the block and cannot
+   prove it to the others holds up the chain. The rest is not held, as peers send it again.
 
    A node signs at most one proposal and two ballots (a prevote and a precommit) in a view, and none in a view above
    its current one. The constructor refuses a proposal or ballot of a later view and two of the same view (the same
    type, for a ballot), so a state holds at most `view + 1` proposals and `2 * (view + 1)` ballots; the decoder
    checks the counts before it reads any entry, so that a count in a damaged file costs nothing. The layout is the
    height, the running flag, the view, the step as its ordinal, `nextView`, each of the two blocks as a marker, the
-   length of the block and the block, then its view, and finally the proposals and the ballots, each a count
-   followed by the messages in the layout of the wire codec. */
+   length of the block and the block, then its view, and finally the proposals, the ballots and the polka, each a
+   count followed by the messages in the layout of the wire codec. */
 public record SignState(long height, boolean running, int view, Consensus.Step step, int nextView, Block lockedBlock,
-	int lockedView, Block validBlock, int validView, List<Proposal> proposals, List<Ballot> ballots) {
+	int lockedView, Block validBlock, int validView, List<Proposal> proposals, List<Ballot> ballots,
+	List<Ballot> polka) {
 	private static final byte NO = 0;
 	private static final byte YES = 1;
 	private static final int HEAD_SIZE = Long.BYTES + Byte.BYTES + Integer.BYTES + Byte.BYTES + Integer.BYTES;
@@ -55,21 +58,24 @@ public record SignState(long height, boolean running, int view, Consensus.Step s
 
 		proposals = List.copyOf(proposals);
 		ballots = List.copyOf(ballots);
+		polka = List.copyOf(polka);
 		requireBlock("locked", lockedBlock, lockedView, view, height);
 		requireBlock("valid", validBlock, validView, view, height);
 		requireOneHeight(height, proposals, ballots);
 		requireNoLaterView(view, proposals, ballots);
 		requireOnePerView(proposals, ballots);
+		requirePolkaOf(validBlock, validView, polka);
 	}
 
 	public static SignState empty(long height) {
 		return new SignState(height, false, 0, Consensus.Step.PROPOSE, 0, null, Proposal.NO_ROUND, null,
-			Proposal.NO_ROUND, List.of(), List.of());
+			Proposal.NO_ROUND, List.of(), List.of(), List.of());
 	}
 
 	/* The most bytes a state can take up in a set of that many validators, when its view is at most `maxView`. A
 	   validator proposes in one view of each run of `largestProof` under the rotation of proposers, so it holds
-	   that many proposals of the longest kind, and it holds at most two ballots of a view. */
+	   that many proposals of the longest kind, and it holds at most two ballots of a view and one prevote of each
+	   validator for the valid block. */
 	static long largestEncodedSize(int largestProof, int maxView) {
 		if (largestProof < 1) {
 			throw new IllegalArgumentException("A set has 1 or more validators, found " + largestProof);
@@ -80,7 +86,8 @@ public record SignState(long height, boolean running, int view, Consensus.Step s
 
 		return HEAD_SIZE + 2L * OPTIONAL_BLOCK_SIZE + Integer.BYTES
 			+ proposals * ConsensusCodec.maxEncodedSize(largestProof) + Integer.BYTES
-			+ 2 * views * ConsensusCodec.BALLOT_SIZE;
+			+ 2 * views * ConsensusCodec.BALLOT_SIZE + Integer.BYTES
+			+ (long) largestProof * ConsensusCodec.BALLOT_SIZE;
 	}
 
 	public byte[] encode() {
@@ -88,7 +95,8 @@ public record SignState(long height, boolean running, int view, Consensus.Step s
 			.put((byte) step.ordinal()).putInt(nextView).array();
 
 		return Bytes.concat(head, encodeBlock(lockedBlock), Bytes.intBytes(lockedView), encodeBlock(validBlock),
-			Bytes.intBytes(validView), encodeMessages(proposals), encodeMessages(ballots));
+			Bytes.intBytes(validView), encodeMessages(proposals), encodeMessages(ballots),
+			encodeMessages(polka));
 	}
 
 	public static SignState decode(byte[] data, int largestProof) {
@@ -104,13 +112,14 @@ public record SignState(long height, boolean running, int view, Consensus.Step s
 		final int validView = Bytes.takeInt(in);
 		final List<Proposal> proposals = decodeMessages(in, view + 1L, largestProof, Proposal.class);
 		final List<Ballot> ballots = decodeMessages(in, 2 * (view + 1L), largestProof, Ballot.class);
+		final List<Ballot> polka = decodeMessages(in, largestProof, largestProof, Ballot.class);
 
 		if (in.hasRemaining()) {
 			throw new IllegalArgumentException(in.remaining() + " bytes follow the sign state");
 		}
 
 		return new SignState(height, running, view, step, nextView, lockedBlock, lockedView, validBlock, validView,
-			proposals, ballots);
+			proposals, ballots, polka);
 	}
 
 	private static void requireBlock(String name, Block block, int blockView, int view, long height) {
@@ -150,6 +159,33 @@ public record SignState(long height, boolean running, int view, Consensus.Step s
 			|| ballots.stream().anyMatch(ballot -> ballot.view() > view)) {
 			throw new IllegalArgumentException("A node signs nothing in a view above its own, " + view);
 		}
+	}
+
+	private static void requirePolkaOf(Block validBlock, int validView, List<Ballot> polka) {
+		if (polka.isEmpty()) {
+			return;
+		}
+
+		if (validBlock == null) {
+			throw new IllegalArgumentException("A polka goes with a valid block");
+		}
+
+		final byte[] hash = validBlock.hash();
+
+		if (!polka.stream().allMatch(prevote -> prevote.height() == validBlock.getHeight()
+			&& isPrevoteFor(hash, validView, prevote))) {
+			throw new IllegalArgumentException("The polka holds only prevotes for the valid block in view "
+				+ validView);
+		}
+
+		if (polka.stream().map(Ballot::validator).distinct().count() != polka.size()) {
+			throw new IllegalArgumentException("A validator prevotes once in a polka");
+		}
+	}
+
+	private static boolean isPrevoteFor(byte[] hash, int view, Ballot ballot) {
+		return ballot.type() == Ballot.Type.PREVOTE && ballot.view() == view
+			&& Arrays.equals(ballot.blockHash(), hash);
 	}
 
 	private static byte flag(boolean value) {

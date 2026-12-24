@@ -173,9 +173,8 @@ public class ConsensusSimulationTest {
 			restarting ? () -> assertNoEquivocation(net) : () -> assertAgreement(net));
 	}
 
-	/* The same weather on faster links, while of the validators whose engines are down at least one lies all along, also
-	   once the network works. No node restarts: one that does loses the prevotes behind its valid block, and when one of
-	   them came from a liar that does not say it again, the others may never accept that block and the height stalls. */
+	/* The same weather on faster links, half of the time with restarts, while of the validators whose engines are down
+	   at least one lies all along, also once the network works */
 	private static Run lyingRun(long seed) {
 		final Random random = new Random(seed);
 		final int count = 4 + random.nextInt(4);
@@ -189,7 +188,7 @@ public class ConsensusSimulationTest {
 
 		liars.begin();
 		net.after(BAD_NETWORK_MIN_MILLIS, liars::endSieges);
-		return stormyRun(net, random, new Storm(LYING_GOAL, down, 20 + random.nextInt(100), false),
+		return stormyRun(net, random, new Storm(LYING_GOAL, down, 20 + random.nextInt(100), random.nextBoolean()),
 			() -> assertHonestNodesAgree(net, indexes));
 	}
 
@@ -1199,9 +1198,32 @@ public class ConsensusSimulationTest {
 		assertThat(run.net().everyoneReached(LYING_GOAL, run.crashed()), is(true));
 	}
 
-	/* A proposer that came back from its disk holds its valid block but not the prevotes that prove it, and only its
-	   peers saying their old prevotes again give them back: this run stalled for good when they said again no more
-	   than their last two views */
+	/* Node 3 prevotes the block of node 0, is heard by node 0 alone and dies, so that node 0, which is locked on the
+	   block, is the only one left with the prevotes that prove it when it comes back from its disk */
+	@Example
+	public void shouldDecideWhenTheOnlyNodeThatHoldsAProofRestartsAndOneThatSignedItIsGone() {
+		final SimulatedNetwork net = network(4, 1, 6);
+
+		net.latency(LINK_MILLIS, LINK_MILLIS);
+		net.cutLink(3, 1);
+		net.cutLink(3, 2);
+		net.cutLink(0, 2);
+		net.begin();
+		net.run(2 * LINK_MILLIS);
+		assertThat(net.nodes.stream().map(node -> node.engine.lockedView()).toList(),
+			equalTo(List.of(0, -1, -1, 0)));
+
+		net.crash(3);
+		net.restartFromDisk(0);
+		net.run(1_000);
+		net.heal();
+
+		runChecking(net, RECOVERY_MILLIS, () -> net.everyoneReached(1, Set.of(3)), () -> assertNoEquivocation(net));
+		assertThat(net.everyoneReached(1, Set.of(3)), is(true));
+	}
+
+	/* This run stalled for good when a proposer that came back from its disk held its valid block but not the prevotes
+	   that prove it, and its peers said again no more than their last two views */
 	@Example
 	public void shouldDecideWhenAProposerThatCameBackNeedsOldPrevotesOfItsPeers() {
 		final Run run = faultyRun(55, true);

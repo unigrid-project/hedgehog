@@ -44,6 +44,7 @@ public class SignStateTest {
 	private static final int LOCKED_LENGTH_OFFSET = 19;
 	private static final int PROPOSALS_COUNT_OFFSET = 28;
 	private static final int BALLOTS_COUNT_OFFSET = 32;
+	private static final int POLKA_COUNT_OFFSET = 36;
 	private static final byte FIRST_UNUSED_STEP = 3;
 	private static final byte UNUSED_MARKER = 2;
 	private static final String COUNT_BOUND = "holds at most";
@@ -76,12 +77,21 @@ public class SignStateTest {
 	private static SignState of(int view, Block locked, int lockedView, Block valid, int validView,
 		List<Proposal> proposals, List<Ballot> ballots) {
 		return new SignState(1, true, view, Consensus.Step.PREVOTE, view + 1, locked, lockedView, valid, validView,
-			proposals, ballots);
+			proposals, ballots, List.of());
 	}
 
 	private static SignState counted(long height, int view, int nextView) {
 		return new SignState(height, true, view, Consensus.Step.PROPOSE, nextView, null, -1, null, -1, List.of(),
-			List.of());
+			List.of(), List.of());
+	}
+
+	private static SignState withPolka(Ballot... polka) {
+		return new SignState(1, true, 3, Consensus.Step.PREVOTE, 4, null, -1, block(2), 2, List.of(), List.of(),
+			List.of(polka));
+	}
+
+	private static Ballot prevoteBy(int validator, int view, Block block) {
+		return ConsensusFixtures.ballot(PREVOTE, validator, view, block);
 	}
 
 	private static SignState withBallots(Ballot... ballots) {
@@ -93,9 +103,11 @@ public class SignStateTest {
 	}
 
 	private static SignState full() {
-		return of(3, block(1), 1, block(2), 2, List.of(proposal(0, block(1)), reProposal()),
+		return new SignState(1, true, 3, Consensus.Step.PREVOTE, 4, block(1), 1, block(2), 2,
+			List.of(proposal(0, block(1)), reProposal()),
 			List.of(ballot(PREVOTE, 0, block(1)), ballot(PRECOMMIT, 0, null), ballot(PREVOTE, 1, block(2)),
-				ballot(PRECOMMIT, 1, block(2)), ballot(PREVOTE, 3, null)));
+				ballot(PRECOMMIT, 1, block(2)), ballot(PREVOTE, 3, null)),
+			List.of(prevoteBy(1, 2, block(2)), prevoteBy(2, 2, block(2)), prevoteBy(3, 2, block(2))));
 	}
 
 	private static void assertRoundTrip(SignState state) {
@@ -139,7 +151,7 @@ public class SignStateTest {
 	@Example
 	public void shouldLayOutAnEmptyStateAtFixedPlaces() {
 		assertThat(Bytes.hex(SignState.empty(1).encode()), equalTo("0000000000000001" + "00" + "00000000" + "00"
-			+ "00000000" + "00" + "ffffffff" + "00" + "ffffffff" + "00000000" + "00000000"));
+			+ "00000000" + "00" + "ffffffff" + "00" + "ffffffff" + "00000000" + "00000000" + "00000000"));
 	}
 
 	@Example
@@ -180,8 +192,10 @@ public class SignStateTest {
 	@Example
 	public void shouldRoundTripARunningStateAtEveryStep() {
 		for (final Consensus.Step step : Consensus.Step.values()) {
-			assertRoundTrip(new SignState(4, true, 2, step, 2, null, -1, null, -1, List.of(), List.of()));
-			assertRoundTrip(new SignState(4, false, 2, step, 3, null, -1, null, -1, List.of(), List.of()));
+			assertRoundTrip(new SignState(4, true, 2, step, 2, null, -1, null, -1, List.of(), List.of(),
+				List.of()));
+			assertRoundTrip(new SignState(4, false, 2, step, 3, null, -1, null, -1, List.of(), List.of(),
+				List.of()));
 		}
 	}
 
@@ -264,7 +278,7 @@ public class SignStateTest {
 		assertThrows(IllegalArgumentException.class, () -> counted(-1, 0, 0));
 		assertThat(counted(0, 0, 0).height(), equalTo(0L));
 		assertThrows(NullPointerException.class, () -> new SignState(1, true, 0, null, 0, null, -1, null, -1,
-			List.of(), List.of()));
+			List.of(), List.of(), List.of()));
 	}
 
 	@Example
@@ -294,6 +308,42 @@ public class SignStateTest {
 		assertThrows(IllegalArgumentException.class, () -> of(1, null, -1, null, -1, List.of(), past));
 		assertThrows(IllegalArgumentException.class, () -> of(1, null, -1, null, -1, List.of(proposal(0, block(1)),
 			proposal(1, block(2)), proposal(1, block(3))), List.of()));
+	}
+
+	@Example
+	public void shouldRefuseAPolkaOfAnythingButPrevotesForTheValidBlockInItsView() {
+		final Ballot right = prevoteBy(1, 2, block(2));
+		final Ballot otherHeight = Ballot.signed(PREVOTE, LedgerFixtures.seed(2), ConsensusFixtures.CHAIN, 2, 2,
+			block(2).hash());
+
+		assertRoundTrip(withPolka());
+		assertRoundTrip(withPolka(right, prevoteBy(2, 2, block(2))));
+
+		for (final Ballot wrong : List.of(ConsensusFixtures.ballot(PRECOMMIT, 2, 2, block(2)), otherHeight,
+			prevoteBy(2, 1, block(2)), prevoteBy(2, 2, block(1)), prevoteBy(2, 2, null), right)) {
+			assertThrows(IllegalArgumentException.class, () -> withPolka(right, wrong));
+		}
+	}
+
+	@Example
+	public void shouldRefuseAPolkaWithoutAValidBlock() {
+		assertThrows(IllegalArgumentException.class, () -> new SignState(1, true, 3, Consensus.Step.PREVOTE, 4,
+			block(2), 2, null, -1, List.of(), List.of(), List.of(prevoteBy(1, 2, block(2)))));
+	}
+
+	@Example
+	public void shouldRefuseAPolkaOfMoreThanTheValidatorsBeforeReadingAny() {
+		for (final int count : new int[] { LARGEST_PROOF + 1, Integer.MAX_VALUE, -1 }) {
+			final byte[] encoded = SignState.empty(1).encode();
+
+			ByteBuffer.wrap(encoded).putInt(POLKA_COUNT_OFFSET, count);
+			assertThat(refusalOf(encoded), containsString(COUNT_BOUND));
+		}
+
+		final byte[] encoded = SignState.empty(1).encode();
+
+		ByteBuffer.wrap(encoded).putInt(POLKA_COUNT_OFFSET, LARGEST_PROOF);
+		assertThat(refusalOf(encoded), not(containsString(COUNT_BOUND)));
 	}
 
 	@Example
@@ -434,12 +484,12 @@ public class SignStateTest {
 		final byte[] locked = BlockCodec.encode(block(1));
 		final byte[] valid = BlockCodec.encode(block(2));
 		final SignState state = new SignState(1, true, 3, Consensus.Step.PRECOMMIT, 4, block(1), 1, block(2), 2,
-			List.of(), List.of());
+			List.of(), List.of(), List.of());
 
 		assertThat(Bytes.hex(state.encode()), equalTo("0000000000000001" + "01" + "00000003" + "02" + "00000004"
 			+ "01" + Bytes.hex(Bytes.intBytes(locked.length)) + Bytes.hex(locked) + "00000001"
 			+ "01" + Bytes.hex(Bytes.intBytes(valid.length)) + Bytes.hex(valid) + "00000002"
-			+ "00000000" + "00000000"));
+			+ "00000000" + "00000000" + "00000000"));
 	}
 
 	@Example

@@ -43,6 +43,9 @@ import java.util.Optional;
    both what a proof can hold and the largest file that is read: that size is exact for a set of a given size and
    loose for a tiny set, which could hold many large proposals in theory and never does.
 
+   A file of version 2 is read too. Its payload is the same but for the prevotes that prove the valid block, which it
+   ends without, so it is read as a state that holds none.
+
    Two nodes over one sign state could each sign something different for a view, as when a process is started twice, or
    a restored backup runs beside the original. The file therefore takes an exclusive lock on a file of its own beside
    it, at the first load or save, and holds it until close(); another file over the same path, in this process or in
@@ -53,7 +56,10 @@ public final class SignStateFile implements SignStore {
 	   later view is still read if its entries fit the size. */
 	static final int MAX_VIEW = 1 << 12;
 	private static final byte[] MAGIC = "UGSS".getBytes(StandardCharsets.US_ASCII);
-	private static final byte VERSION = 2;
+	private static final byte VERSION = 3;
+	private static final byte VERSION_WITHOUT_POLKA = 2;
+	private static final byte[] NO_POLKA = Bytes.intBytes(0);
+	private static final int VERSION_OFFSET = MAGIC.length;
 	private static final int LENGTH_OFFSET = MAGIC.length + Byte.BYTES + Integer.BYTES;
 	private static final int HEADER_SIZE = LENGTH_OFFSET + Integer.BYTES;
 	private static final int CHECKSUM_SIZE = Digests.HASH_SIZE;
@@ -261,7 +267,10 @@ public final class SignStateFile implements SignStore {
 		}
 
 		requireChecksum(bytes);
-		return Arrays.copyOfRange(bytes, HEADER_SIZE, HEADER_SIZE + length);
+
+		final byte[] payload = Arrays.copyOfRange(bytes, HEADER_SIZE, HEADER_SIZE + length);
+
+		return bytes[VERSION_OFFSET] == VERSION_WITHOUT_POLKA ? Bytes.concat(payload, NO_POLKA) : payload;
 	}
 
 	private void requireMagicAndVersion(ByteBuffer header) throws CorruptSignStateException {
@@ -275,8 +284,9 @@ public final class SignStateFile implements SignStore {
 
 		final byte version = header.get();
 
-		if (version != VERSION) {
-			throw corrupt("is of version " + Byte.toUnsignedInt(version) + ", not " + VERSION);
+		if (version != VERSION && version != VERSION_WITHOUT_POLKA) {
+			throw corrupt("is of version " + Byte.toUnsignedInt(version) + ", not " + VERSION_WITHOUT_POLKA
+				+ " or " + VERSION);
 		}
 	}
 

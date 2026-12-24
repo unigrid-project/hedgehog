@@ -122,6 +122,8 @@ public final class Consensus {
 	private int lockedView = Proposal.NO_ROUND;
 	private Block validBlock;
 	private int validView = Proposal.NO_ROUND;
+	/* The prevotes that prove the valid block, empty until they are asked for or while the node does not hold them */
+	private List<Ballot> polka = List.of();
 	/* Ordered by view, so that when two views have a quorum the same one is found first on every run */
 	private final TreeMap<Integer, Proposal> proposals = new TreeMap<>();
 	private final Set<ByteBuffer> validBlocks = new HashSet<>();
@@ -243,7 +245,16 @@ public final class Consensus {
 		final List<Ballot> voted = ownBallots().stream().filter(ballot -> ballot.view() <= view).toList();
 
 		return new SignState(height, running, view, step, nextView, lockedBlock, lockedView, validBlock, validView,
-			proposed, voted);
+			proposed, voted, polkaOfValidBlock());
+	}
+
+	/* Taken from the box once, so that what is kept of a valid block stays the same, also over a restart */
+	private List<Ballot> polkaOfValidBlock() {
+		if (validBlock != null && polka.isEmpty()) {
+			polka = box.polkaFor(validView, validBlock.hash());
+		}
+
+		return polka;
 	}
 
 	/* Takes a height up again from a snapshot, like start() followed by resume(), but with the view, the step, the lock
@@ -365,6 +376,7 @@ public final class Consensus {
 		lockedView = Proposal.NO_ROUND;
 		validBlock = null;
 		validView = Proposal.NO_ROUND;
+		polka = List.of();
 		proposals.clear();
 		validBlocks.clear();
 		refusedBlocks.clear();
@@ -389,11 +401,22 @@ public final class Consensus {
 		validView = state.validView();
 		state.proposals().forEach(this::keepOwn);
 		state.ballots().forEach(box::add);
+		restorePolka(state.polka());
 
 		if (running) {
 			armTimerOfStep();
 		} else {
 			resendUntil = now + resendWindow();
+		}
+	}
+
+	/* The view had its polka, so that rule is done with it, unless the state is from before the prevotes were kept */
+	private void restorePolka(List<Ballot> kept) {
+		polka = kept;
+		kept.forEach(box::add);
+
+		if (!kept.isEmpty()) {
+			polkas.add(validView);
 		}
 	}
 
@@ -547,9 +570,9 @@ public final class Consensus {
 	}
 
 	/* A block that already got more than 2/3 of the prevotes is put forward again, as validators may be locked
-	   on it and would refuse any other. The prevotes that prove it are the ones this node holds, and after a restart
-	   that is its own alone, so it offers nothing in this view rather than a proposal it could not vote for itself;
-	   the proposer of the next view carries the proof. */
+	   on it and would refuse any other. The prevotes that prove it are the ones this node holds. A state from before
+	   they were kept with the block brings back its own alone, and then it offers nothing in this view rather than a
+	   proposal it could not vote for itself. */
 	private Optional<Block> blockToPropose() {
 		if (validBlock == null) {
 			return app.propose(height, view, self, now);
@@ -560,8 +583,8 @@ public final class Consensus {
 
 	/* A new block has no valid view, so there are no prevotes to carry along with it */
 	private void sendProposal(Block block) {
-		final List<Ballot> polka = box.ballotsFor(Ballot.Type.PREVOTE, validView, block.hash());
-		final Proposal proposal = Proposal.signed(seed, chainId, height, view, validView, block, polka);
+		final Proposal proposal = Proposal.signed(seed, chainId, height, view, validView, block,
+			polkaOfValidBlock());
 
 		proposals.put(view, proposal);
 		box.seen(self, view);
@@ -847,6 +870,7 @@ public final class Consensus {
 
 		validBlock = proposal.block();
 		validView = view;
+		polka = List.of();
 		return true;
 	}
 

@@ -56,7 +56,8 @@ public class SignStateFileTest {
 	private static final int PROOF = 3;
 	private static final int LAST_VIEW = 3;
 	private static final byte[] MAGIC = "UGSS".getBytes(StandardCharsets.US_ASCII);
-	private static final byte VERSION = 2;
+	private static final byte VERSION = 3;
+	private static final byte VERSION_WITHOUT_POLKA = 2;
 	private static final int HEADER_SIZE = 13;
 	private static final int VALIDATORS_OFFSET = 5;
 	private static final int HEAD_SIZE = 18;
@@ -85,7 +86,13 @@ public class SignStateFileTest {
 		final List<Ballot> ballots = List.of(ConsensusFixtures.ballot(PREVOTE, SELF, 0, block),
 			ConsensusFixtures.ballot(PRECOMMIT, SELF, 0, null));
 
-		return new SignState(1, true, 1, Consensus.Step.PRECOMMIT, 2, block, 0, block, 1, List.of(), ballots);
+		return new SignState(1, true, 1, Consensus.Step.PRECOMMIT, 2, block, 0, block, 1, List.of(), ballots,
+			polkaFor(block, 1));
+	}
+
+	private static List<Ballot> polkaFor(Block block, int view) {
+		return IntStream.rangeClosed(1, PROOF)
+			.mapToObj(validator -> ConsensusFixtures.ballot(PREVOTE, validator, view, block)).toList();
 	}
 
 	private static Proposal signedProposal(int view, int validRound, Block block, List<Ballot> polka) {
@@ -111,12 +118,11 @@ public class SignStateFileTest {
 	}
 
 	/* Two re-proposals with a full proof (a validator of a set of PROOF proposes in two of four views at most), two
-	   ballots in each of the views up to LAST_VIEW and a full block both locked and valid: as much as a validator
-	   of that set can have signed, and exactly what the largest file is sized for */
+	   ballots in each of the views up to LAST_VIEW, a full block both locked and valid and a prevote for it of every
+	   validator: as much as a state of that set can hold, and exactly what the largest file is sized for */
 	private static SignState fullestState(List<Proposal> extra) {
 		final Block block = fullBlock();
-		final List<Ballot> polka = IntStream.rangeClosed(1, PROOF)
-			.mapToObj(validator -> ConsensusFixtures.ballot(PREVOTE, validator, 0, block)).toList();
+		final List<Ballot> polka = polkaFor(block, 0);
 		final List<Proposal> proposals = Stream.concat(Stream.of(1, LAST_VIEW)
 			.map(view -> signedProposal(view, 0, block, polka)), extra.stream()).toList();
 		final List<Ballot> ballots = IntStream.rangeClosed(0, LAST_VIEW).boxed()
@@ -124,7 +130,7 @@ public class SignStateFileTest {
 				ConsensusFixtures.ballot(PRECOMMIT, SELF, view, block))).toList();
 
 		return new SignState(1, true, LAST_VIEW, Consensus.Step.PRECOMMIT, LAST_VIEW + 1, block, LAST_VIEW, block,
-			LAST_VIEW, proposals, ballots);
+			LAST_VIEW, proposals, ballots, polkaFor(block, LAST_VIEW));
 	}
 
 	private static byte[] framed(byte[] magic, byte version, int validators, int length, byte[] payload) {
@@ -229,7 +235,7 @@ public class SignStateFileTest {
 			final int checksumAt = written.length - CHECKSUM_SIZE;
 
 			assertThat(Bytes.hex(Arrays.copyOf(written, HEADER_SIZE)),
-				equalTo("55475353" + "02" + "00000004" + Bytes.hex(Bytes.intBytes(payload.length))));
+				equalTo("55475353" + "03" + "00000004" + Bytes.hex(Bytes.intBytes(payload.length))));
 			assertThat(Arrays.copyOfRange(written, HEADER_SIZE, checksumAt), equalTo(payload));
 			assertThat(Arrays.copyOfRange(written, checksumAt, written.length),
 				equalTo(Digests.sha512(Arrays.copyOf(written, checksumAt))));
@@ -328,6 +334,43 @@ public class SignStateFileTest {
 		}
 	}
 
+	/* A payload of version 2 ends before the count of the polka */
+	private static byte[] framedWithoutPolka(byte[] payload) {
+		return framed(MAGIC, VERSION_WITHOUT_POLKA, LARGEST_PROOF, payload.length, payload);
+	}
+
+	@Example
+	public void shouldReadAFileOfTheVersionWithoutThePolkaAndWriteItInTheNewOne() throws IOException {
+		try (FileSystem fileSystem = newFileSystem()) {
+			final Path file = fileIn(fileSystem);
+			final SignState now = signed();
+			final SignState then = new SignState(1, true, 1, Consensus.Step.PRECOMMIT, 2, now.lockedBlock(), 0,
+				now.validBlock(), 1, List.of(), now.ballots(), List.of());
+			final byte[] encoded = then.encode();
+
+			Files.createDirectories(file.getParent());
+			Files.write(file, framedWithoutPolka(Arrays.copyOf(encoded, encoded.length - COUNT_SIZE)));
+			assertThat(load(file), equalTo(Optional.of(then)));
+
+			new SignStateFile(file).save(now, LARGEST_PROOF);
+			assertThat(Files.readAllBytes(file)[MAGIC.length], equalTo(VERSION));
+			assertThat(load(file), equalTo(Optional.of(now)));
+		}
+	}
+
+	@Example
+	public void shouldRefuseAFileOfTheVersionWithoutThePolkaThatHoldsOne() throws IOException {
+		try (FileSystem fileSystem = newFileSystem()) {
+			final Path file = fileIn(fileSystem);
+
+			Files.createDirectories(file.getParent());
+			Files.write(file, framedWithoutPolka(signed().encode()));
+			assertCorrupt(file);
+			Files.write(file, framedWithoutPolka(small().encode()));
+			assertCorrupt(file);
+		}
+	}
+
 	@Example
 	public void shouldRefuseAFileOfAnotherVersionEvenIfItsChecksumIsRight() throws IOException {
 		try (FileSystem fileSystem = newFileSystem()) {
@@ -335,8 +378,11 @@ public class SignStateFileTest {
 			final byte[] payload = small().encode();
 
 			Files.createDirectories(file.getParent());
-			Files.write(file, framed(MAGIC, (byte) (VERSION + 1), LARGEST_PROOF, payload.length, payload));
-			assertThat(refusalOf(file), containsString("version"));
+
+			for (final byte version : new byte[] { VERSION_WITHOUT_POLKA - 1, VERSION + 1 }) {
+				Files.write(file, framed(MAGIC, version, LARGEST_PROOF, payload.length, payload));
+				assertThat(refusalOf(file), containsString("version"));
+			}
 		}
 	}
 
@@ -380,7 +426,7 @@ public class SignStateFileTest {
 			block, polka);
 
 		return new SignState(height, true, 3, Consensus.Step.PREVOTE, 4, null, -1, null, -1,
-			List.of(reProposal), List.of());
+			List.of(reProposal), List.of(), List.of());
 	}
 
 	@Example
@@ -585,7 +631,7 @@ public class SignStateFileTest {
 			final long proposals = Math.ceilDiv(views, proof);
 			final long expected = HEADER_SIZE + HEAD_SIZE + 2L * (1 + 4 + BlockCodec.MAX_ENCODED_SIZE + 4)
 				+ COUNT_SIZE + proposals * ConsensusCodec.maxEncodedSize(proof) + COUNT_SIZE
-				+ 2 * views * BALLOT_SIZE + CHECKSUM_SIZE;
+				+ 2 * views * BALLOT_SIZE + COUNT_SIZE + (long) proof * BALLOT_SIZE + CHECKSUM_SIZE;
 
 			assertThat("validators " + proof, SignStateFile.largestFile(proof, LAST_VIEW), equalTo(expected));
 		}
@@ -685,7 +731,7 @@ public class SignStateFileTest {
 				ConsensusFixtures.ballot(PREVOTE, SELF, 1, null),
 				ConsensusFixtures.ballot(PRECOMMIT, SELF, 1, null));
 			final SignState state = new SignState(1, true, 1, Consensus.Step.PRECOMMIT, 2, null, -1, null, -1,
-				proposals, ballots);
+				proposals, ballots, List.of());
 
 			new SignStateFile(file).save(state, LARGEST_PROOF);
 			assertThat(new SignStateFile(file).load(), equalTo(Optional.of(state)));

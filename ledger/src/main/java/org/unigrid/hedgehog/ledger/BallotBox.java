@@ -116,6 +116,15 @@ final class BallotBox {
 		return forHash(type, view, hash).toList();
 	}
 
+	/* The prevotes that made the first quorum for the block in that view, in the order of their signers, or none while
+	   there is no quorum. Which ones they are does not change when more come in. */
+	List<Ballot> polkaFor(int view, byte[] hash) {
+		final List<Ballot> prevotes = ballotsFor(Ballot.Type.PREVOTE, view, hash);
+
+		return prevotes.size() < validators.quorum() ? List.of() : prevotes.stream().limit(validators.quorum())
+			.sorted(Comparator.comparing(Ballot::validator)).toList();
+	}
+
 	int countAny(Ballot.Type type, int view) {
 		return slot(type, view).size();
 	}

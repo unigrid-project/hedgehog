@@ -23,6 +23,7 @@ import java.util.Collection;
 import java.util.List;
 import net.jqwik.api.Example;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
@@ -100,7 +101,8 @@ public class ConsensusRestoreTest {
 	}
 
 	private static SignState stateOf(int view, Consensus.Step step, List<Proposal> proposals, List<Ballot> ballots) {
-		return new SignState(1, true, view, step, view + 1, null, -1, null, -1, proposals, ballots);
+		return new SignState(1, true, view, step, view + 1, null, -1, null, -1, proposals, ballots,
+			List.of());
 	}
 
 	private static String refusalOf(Consensus node, SignState state, ValidatorSet validators) {
@@ -391,13 +393,35 @@ public class ConsensusRestoreTest {
 		assertThat(proposalsSent(again.onWork(51)).isEmpty(), is(true));
 	}
 
-	/* The engine proposes view 3. After the restart it holds only its own prevote for the block it would put forward
-	   again, which does not prove anything, so it offers nothing until the prevotes of the others are back. */
+	/* Whoever signed the prevotes may be gone for good, and then nobody else has them: without them no proposal of the
+	   block would be accepted, while this node is locked on it and accepts no other */
+	@Example
+	public void shouldPutTheValidBlockForwardAgainAfterARestartWithoutHearingItsPrevotesAgain() {
+		final Block valid = proposed(0, "a");
+
+		lockOnBlockOfViewZero(valid);
+
+		final Consensus again = restart(restart(engine, 50).engine(), 60).engine();
+
+		again.onMessage(prevoteBy(1, 3, null), 70);
+
+		final List<Proposal> proposals = proposalsSent(again.onMessage(prevoteBy(2, 3, null), 71));
+
+		assertThat(proposals.size(), equalTo(1));
+		assertThat(proposals.get(0).view(), equalTo(3));
+		assertThat(proposals.get(0).validRound(), equalTo(0));
+		assertThat(proposals.get(0).block(), equalTo(valid));
+		assertThat(proposals.get(0).polka(), containsInAnyOrder(prevoteBy(1, 0, valid), prevoteBy(2, 0, valid),
+			prevoteBy(4, 0, valid)));
+	}
+
+	/* The engine proposes view 3. A state may come without the prevotes that prove its valid block: then the node holds
+	   only its own, which does not prove anything, so it offers nothing until those of the others are back. */
 	@Example
 	public void shouldPutTheValidBlockForwardAgainOnlyOnceThePrevotesThatProveItAreBack() {
 		final Block valid = proposed(0, "a");
 		final SignState state = new SignState(1, true, 0, Consensus.Step.PRECOMMIT, 1, valid, 0, valid, 0, List.of(),
-			List.of(prevoteBy(4, 0, valid), ballot(PRECOMMIT, 4, 0, valid)));
+			List.of(prevoteBy(4, 0, valid), ballot(PRECOMMIT, 4, 0, valid)), List.of());
 
 		engine.restore(state, validators, 5);
 		engine.onMessage(prevoteBy(1, 3, null), 6);
@@ -503,7 +527,7 @@ public class ConsensusRestoreTest {
 	public void shouldKeepRunningIntoTheNextViewWhenRestoredWithALockAndNoValidBlock() {
 		final Block locked = proposed(0, "a");
 		final SignState state = new SignState(1, true, 0, Consensus.Step.PRECOMMIT, 1, locked, 0, null, -1,
-			List.of(), List.of(prevoteBy(4, 0, locked), ballot(PRECOMMIT, 4, 0, locked)));
+			List.of(), List.of(prevoteBy(4, 0, locked), ballot(PRECOMMIT, 4, 0, locked)), List.of());
 
 		app.goal = 0;
 		engine.restore(state, validators, 5);
@@ -644,6 +668,62 @@ public class ConsensusRestoreTest {
 			containsString("not signed by this node"));
 	}
 
+	private static SignState withPolka(Block valid, Ballot... polka) {
+		return new SignState(1, true, 0, Consensus.Step.PREVOTE, 1, null, -1, valid, 0, List.of(), List.of(),
+			List.of(polka));
+	}
+
+	@Example
+	public void shouldRefuseAPolkaWithAPrevoteOfNoValidator() {
+		final Block valid = proposed(0, "a");
+
+		assertThat(refusalOf(withPolka(valid, prevoteBy(1, 0, valid), prevoteBy(5, 0, valid))),
+			containsString("not signed by a validator"));
+	}
+
+	@Example
+	public void shouldRefuseAPolkaWithAPrevoteThatItsValidatorDidNotSign() {
+		final Block valid = proposed(0, "a");
+		final Ballot forged = new Ballot(PREVOTE, 1, 0, valid.hash(), key(2), prevoteBy(1, 0, valid).signature());
+
+		assertThat(refusalOf(withPolka(valid, prevoteBy(1, 0, valid), forged)),
+			containsString("not signed by a validator"));
+	}
+
+	/* A state that changes is written to disk and flushed, so what is late and proves nothing new must not change it */
+	@Example
+	public void shouldKeepTheSameSnapshotWhenMorePrevotesForTheValidBlockComeIn() {
+		final Block valid = proposed(0, "a");
+
+		lockOnBlockOfViewZero(valid);
+
+		final SignState before = engine.snapshot();
+
+		engine.onMessage(prevoteBy(3, 0, valid), 13);
+
+		assertThat(before.polka().size(), equalTo(3));
+		assertThat(engine.snapshot(), equalTo(before));
+	}
+
+	/* The prevotes of the others make the quorum before the proposal is there for the node to vote on, and after the
+	   restart the node hears of its own prevote first */
+	@Example
+	public void shouldKeepTheSameSnapshotAcrossARestartWhenItsOwnPrevoteCameAfterTheQuorum() {
+		final Block valid = proposed(0, "a");
+
+		engine.start(1, validators, 0);
+
+		for (int validator = 1; validator <= 3; validator++) {
+			engine.onMessage(prevoteBy(validator, 0, valid), 10);
+		}
+
+		engine.onMessage(proposal(0, -1, valid), 11);
+
+		assertThat(engine.snapshot().polka(), containsInAnyOrder(prevoteBy(1, 0, valid), prevoteBy(2, 0, valid),
+			prevoteBy(3, 0, valid)));
+		assertRestoredAs(engine, restart(engine, 50));
+	}
+
 	@Example
 	public void shouldRefuseAStateOfHeightZero() {
 		assertThat(refusalOf(SignState.empty(0)), containsString("height"));
@@ -669,7 +749,7 @@ public class ConsensusRestoreTest {
 	@Example
 	public void shouldRefuseANextViewThatIsNotAboveTheViewsItSignedIn() {
 		final SignState state = new SignState(1, true, 2, Consensus.Step.PREVOTE, 2, null, -1, null, -1, List.of(),
-			List.of(prevoteBy(4, 2, null)));
+			List.of(prevoteBy(4, 2, null)), List.of());
 
 		assertThat(refusalOf(state), containsString("next view"));
 	}
@@ -677,7 +757,7 @@ public class ConsensusRestoreTest {
 	@Example
 	public void shouldRefuseANextViewBelowTheViewOfTheState() {
 		final SignState state = new SignState(1, false, 5, Consensus.Step.PROPOSE, 2, null, -1, null, -1, List.of(),
-			List.of());
+			List.of(), List.of());
 
 		assertThat(refusalOf(state), containsString("next view"));
 	}
@@ -695,7 +775,7 @@ public class ConsensusRestoreTest {
 	public void shouldRefuseAPrecommitForAnotherBlockThanTheOneLockedOnInTheSameView() {
 		final Block block = proposed(0, "a");
 		final SignState state = new SignState(1, true, 0, Consensus.Step.PRECOMMIT, 1, proposed(0, "b"), 0, null, -1,
-			List.of(), List.of(prevoteBy(4, 0, block), ballot(PRECOMMIT, 4, 0, block)));
+			List.of(), List.of(prevoteBy(4, 0, block), ballot(PRECOMMIT, 4, 0, block)), List.of());
 
 		assertThat(refusalOf(state), containsString("lock"));
 	}
@@ -706,7 +786,7 @@ public class ConsensusRestoreTest {
 		final Block locked = proposed(1, "b");
 		final SignState state = new SignState(1, true, 1, Consensus.Step.PRECOMMIT, 2, locked, 1, locked, 1,
 			List.of(), List.of(prevoteBy(4, 0, old), ballot(PRECOMMIT, 4, 0, old), prevoteBy(4, 1, locked),
-				ballot(PRECOMMIT, 4, 1, locked)));
+				ballot(PRECOMMIT, 4, 1, locked)), List.of());
 		final Consensus again = fresh();
 
 		again.restore(state, validators, 5);
