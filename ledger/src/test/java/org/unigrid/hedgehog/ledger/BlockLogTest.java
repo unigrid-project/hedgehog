@@ -26,16 +26,31 @@ import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
+import java.util.stream.IntStream;
+import net.jqwik.api.Arbitraries;
+import net.jqwik.api.Arbitrary;
+import net.jqwik.api.Combinators;
+import net.jqwik.api.EdgeCasesMode;
 import net.jqwik.api.Example;
+import net.jqwik.api.ForAll;
+import net.jqwik.api.Property;
+import net.jqwik.api.Provide;
+import net.jqwik.api.constraints.IntRange;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.is;
 import static org.unigrid.hedgehog.ledger.Expect.assertThrows;
 
 public class BlockLogTest {
+	/* Blocks of different sizes, the first with no transaction and no endorsement */
+	private static final List<Block> BLOCKS = IntStream.range(0, 6)
+		.mapToObj(n -> CodecFixtures.block(new Random(n), n, n / 2)).toList();
+
 	private static Block block(int n) {
 		return CodecFixtures.block(new Random(n), 2, 2);
 	}
@@ -132,47 +147,96 @@ public class BlockLogTest {
 		}
 	}
 
-	/* A crash during an append can cut the last record anywhere; every cut must recover to the earlier blocks */
-	@Example
-	public void shouldDropATornLastRecordWhereverItIsCut() throws IOException {
-		final long start = recordSize(block(1)) + recordSize(block(2));
-		final long end = start + recordSize(block(3));
+	/* A log of some of the blocks, by their number, and an offset in its file where it is damaged */
+	private record Damage(List<Integer> blocks, long offset) {
+		/* Where each record starts, and where the last one ends */
+		private List<Long> bounds() {
+			return IntStream.rangeClosed(0, blocks.size())
+				.mapToObj(count -> written().stream().limit(count).mapToLong(BlockLogTest::recordSize).sum())
+				.toList();
+		}
 
-		for (long cut = start + 1; cut < end; cut++) {
-			try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-				append(logIn(fileSystem), block(1), block(2), block(3));
-				truncate(logIn(fileSystem), cut);
+		private List<Block> written() {
+			return blocks.stream().map(BLOCKS::get).toList();
+		}
+	}
 
-				assertThat("cut at " + cut, read(logIn(fileSystem)), equalTo(List.of(block(1), block(2))));
-				assertThat(Files.size(logIn(fileSystem)), equalTo(start));
+	/* One half of the offsets lies in or right before the header of a record, or at the end of the file */
+	private static Arbitrary<Damage> damages(int leastBlocks, int pastTheLastByte) {
+		return Arbitraries.integers().between(0, BLOCKS.size() - 1).list().ofMinSize(leastBlocks).ofMaxSize(5)
+			.flatMap(blocks -> {
+				final List<Long> bounds = new Damage(blocks, 0).bounds();
+				final long last = bounds.getLast() - 1 + pastTheLastByte;
+				final Arbitrary<Long> inAHeader = Combinators.combine(Arbitraries.of(bounds),
+					Arbitraries.longs().between(-1, BlockLog.RECORD_HEADER)).as(Long::sum)
+					.map(offset -> Math.clamp(offset, 0, last));
 
-				append(logIn(fileSystem), block(4));
-				assertThat(read(logIn(fileSystem)), equalTo(List.of(block(1), block(2), block(4))));
+				return Arbitraries.oneOf(Arbitraries.longs().between(0, last), inAHeader)
+					.map(offset -> new Damage(blocks, offset));
+			});
+	}
+
+	@Provide
+	Arbitrary<Damage> cuts() {
+		return damages(0, 1);
+	}
+
+	@Provide
+	Arbitrary<Damage> flips() {
+		return damages(1, 0);
+	}
+
+	/* A crash during an append can cut the last record anywhere, and what the earlier appends forced to disk stays */
+	@Property(tries = 1000, edgeCases = EdgeCasesMode.NONE)
+	public void shouldKeepTheWholeRecordsAndAppendBehindThemWhereverTheLogIsCut(@ForAll("cuts") Damage cut)
+		throws IOException {
+		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
+			final Path file = logIn(fileSystem);
+			final int whole = (int) cut.bounds().stream().filter(bound -> bound <= cut.offset()).count() - 1;
+
+			append(file, cut.written().toArray(Block[]::new));
+			truncate(file, cut.offset());
+
+			assertKeepsAndTakesMore(file, cut, whole);
+		}
+	}
+
+	/* The same log goes on after it was repaired, as a node does that starts again */
+	private static void assertKeepsAndTakesMore(Path file, Damage damage, int whole) throws IOException {
+		final List<Block> kept = new ArrayList<>(damage.written().subList(0, whole));
+
+		try (BlockLog log = BlockLog.open(file)) {
+			assertThat(log.blocks(), equalTo(kept));
+			assertThat(Files.size(file), equalTo(damage.bounds().get(whole)));
+			log.append(block(4));
+		}
+
+		kept.add(block(4));
+		assertThat(read(file), equalTo(kept));
+	}
+
+	/* Only what a torn write can look like is dropped: a last record with a sound length and other data. A damaged length
+	   says nothing of what follows it, and a record with others after it was once stored whole. */
+	@Property(tries = 1000, edgeCases = EdgeCasesMode.NONE)
+	public void shouldRefuseTheLogOrDropItsLastRecordWhateverBitIsFlipped(@ForAll("flips") Damage flip,
+		@ForAll @IntRange(max = 7) int bit) throws IOException {
+		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
+			final Path file = logIn(fileSystem);
+			final int earlier = flip.blocks().size() - 1;
+
+			append(file, flip.written().toArray(Block[]::new));
+
+			final byte[] damaged = Files.readAllBytes(file);
+
+			damaged[(int) flip.offset()] ^= (byte) (1 << bit);
+			Files.write(file, damaged);
+
+			if (flip.offset() >= flip.bounds().get(earlier) + 2 * Integer.BYTES) {
+				assertKeepsAndTakesMore(file, flip, earlier);
+			} else {
+				assertThrows(CorruptLogException.class, () -> BlockLog.open(file));
+				assertThat(Arrays.equals(Files.readAllBytes(file), damaged), is(true));
 			}
-		}
-	}
-
-	@Example
-	public void shouldDropALastRecordWithABadChecksum() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			append(logIn(fileSystem), block(1), block(2));
-			flipBit(logIn(fileSystem), Files.size(logIn(fileSystem)) - 1);
-			assertThat(read(logIn(fileSystem)), equalTo(List.of(block(1))));
-		}
-	}
-
-	/* A flipped bit with valid records after it is not a torn write; dropping the rest silently would lose blocks */
-	@Example
-	public void shouldRefuseABadChecksumBeforeTheLastRecord() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			append(logIn(fileSystem), block(1), block(2), block(3));
-
-			final long insideSecond = recordSize(block(1)) + BlockLog.RECORD_HEADER + 10;
-			final long sizeBefore = Files.size(logIn(fileSystem));
-
-			flipBit(logIn(fileSystem), insideSecond);
-			assertThrows(CorruptLogException.class, () -> BlockLog.open(logIn(fileSystem)));
-			assertThat(Files.size(logIn(fileSystem)), equalTo(sizeBefore));
 		}
 	}
 
@@ -206,26 +270,6 @@ public class BlockLogTest {
 			}
 
 			assertThat(read(file), equalTo(List.of(block(1), block(3))));
-		}
-	}
-
-	@Example
-	public void shouldTreatADataCutShortAsATornWrite() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			final byte[] whole = BlockLog.encodeRecord(new byte[1000]);
-
-			append(logIn(fileSystem), block(1));
-			appendBytes(logIn(fileSystem), Arrays.copyOf(whole, BlockLog.RECORD_HEADER + 10));
-			assertThat(read(logIn(fileSystem)), equalTo(List.of(block(1))));
-		}
-	}
-
-	@Example
-	public void shouldTreatAShortGarbageTailAsATornWrite() throws IOException {
-		try (FileSystem fileSystem = Jimfs.newFileSystem(Configuration.unix())) {
-			append(logIn(fileSystem), block(1));
-			appendBytes(logIn(fileSystem), new byte[] { 0x7f, 1, 2 });
-			assertThat(read(logIn(fileSystem)), equalTo(List.of(block(1))));
 		}
 	}
 
