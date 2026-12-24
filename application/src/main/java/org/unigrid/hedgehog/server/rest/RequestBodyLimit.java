@@ -82,7 +82,6 @@ final class RequestBodyLimit extends ChannelDuplexHandler {
 	private long remaining;
 	private int unanswered;
 	private boolean unfinished;
-	private boolean answering;
 	private boolean answered;
 	private boolean refused;
 	private boolean idle;
@@ -296,19 +295,15 @@ final class RequestBodyLimit extends ChannelDuplexHandler {
 	}
 
 	/* An answer begins with its head and is over once its end is written out, which may be long after the container
-	   handed it over if the sender reads slowly. The container ends an answer without a body twice, with the answer
-	   itself and with an empty end after it, and only the first of the two ends an answer. */
+	   handed it over if the sender reads slowly */
 	private ChannelPromise answer(final ChannelHandlerContext ctx, final Object message, final ChannelPromise promise) {
 		if (message instanceof HttpResponse) {
 			answered = true;
-			answering = true;
 		}
 
-		if (!answering || !(message instanceof LastHttpContent)) {
+		if (!(message instanceof LastHttpContent)) {
 			return promise;
 		}
-
-		answering = false;
 
 		return promise.unvoid().addListener(written -> {
 			unanswered--;

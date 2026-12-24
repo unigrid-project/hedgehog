@@ -256,8 +256,8 @@ public class UtilResourceTest extends BaseRestClientTest {
 	}
 
 	/* A connection of the server that the test holds: the container with the resource, built the way the server
-	   builds it, behind the codec and what holds the stop back, as they stand in the server. The time of the
-	   connection is held still, so the wait for an answer is exact and is not waited out. */
+	   builds it, right behind the codec and what holds the stop back. The time of the connection is held still, so
+	   the wait for an answer is exact and is not waited out. */
 	private static final class Connection implements AutoCloseable {
 		private static final String CONTAINER = "org.glassfish.jersey.netty.httpserver.NettyHttpContainer";
 		private static final String HANDLER = "org.glassfish.jersey.netty.httpserver.JerseyServerHandler";
@@ -340,7 +340,8 @@ public class UtilResourceTest extends BaseRestClientTest {
 	/* A caller that does not read leaves the answer unwritten for as long as it likes, and so does one that is gone
 	   while its connection has yet to notice. Neither keeps the node up: it is told to stop when the wait is over,
 	   and not a second time when the answer is written after all. The container ends its answer a second time in the
-	   meantime, with an empty end that the codec refuses at once, and that is not the answer being written. */
+	   meantime. Nothing drops that end here, so the codec refuses it at once, and that is not the answer being
+	   written. */
 	@Example
 	public void shouldTellTheNodeToStopOnceTheWaitIsOverWhileItsAnswerStaysUnwritten() {
 		final AtomicInteger stops = stops();

@@ -20,10 +20,12 @@ package org.unigrid.hedgehog.server.rest;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -32,6 +34,7 @@ import io.netty.handler.codec.http.DefaultHttpContent;
 import io.netty.handler.codec.http.DefaultHttpRequest;
 import io.netty.handler.codec.http.DefaultHttpResponse;
 import io.netty.handler.codec.http.FullHttpResponse;
+import io.netty.handler.codec.http.HttpChunkedInput;
 import io.netty.handler.codec.http.HttpContent;
 import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpHeaderValues;
@@ -39,9 +42,12 @@ import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpRequest;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.HttpServerCodec;
+import io.netty.handler.codec.http.HttpServerExpectContinueHandler;
 import io.netty.handler.codec.http.HttpVersion;
 import io.netty.handler.codec.http.LastHttpContent;
+import io.netty.handler.stream.ChunkedWriteHandler;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.core.Application;
@@ -74,8 +80,11 @@ import org.glassfish.jersey.server.monitoring.ApplicationEventListener;
 import org.glassfish.jersey.server.monitoring.RequestEvent;
 import org.glassfish.jersey.server.monitoring.RequestEventListener;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.instanceOf;
@@ -544,21 +553,6 @@ public class RequestBodyLimitTest {
 		assertThat(channel.isActive(), is(false));
 	}
 
-	/* The container ends an answer without a body twice, with the answer itself and with an empty end after it. That
-	   is one answer, and not also the answer of the request that came after. */
-	@Example
-	public void shouldTakeAnAnswerThatIsEndedTwiceForOneAnswer() {
-		channel.writeInbound(request(HttpMethod.GET, "/ledger"), LastHttpContent.EMPTY_LAST_CONTENT,
-			request(HttpMethod.GET, "/ledger"), LastHttpContent.EMPTY_LAST_CONTENT);
-
-		container.answer(HttpResponseStatus.OK);
-		container.send(LastHttpContent.EMPTY_LAST_CONTENT);
-		passTime(BODY_TIME.multipliedBy(2));
-
-		assertThat(channel.outboundMessages(), hasSize(2));
-		assertThat(channel.isActive(), is(true));
-	}
-
 	/* An answer may be out before the body has ended, as the answer to a path that is not there is. The request is
 	   over, and the next one waited for, once its body has ended as well. */
 	@Example
@@ -726,6 +720,11 @@ public class RequestBodyLimitTest {
 			taken.add(body);
 			return Response.ok().build();
 		}
+
+		@GET
+		public String give() {
+			return "10.0.0.1:52883";
+		}
 	}
 
 	/* Stands between the limit and the container and counts the times that the container closed the connection, each
@@ -737,6 +736,30 @@ public class RequestBodyLimitTest {
 		public void close(final ChannelHandlerContext ctx, final ChannelPromise promise) throws Exception {
 			super.close(ctx, promise);
 			made.incrementAndGet();
+		}
+	}
+
+	/* Stands right in front of the container and holds the second end of an answer without a body back until the head of
+	   the next answer is out, as a thread of the container that is held up does */
+	private static final class LateEnd extends ChannelOutboundHandlerAdapter {
+		private boolean isHeld;
+
+		@Override
+		public void write(final ChannelHandlerContext ctx, final Object message, final ChannelPromise promise)
+			throws Exception {
+
+			if (message == LastHttpContent.EMPTY_LAST_CONTENT) {
+				isHeld = true;
+				promise.setSuccess();
+				return;
+			}
+
+			if (isHeld && message instanceof HttpChunkedInput) {
+				isHeld = false;
+				ctx.write(LastHttpContent.EMPTY_LAST_CONTENT);
+			}
+
+			super.write(ctx, message, promise);
 		}
 	}
 
@@ -777,8 +800,13 @@ public class RequestBodyLimitTest {
 		private final org.glassfish.jersey.server.spi.Container jersey;
 		private final EmbeddedChannel channel;
 
-		@SneakyThrows
 		private Served() {
+			this(new ChannelOutboundHandlerAdapter());
+		}
+
+		/* What is given stands right in front of the container, where what the container writes comes by first */
+		@SneakyThrows
+		private Served(final ChannelHandler first) {
 			final ResourceConfig config = new ResourceConfig().registerInstances(new Body(taken),
 				new CutBodyFilter(), finished);
 
@@ -788,9 +816,18 @@ public class RequestBodyLimitTest {
 			final RequestBodyLimit limit = new RequestBodyLimit(new BearerTokenFilter(TOKEN), LIMIT,
 				UPLOAD_LIMIT, BODY_TIME, LINGER);
 
-			channel = new EmbeddedChannel(limit.arrivals(), new HttpServerCodec(), limit, closes,
-				(ChannelHandler) Reflection.getConstructor(HANDLER, URI.class, jersey.getClass(),
-					ResourceConfig.class).newInstance(URI.create("https://localhost/"), jersey, config));
+			final ChannelHandler handler = (ChannelHandler) Reflection.getConstructor(HANDLER, URI.class,
+				jersey.getClass(), ResourceConfig.class).newInstance(URI.create("https://localhost/"), jersey, config);
+
+			channel = new EmbeddedChannel(new ChannelInitializer<Channel>() {
+				@Override
+				protected void initChannel(final Channel connection) {
+					connection.pipeline().addLast(new HttpServerCodec(), new HttpServerExpectContinueHandler(),
+						new ChunkedWriteHandler(), first, handler);
+					RestServer.limit(connection.pipeline(), limit);
+					connection.pipeline().addAfter(connection.pipeline().context(limit).name(), null, closes);
+				}
+			});
 
 			channel.freezeTime();
 		}
@@ -934,6 +971,46 @@ public class RequestBodyLimitTest {
 			assertThat(served.answers(), equalTo(""));
 			assertThat(served.channel.isActive(), is(false));
 			assertThat(served.taken, contains("10.0.0.1:5"));
+		}
+	}
+
+	/* The container writes the head of an answer to HEAD with the length of a body that it leaves out, and one end. The
+	   connection then takes its next request, and is not held for ever. */
+	@Example
+	public void shouldEndTheAnswerToAHeadRequest() {
+		final String rest = " /body HTTP/1.1\r\nHost: localhost\r\nAuthorization: " + BEARER + "\r\n\r\n";
+
+		try (Served served = new Served()) {
+			served.send("HEAD" + rest);
+			await().atMost(PATIENCE).until(() -> served.finished.requests.get() == 1);
+			assertThat(served.answers(), allOf(startsWith("HTTP/1.1 200"), endsWith("\r\n\r\n"),
+				containsString("content-length: 14\r\n")));
+
+			served.send("GET" + rest);
+			await().atMost(PATIENCE).until(() -> served.finished.requests.get() == 2);
+			assertThat(served.answers(), endsWith("\r\n\r\n10.0.0.1:52883"));
+			served.passTime(BODY_TIME);
+			assertThat(served.channel.isActive(), is(false));
+		}
+	}
+
+	/* The container has written the second end of the first answer only once the head of the next one was out. A body
+	   that the sender asks for leave to send makes one more answer, which is ended once. */
+	@Property(tries = 4)
+	public void shouldAnswerWithAWholeBodyAfterAnAnswerWithoutOne(@ForAll final boolean asksForLeave) {
+		try (Served served = new Served(new LateEnd())) {
+			served.send(Served.head("Content-Length: 10" + (asksForLeave ? "\r\nExpect: 100-continue" : "")));
+			assertThat(served.answers(), equalTo(asksForLeave ? "HTTP/1.1 100 Continue\r\n\r\n" : ""));
+			served.send("10.0.0.1:5");
+			await().atMost(PATIENCE).until(() -> served.finished.requests.get() == 1);
+			assertThat(served.answers(), startsWith("HTTP/1.1 200"));
+
+			served.send("GET /body HTTP/1.1\r\nHost: localhost\r\nAuthorization: " + BEARER + "\r\n\r\n");
+			await().atMost(PATIENCE).until(() -> served.finished.requests.get() == 2);
+			served.channel.runPendingTasks();
+			assertThat(served.answers(), endsWith("\r\n\r\n10.0.0.1:52883"));
+			served.passTime(BODY_TIME.minusMillis(1));
+			assertThat(served.channel.isActive(), is(true));
 		}
 	}
 

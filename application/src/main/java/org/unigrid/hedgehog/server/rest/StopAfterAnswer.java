@@ -62,9 +62,8 @@ final class StopAfterAnswer extends ChannelOutboundHandlerAdapter {
 			? promise.unvoid().addListener(written -> stop(connection)) : promise);
 	}
 
-	/* An answer begins with its head and is over with its end. The container ends an answer without a body twice,
-	   with the answer itself and with an empty end after it, which the codec refuses at once whether or not the
-	   answer is written, so an end counts only for an answer that has begun. */
+	/* An answer begins with its head and is over with its end. The end of an answer that began before the node was
+	   told to stop is not the one to wait for, so an end counts only for an answer that has begun since. */
 	private boolean ends(final Channel connection, final Object message) {
 		if (message instanceof HttpResponse && connection.attr(LATEST).get() != null) {
 			answering = true;

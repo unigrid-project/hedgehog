@@ -30,6 +30,7 @@ import io.netty.handler.codec.http.HttpServerCodec;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.util.SelfSignedCertificate;
+import io.netty.handler.stream.ChunkedWriteHandler;
 import io.netty.util.NetUtil;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -149,29 +150,31 @@ public class RestServer extends AbstractServer {
 		return (ChannelHandler) constructor.newInstance(baseUri(), context, container, resourceConfig);
 	}
 
-	/* The initializer of the container builds the pipeline of a connection, so the limit is set in after its codec,
-	   where a request has been read from the wire and nothing has yet queued it. The codec hands nothing on until it
-	   has the head of a request whole, so what tells the limit that something has arrived is set in before it. What
-	   holds the stop of the node back until its answer is written stands between the codec and the limit, where an
-	   answer is on its way to the socket and the limit has no more say over it. */
 	private static ChannelHandler limited(final ChannelHandler jersey, final BearerTokenFilter authentication) {
 		return new ChannelInitializer<SocketChannel>() {
 			@Override
 			protected void initChannel(final SocketChannel connection) {
-				final ChannelPipeline pipeline = connection.pipeline();
-				final RequestBodyLimit limit = new RequestBodyLimit(authentication,
+				connection.pipeline().addLast(jersey);
+				limit(connection.pipeline(), new RequestBodyLimit(authentication,
 					RequestBodyLimit.MAX_REQUEST_BYTES, StorageResource.MAX_UPLOAD_BYTES,
-					RequestBodyLimit.BODY_TIME, RequestBodyLimit.LINGER);
-
-				pipeline.addLast(jersey);
-
-				final String codec = pipeline.context(HttpServerCodec.class).name();
-
-				pipeline.addBefore(codec, null, limit.arrivals());
-				pipeline.addAfter(codec, null, limit);
-				pipeline.addAfter(codec, null, new StopAfterAnswer());
+					RequestBodyLimit.BODY_TIME, RequestBodyLimit.LINGER));
 			}
 		};
+	}
+
+	/* The initializer of the container builds the pipeline of a connection, so the limit is set in after its codec,
+	   where a request has been read from the wire and nothing has yet queued it. The codec hands nothing on until it
+	   has the head of a request whole, so what tells the limit that something has arrived is set in before it. What
+	   holds the stop of the node back until its answer is written stands between the codec and the limit, where an
+	   answer is on its way to the socket and the limit has no more say over it. What drops the second end of an answer
+	   stands before that end can mix with the pieces of a body, which the writer of bodies makes. */
+	static void limit(final ChannelPipeline pipeline, final RequestBodyLimit limit) {
+		final String codec = pipeline.context(HttpServerCodec.class).name();
+
+		pipeline.addBefore(codec, null, limit.arrivals());
+		pipeline.addAfter(codec, null, limit);
+		pipeline.addAfter(codec, null, new StopAfterAnswer());
+		pipeline.addAfter(pipeline.context(ChunkedWriteHandler.class).name(), null, new SingleEnd());
 	}
 
 	@SneakyThrows
