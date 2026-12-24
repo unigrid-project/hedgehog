@@ -24,20 +24,28 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import net.jqwik.api.Arbitraries;
+import net.jqwik.api.Arbitrary;
+import net.jqwik.api.Combinators;
+import net.jqwik.api.EdgeCasesMode;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
+import net.jqwik.api.Provide;
+import net.jqwik.api.RandomDistribution;
+import net.jqwik.api.Tuple;
 import net.jqwik.api.constraints.Size;
+import net.jqwik.api.statistics.Statistics;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
@@ -132,76 +140,6 @@ public class PeerLimiterTest {
 	}
 
 	@Example
-	public void shouldPassABurstOfTheCapacityAndRefuseTheNext() {
-		final PeerLimiter limiter = new PeerLimiter(() -> START, buckets(5, 1));
-
-		assertThat(granted(limiter, "a", Kind.TRANSACTION, 5), equalTo(5));
-		assertThat(allow(limiter, "a", Kind.TRANSACTION), is(false));
-	}
-
-	@Example
-	public void shouldRefillWithTheClock() {
-		final AtomicLong clock = new AtomicLong(START);
-		final PeerLimiter limiter = new PeerLimiter(clock::get, Policy.DEFAULT);
-
-		assertThat(granted(limiter, "a", Kind.TRANSACTION, 200), equalTo(200));
-		clock.addAndGet(500);
-		assertThat(granted(limiter, "a", Kind.TRANSACTION, 60), equalTo(25));
-	}
-
-	@Example
-	public void shouldRefillInWholeMillisecondsWithoutLosingAny() {
-		final AtomicLong clock = new AtomicLong(START);
-		final PeerLimiter limiter = new PeerLimiter(clock::get, buckets(10, 1));
-
-		assertThat(granted(limiter, "a", Kind.TRANSACTION, 10), equalTo(10));
-		clock.addAndGet(999);
-		assertThat(allow(limiter, "a", Kind.TRANSACTION), is(false));
-		clock.addAndGet(1);
-		assertThat(allow(limiter, "a", Kind.TRANSACTION), is(true));
-		assertThat(allow(limiter, "a", Kind.TRANSACTION), is(false));
-	}
-
-	@Example
-	public void shouldNeverHoldMoreThanTheCapacityHoweverLongThePeerWaits() {
-		final AtomicLong clock = new AtomicLong(START);
-		final PeerLimiter limiter = new PeerLimiter(clock::get, buckets(7, 3));
-
-		assertThat(granted(limiter, "a", Kind.TRANSACTION, 7), equalTo(7));
-		clock.addAndGet(Long.MAX_VALUE / 2);
-		assertThat(granted(limiter, "a", Kind.TRANSACTION, 20), equalTo(7));
-	}
-
-	@Example
-	public void shouldNotRefillPastTheCapacityWhenOnlyPartOfItWasTaken() {
-		final AtomicLong clock = new AtomicLong(START);
-		final PeerLimiter limiter = new PeerLimiter(clock::get, buckets(5, 1));
-
-		assertThat(allow(limiter, "a", Kind.TRANSACTION), is(true));
-		clock.addAndGet(3000);
-		assertThat(granted(limiter, "a", Kind.TRANSACTION, 10), equalTo(5));
-	}
-
-	@Example
-	public void shouldKeepTheKindsApart() {
-		final PeerLimiter limiter = new PeerLimiter(() -> START, buckets(2, 1));
-
-		assertThat(granted(limiter, "a", Kind.TRANSACTION, 5), equalTo(2));
-
-		for (final Kind other : Arrays.stream(Kind.values()).filter(kind -> kind != Kind.TRANSACTION).toList()) {
-			assertThat(granted(limiter, "a", other, 5), equalTo(2));
-		}
-	}
-
-	@Example
-	public void shouldKeepThePeersApart() {
-		final PeerLimiter limiter = new PeerLimiter(() -> START, buckets(2, 1));
-
-		assertThat(granted(limiter, "a", Kind.TRANSACTION, 5), equalTo(2));
-		assertThat(granted(limiter, "b", Kind.TRANSACTION, 5), equalTo(2));
-	}
-
-	@Example
 	public void shouldPenaliseAPeerWhoseMisbehaviourReachesTheLimit() {
 		final PeerLimiter limiter = new PeerLimiter(() -> START, Policy.DEFAULT);
 
@@ -212,21 +150,6 @@ public class PeerLimiterTest {
 		limiter.misbehaved("a", 1);
 		assertThat(limiter.isPenalised("a"), is(true));
 		assertThat(limiter.isPenalised("b"), is(false));
-	}
-
-	@Example
-	public void shouldRefuseAPenalisedPeerEveryKindUntilThePenaltyEnds() {
-		final AtomicLong clock = new AtomicLong(START);
-		final PeerLimiter limiter = new PeerLimiter(clock::get, Policy.DEFAULT);
-
-		penalise(limiter, "a");
-		clock.addAndGet(59_999);
-
-		assertThat(limiter.isPenalised("a"), is(true));
-		Arrays.stream(Kind.values()).forEach(kind -> assertThat(allow(limiter, "a", kind), is(false)));
-		clock.addAndGet(1);
-		assertThat(limiter.isPenalised("a"), is(false));
-		Arrays.stream(Kind.values()).forEach(kind -> assertThat(allow(limiter, "a", kind), is(true)));
 	}
 
 	@Example
@@ -253,19 +176,6 @@ public class PeerLimiterTest {
 		assertThat(limiter.isPenalised("a"), is(false));
 		assertThat(allow(limiter, "a", Kind.CONSENSUS), is(false));
 		assertThat(limiter.isPenalised("a"), is(true));
-	}
-
-	@Example
-	public void shouldNotLetMisbehaviourDuringAPenaltyExtendIt() {
-		final AtomicLong clock = new AtomicLong(START);
-		final PeerLimiter limiter = new PeerLimiter(clock::get, Policy.DEFAULT);
-
-		penalise(limiter, "a");
-		clock.addAndGet(30_000);
-		penalise(limiter, "a");
-		clock.addAndGet(30_000);
-
-		assertThat(limiter.isPenalised("a"), is(false));
 	}
 
 	@Example
@@ -561,32 +471,188 @@ public class PeerLimiterTest {
 		assertThat(granted(limiter, "a", Kind.TRANSACTION, 20), lessThanOrEqualTo(6));
 	}
 
-	@Property(tries = 100)
-	public void shouldBeDeterministic(@ForAll long seed) {
-		assertThat(replay(seed), equalTo(replay(seed)));
+	private enum What {
+		ITEM, COPY, MISBEHAVIOUR, BAN, QUESTION
 	}
 
-	private static List<Object> replay(long seed) {
-		final Random random = new Random(seed);
-		final AtomicLong clock = new AtomicLong(START);
-		final PeerLimiter limiter = new PeerLimiter(clock::get,
-			new Policy(same(new Rate(3, 2)), same(new Rate(8, 3)), 50, 30, 5000, 5));
-		final List<Object> outcomes = new ArrayList<>();
+	private enum Answer {
+		GRANTED, OWN_BUCKET_EMPTY, SHARED_BUCKET_EMPTY, IGNORED
+	}
 
-		for (int step = 0; step < 300; step++) {
-			final String peer = "peer" + random.nextInt(12);
-			clock.addAndGet(random.nextInt(3000));
+	/* What one peer does so many milliseconds after the call before, with the weight of a misbehaviour */
+	private record Call(long after, String peer, What what, Kind kind, int weight) {
+	}
 
-			switch (random.nextInt(3)) {
-				case 0 -> outcomes.add(allow(limiter, peer, Kind.values()[random.nextInt(Kind.values().length)]));
-				case 1 -> limiter.misbehaved(peer, 1 + random.nextInt(40));
-				default -> outcomes.add(limiter.isPenalised(peer));
-			}
+	/* A bucket or a score by its rule and not by its level: over no stretch of time up to now is more spent than the
+	   capacity and what came in since the start of that stretch */
+	private static final class Budget {
+		/* In so many milliseconds more comes in than all the calls of a try can spend, and the product still cannot wrap */
+		private static final long LONG_ENOUGH = Integer.MAX_VALUE;
 
-			outcomes.add(limiter.tracked());
+		private final long capacity;
+		private final long perMilli;
+		private final List<Long> times = new ArrayList<>();
+		private final List<Long> amounts = new ArrayList<>();
+
+		private Budget(long capacity, long perMilli) {
+			this.capacity = capacity;
+			this.perMilli = perMilli;
 		}
 
-		return outcomes;
+		private boolean covers(long amount, long now) {
+			long spent = amount;
+			boolean covered = spent <= capacity;
+
+			for (int i = times.size() - 1; i >= 0; i--) {
+				spent += amounts.get(i);
+				covered &= spent <= capacity + perMilli * Math.min(LONG_ENOUGH, now - times.get(i));
+			}
+
+			return covered;
+		}
+
+		private void spend(long amount, long now) {
+			times.add(now);
+			amounts.add(amount);
+		}
+	}
+
+	/* What the limiter must answer. Tokens are counted in thousandths and scores in sixty-thousandths of a point, so that
+	   a millisecond is worth a whole number of either. A score is spent up to the last bit below its limit. */
+	private static final class Rules {
+		private static final long TOKEN = 1000;
+		private static final long MILLIPOINT = 60;
+
+		private final Policy policy;
+		private final Map<List<Object>, Budget> budgets = new HashMap<>();
+		private final Map<String, Long> penaltyEnds = new HashMap<>();
+
+		private Rules(Policy policy) {
+			this.policy = policy;
+		}
+
+		private Budget bucket(Object owner, Kind kind, Rate rate, int times) {
+			return budgets.computeIfAbsent(List.of(owner, kind),
+				key -> new Budget(times * rate.capacity() * TOKEN, times * rate.refillPerSecond()));
+		}
+
+		private boolean isPenalised(String peer, long now) {
+			return penaltyEnds.getOrDefault(peer, now) > now;
+		}
+
+		private Answer asks(Call call, Quota quota, long now) {
+			if (isPenalised(call.peer(), now)) {
+				return Answer.IGNORED;
+			}
+
+			final Rate rate = policy.rates().get(call.kind());
+			final Budget own = bucket(call.peer(), call.kind(), rate, 1);
+
+			if (!own.covers(TOKEN, now)) {
+				raise(call.peer(), policy.refusalCostMillipoints(), now);
+				return Answer.OWN_BUCKET_EMPTY;
+			}
+
+			final List<Budget> others = call.what() == What.COPY ? List.of() : List.of(bucket(quota, call.kind(), rate, 4),
+				bucket("all peers", call.kind(), policy.global().get(call.kind()), 1));
+
+			if (!others.stream().allMatch(bucket -> bucket.covers(TOKEN, now))) {
+				return Answer.SHARED_BUCKET_EMPTY;
+			}
+
+			own.spend(TOKEN, now);
+			others.forEach(bucket -> bucket.spend(TOKEN, now));
+			return Answer.GRANTED;
+		}
+
+		private void raise(String peer, long millipoints, long now) {
+			if (isPenalised(peer, now)) {
+				return;
+			}
+
+			final Budget score = budgets.computeIfAbsent(List.of(peer),
+				key -> new Budget(policy.scoreLimit() * 1000 * MILLIPOINT - 1, policy.scoreDecayPerMinute()));
+
+			if (score.covers(millipoints * MILLIPOINT, now)) {
+				score.spend(millipoints * MILLIPOINT, now);
+			} else {
+				ban(peer, now);
+			}
+		}
+
+		/* A peer that comes back has fresh buckets and no score, and what it shares with others stays spent */
+		private void ban(String peer, long now) {
+			if (!isPenalised(peer, now)) {
+				penaltyEnds.put(peer, now + policy.penaltyMillis());
+				budgets.keySet().removeIf(key -> key.contains(peer));
+			}
+		}
+	}
+
+	@Provide
+	Arbitrary<Policy> tightPolicies() {
+		final Arbitrary<Rate> rates = Combinators.combine(Arbitraries.integers().between(1, 6),
+			Arbitraries.integers().between(1, 5)).as(Rate::new);
+
+		return Combinators.combine(rates, rates, Arbitraries.integers().between(1, 60),
+			Arbitraries.integers().between(0, 60), Arbitraries.of(1L, 1000L, 5000L), Arbitraries.of(250, 1000))
+			.as((own, global, limit, decay, penalty, cost) ->
+				new Policy(same(own), same(global), limit, decay, penalty, 12, cost));
+	}
+
+	/* The calls of a few peers. Most follow at once, and others after what makes a token at some rate, or ends a penalty,
+	   or a millisecond less. */
+	@Provide
+	Arbitrary<List<Call>> calls() {
+		final Arbitrary<Long> waits = Arbitraries.frequencyOf(Tuple.of(50, Arbitraries.just(0L)),
+			Tuple.of(20, Arbitraries.of(1L, 199L, 200L, 250L, 500L, 999L, 1000L, 4000L)),
+			Tuple.of(10, Arbitraries.longs().between(1, 3000)), Tuple.of(1, Arbitraries.just(Long.MAX_VALUE / 2)));
+
+		return Arbitraries.integers().between(1, 6).flatMap(peers -> Combinators.combine(waits,
+			Arbitraries.integers().between(1, peers).map(peer -> "peer" + peer),
+			Arbitraries.frequency(Tuple.of(80, What.ITEM), Tuple.of(10, What.COPY),
+				Tuple.of(5, What.MISBEHAVIOUR), Tuple.of(1, What.BAN), Tuple.of(10, What.QUESTION)),
+			Arbitraries.frequency(Tuple.of(4, Kind.CONSENSUS), Tuple.of(2, Kind.STATUS), Tuple.of(1, Kind.TRANSACTION)),
+			Arbitraries.integers().between(1, 10)).as(Call::new)
+			.list().ofMaxSize(300).withSizeDistribution(RandomDistribution.uniform()));
+	}
+
+	@Property(tries = 200, edgeCases = EdgeCasesMode.NONE)
+	public void shouldGrantWhatEveryStretchOfTimeLeavesRoomForAndIgnoreAPeerForThePenaltyAlone(
+		@ForAll("tightPolicies") Policy policy, @ForAll boolean oneSite, @ForAll("calls") List<Call> calls) {
+		final AtomicLong clock = new AtomicLong(START);
+		final PeerLimiter limiter = new PeerLimiter(clock::get, policy);
+		final Rules rules = new Rules(policy);
+
+		for (final Call call : calls) {
+			final String peer = call.peer();
+			final long now = clock.addAndGet(Math.min(call.after(), Long.MAX_VALUE - policy.penaltyMillis() - clock.get()));
+
+			switch (call.what()) {
+				case ITEM, COPY -> {
+					final Quota quota = new Quota(oneSite ? "site" : peer);
+					final Answer answer = rules.asks(call, quota, now);
+
+					assertThat(call.what() == What.COPY ? limiter.allowCopy(peer, call.kind())
+						: limiter.allow(peer, quota, call.kind(), Grade.PLAUSIBLE), is(answer == Answer.GRANTED));
+					Statistics.collect(answer);
+				}
+				case MISBEHAVIOUR -> {
+					limiter.misbehaved(peer, call.weight());
+					rules.raise(peer, call.weight() * 1000L, now);
+				}
+				case BAN -> {
+					limiter.ban(peer);
+					rules.ban(peer, now);
+				}
+				case QUESTION -> assertThat(limiter.isPenalised(peer), is(rules.isPenalised(peer, now)));
+			}
+		}
+
+		assertThat(limiter.penalisedIds(), equalTo(rules.penaltyEnds.keySet().stream()
+			.filter(peer -> rules.isPenalised(peer, clock.get())).collect(Collectors.toSet())));
+		Statistics.coverage(coverage -> Arrays.stream(Answer.values())
+			.forEach(answer -> coverage.check(answer).percentage(share -> share > 3)));
 	}
 
 	@Example
@@ -652,27 +718,6 @@ public class PeerLimiterTest {
 		limiter.misbehaved("a", 10);
 
 		assertThat(limiter.isPenalised("a"), is(true));
-	}
-
-	@Example
-	public void shouldLimitWhatAllPeersTakeTogether() {
-		final AtomicLong clock = new AtomicLong(START);
-		final PeerLimiter limiter = new PeerLimiter(clock::get, shared(5, 1));
-
-		IntStream.range(0, 5).forEach(peer -> assertThat(allow(limiter, "peer" + peer, Kind.TRANSACTION), is(true)));
-		assertThat(allow(limiter, "peer5", Kind.TRANSACTION), is(false));
-		assertThat(allow(limiter, "peer0", Kind.TRANSACTION), is(false));
-		clock.addAndGet(1000);
-		assertThat(allow(limiter, "peer6", Kind.TRANSACTION), is(true));
-		assertThat(allow(limiter, "peer7", Kind.TRANSACTION), is(false));
-	}
-
-	@Example
-	public void shouldKeepTheLimitOfEachKindForAllPeersApart() {
-		final PeerLimiter limiter = new PeerLimiter(() -> START, shared(2, 1));
-
-		assertThat(granted(limiter, "a", Kind.TRANSACTION, 5), equalTo(2));
-		assertThat(granted(limiter, "b", Kind.HEARTBEAT, 5), equalTo(2));
 	}
 
 	@Example
