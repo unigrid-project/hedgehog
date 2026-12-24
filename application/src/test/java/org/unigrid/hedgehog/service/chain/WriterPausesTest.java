@@ -177,8 +177,10 @@ public class WriterPausesTest {
 	}
 
 	/* A pause takes the last place and a repeated one keeps its own, so the pair that is first in the order goes for
-	   the one that is too many */
-	private static void follow(final List<Integer> inOrder, final Step step) {
+	   the one that is too many. It is forgotten as if its writer had resumed. */
+	private static void follow(final List<Integer> inOrder, final List<Step> history, final Step step) {
+		history.add(step);
+
 		if (step.isResume()) {
 			inOrder.remove(Integer.valueOf(step.pair()));
 		} else if (!inOrder.contains(step.pair())) {
@@ -186,7 +188,7 @@ public class WriterPausesTest {
 		}
 
 		if (inOrder.size() > BOUND) {
-			inOrder.removeFirst();
+			history.add(new Step(true, inOrder.removeFirst(), 0));
 		}
 	}
 
@@ -197,14 +199,16 @@ public class WriterPausesTest {
 
 		final WriterPauses pauses = new WriterPauses();
 		final List<Integer> inOrder = new ArrayList<>(numbers(0, paused));
+		final List<Step> history = new ArrayList<>(inOrder.stream().map(pair -> new Step(false, pair, 5)).toList());
 
-		pauseEach(pauses, 0, paused, 5);
+		history.forEach(step -> step.takeOn(pauses));
 
 		for (final Step step : steps) {
 			step.takeOn(pauses);
-			follow(inOrder, step);
+			follow(inOrder, history, step);
 
 			assertThat(held(pauses), equalTo(inOrder.stream().sorted().toList()));
+			assertThat(refusedFrom(pauses, step.pair()), equalTo(lowestSinceTheLastResume(history, step.pair())));
 		}
 	}
 
