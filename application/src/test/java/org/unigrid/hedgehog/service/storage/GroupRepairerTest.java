@@ -34,8 +34,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import lombok.SneakyThrows;
+import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
-import net.jqwik.api.Assume;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
@@ -73,11 +73,40 @@ public class GroupRepairerTest {
 	}
 
 	@Provide
+	Arbitrary<StorageSpork.SporkData> parametersWithSlack() {
+		return StorageArbitraries.parameters().filter(parameters -> parameters.getPlacementSlack() > 0);
+	}
+
+	@Provide
 	Arbitrary<StorageSpork.SporkData> parametersWithoutExtras() {
 		return StorageArbitraries.parameters().map(parameters -> {
 			parameters.setMaxParityPercent(parameters.getInnerParityPercent());
 			return parameters;
 		});
+	}
+
+	/* Liars hold a repair back until one fragment more is lost for each of them but the first. The parity has to cover
+	   that, and the rebuilt fragments need room in the window next to the liars. */
+	private record Lied(StorageSpork.SporkData parameters, int liars) {
+		private int lost() {
+			return triggerOf(parameters) + liars - 1;
+		}
+
+		private boolean canBeRepaired() {
+			return lost() <= parameters.layout().parityFragments() && liars <= parameters.getPlacementSlack();
+		}
+	}
+
+	@Provide
+	Arbitrary<Lied> lied() {
+		return Arbitraries.integers().between(1, 3).flatMap(liars -> parametersWithoutExtras()
+			.map(parameters -> new Lied(parameters, liars)).filter(Lied::canBeRepaired));
+	}
+
+	/* A liar never counts as a free target, so the rebuilt fragments need room elsewhere in the window */
+	@Provide
+	Arbitrary<StorageSpork.SporkData> parametersWithRoomForTheRebuilt() {
+		return parametersWithoutExtras().filter(parameters -> triggerOf(parameters) <= parameters.getPlacementSlack());
 	}
 
 	private static byte[] fileOf(StorageFleet fleet, Random random) {
@@ -236,15 +265,9 @@ public class GroupRepairerTest {
 	}
 
 	@Property(tries = 90)
-	public void repairsDespiteGridnodesClaimingFragmentsTheyLack(
-		@ForAll("parametersWithoutExtras") StorageSpork.SporkData parameters, @ForAll long seed,
-		@ForAll @IntRange(min = 1, max = 3) int liars) {
-
+	public void repairsDespiteGridnodesClaimingFragmentsTheyLack(@ForAll("lied") Lied lied, @ForAll long seed) {
+		final StorageSpork.SporkData parameters = lied.parameters();
 		final LayoutParameters layout = parameters.layout();
-		final int lost = triggerOf(parameters) + liars - 1;
-
-		Assume.that(lost <= layout.parityFragments() && liars <= parameters.getPlacementSlack());
-
 		final Random random = new Random(seed);
 		final StorageFleet fleet = new StorageFleet(parameters, parameters.window() + 4);
 		final GroupId groupId = placeGroup(fleet, random).groupId();
@@ -252,11 +275,11 @@ public class GroupRepairerTest {
 
 		Collections.shuffle(holders, random);
 
-		for (Gridnode liar : holders.subList(0, liars)) {
+		for (Gridnode liar : holders.subList(0, lied.liars())) {
 			lieAbout(fleet, liar.getId(), fleet.getStores().get(liar.getId()).holding(groupId).get().getIndex());
 		}
 
-		holders.subList(0, lost).forEach(g -> fleet.wipe(g.getId()));
+		holders.subList(0, lied.lost()).forEach(g -> fleet.wipe(g.getId()));
 
 		for (int epoch = 0; epoch < 80 * parameters.window()
 			&& fleet.distinctIndicesOf(groupId, parameters.window()) < layout.guaranteedFragments(); epoch++) {
@@ -269,11 +292,8 @@ public class GroupRepairerTest {
 	}
 
 	@Property(tries = 50)
-	public void ignoresClaimsOutsideTheGroup(@ForAll("parametersWithoutExtras") StorageSpork.SporkData parameters,
-		@ForAll long seed) {
-
-		/* A liar never counts as a free target, so the rebuilt fragments need room elsewhere in the window */
-		Assume.that(triggerOf(parameters) <= parameters.getPlacementSlack());
+	public void ignoresClaimsOutsideTheGroup(
+		@ForAll("parametersWithRoomForTheRebuilt") StorageSpork.SporkData parameters, @ForAll long seed) {
 
 		final Random random = new Random(seed);
 		final StorageFleet fleet = new StorageFleet(parameters, parameters.window() + 4);
@@ -600,9 +620,7 @@ public class GroupRepairerTest {
 	/* A copy the window already serves only goes, rather than taking up a free member as a duplicate */
 	@Property(tries = 30)
 	public void dropsCopiesOutsideTheWindowWithoutFillingTheSlack(
-		@ForAll("parameters") StorageSpork.SporkData parameters, @ForAll long seed) {
-
-		Assume.that(parameters.getPlacementSlack() > 0);
+		@ForAll("parametersWithSlack") StorageSpork.SporkData parameters, @ForAll long seed) {
 
 		final Random random = new Random(seed);
 		final Scene scene = Scene.of(parameters, random, 1);
@@ -634,9 +652,7 @@ public class GroupRepairerTest {
 	/* A target that stores the copy but serves another seal at its index has not taken it over */
 	@Property(tries = 30)
 	public void keepsCopiesOutsideTheWindowThatTargetsServeOfAnotherSeal(
-		@ForAll("parameters") StorageSpork.SporkData parameters, @ForAll long seed) {
-
-		Assume.that(parameters.getPlacementSlack() > 0);
+		@ForAll("parametersWithSlack") StorageSpork.SporkData parameters, @ForAll long seed) {
 
 		final Random random = new Random(seed);
 		final Scene scene = Scene.of(parameters, random, 1);
