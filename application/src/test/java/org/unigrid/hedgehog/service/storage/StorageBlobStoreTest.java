@@ -123,6 +123,35 @@ public class StorageBlobStoreTest {
 		assertThat(output.toByteArray(), equalTo(Arrays.copyOfRange(file, offset, offset + length)));
 	}
 
+	/* An empty range needs no part of the blob, wherever it begins. The first stripe is read as the blob is opened. */
+	@Property(tries = 20)
+	public void readsAnEmptyRangeThoughTheRestOfTheBlobIsLost(
+		@ForAll("scenarios") final Tuple2<StorageSpork.SporkData, byte[]> scenario, @ForAll final long seed)
+		throws Exception {
+
+		final byte[] file = scenario.get2();
+		final StorageFleet fleet = fleet(scenario.get1());
+		final BlobStore store = store(fleet, seed);
+		final BlobId id = store(store, file);
+		final FingerprintKeys keys = new FingerprintKeys(Fingerprint.parse(id.value()));
+		final StorageLayout layout = StorageLayout.of(scenario.get1().layout(), file.length);
+
+		for (int stripe = 1; stripe < layout.stripes(); stripe++) {
+			for (int index = 0; index < layout.dataChunksIn(stripe) + layout.parityChunksIn(stripe); index++) {
+				fleet.forget(new GroupKey(keys.chunkSeed(stripe, index)).groupId());
+			}
+		}
+
+		final Blob blob = store.open(id);
+		final ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+		for (int offset = 0; offset <= file.length; offset++) {
+			blob.writeTo(output, offset, 0);
+		}
+
+		assertThat(output.size(), equalTo(0));
+	}
+
 	@Property(tries = 10)
 	public void refusesARangeOutsideTheBlob(@ForAll("scenarios") final Tuple2<StorageSpork.SporkData, byte[]> scenario,
 		@ForAll final long seed) throws Exception {

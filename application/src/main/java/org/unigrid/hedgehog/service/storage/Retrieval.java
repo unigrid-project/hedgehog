@@ -113,11 +113,15 @@ public final class Retrieval {
 		writeTo(output, 0, size());
 	}
 
-	/* Recovers only the stripes that the range touches */
+	/* Recovers only the stripes that the range touches, which an empty one does not do wherever it begins */
 	public void writeTo(final OutputStream output, final long offset, final long length)
 		throws IOException, StorageException {
 
 		Objects.checkFromIndexSize(offset, length, size());
+
+		if (length == 0) {
+			return;
+		}
 
 		final ChunkCipher cipher = ChunkCipher.forChunks(keys);
 		final long end = offset + length;
