@@ -37,7 +37,6 @@ import net.jqwik.api.statistics.Statistics;
 import org.unigrid.hedgehog.proxy.Padding;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 
@@ -283,7 +282,7 @@ final class ChainModel {
 	}
 
 	/* The entry and all that waited right behind it, link by link. What waited for the same places without linking is
-	   lost, and all of it once the feed ended. */
+	   lost, and all of it once the feed ended. Only what waited comes in without room for it. */
 	private List<Entry> take(Entry entry) {
 		final WriterId writer = writer(entry);
 		final List<Entry> taken = new ArrayList<>();
@@ -296,36 +295,34 @@ final class ChainModel {
 
 			taken.add(next);
 			heads.put(writer, head(next));
+			kept = squeezed(Stream.concat(kept.stream(), Stream.of(next)).sorted(ORDER).toList());
 		}
-
-		dropStrays(writer);
-		squeeze(taken);
-		return taken;
-	}
-
-	/* Only what waited comes in without room for it. The oldest of the larger entries make way for it, or the oldest of
-	   all, and no more of them than it takes. */
-	private void squeeze(List<Entry> taken) {
-		final Set<Entry> left = new HashSet<>(chain.entries());
-		final List<Entry> dropped = Stream.concat(kept.stream(), taken.stream()).filter(entry -> !left.contains(entry))
-			.toList();
-
-		kept = Stream.concat(kept.stream(), taken.stream()).filter(left::contains).sorted(ORDER).toList();
 
 		if (taken.size() > 1) {
 			Statistics.collect(Event.RELEASED);
 		}
 
-		if (!dropped.isEmpty()) {
-			final int largest = dropped.stream().mapToInt(Entry::size).max().getAsInt();
+		dropStrays(writer);
+		return taken;
+	}
 
-			assertThat(taken.size(), is(greaterThan(1)));
-			dropped.forEach(entry -> assertThat(kept.stream().filter(other -> !isLarger(entry) || isLarger(other))
-				.allMatch(other -> ORDER.compare(entry, other) < 0), is(true)));
-			assertThat(ChainFixtures.largerBytes(chain) + largest > limits.capacityBytes()
-				|| bytes(kept) + largest > limits.capacityBytes() + limits.reserveBytes(), is(true));
+	/* The newest of the larger entries that fit the capacity, and of those and the smaller ones the newest that fit the
+	   capacity and the reserve */
+	private List<Entry> squeezed(List<Entry> entries) {
+		final List<Entry> larger = newest(entries.stream().filter(ChainModel::isLarger).toList(), limits.capacityBytes());
+		final List<Entry> left = newest(entries.stream().filter(entry -> !isLarger(entry) || larger.contains(entry))
+			.toList(), limits.capacityBytes() + limits.reserveBytes());
+
+		if (left.size() < entries.size()) {
 			Statistics.collect(Event.SQUEEZED);
 		}
+
+		return left;
+	}
+
+	private static List<Entry> newest(List<Entry> inOrder, long room) {
+		return IntStream.rangeClosed(0, inOrder.size()).mapToObj(from -> inOrder.subList(from, inOrder.size()))
+			.filter(entries -> bytes(entries) <= room).findFirst().orElseThrow();
 	}
 
 	private void assertAgrees() {
