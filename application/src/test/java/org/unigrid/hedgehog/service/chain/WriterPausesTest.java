@@ -19,6 +19,7 @@
 package org.unigrid.hedgehog.service.chain;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalLong;
 import java.util.concurrent.CountDownLatch;
@@ -29,10 +30,18 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.IntConsumer;
 import java.util.stream.IntStream;
 import lombok.SneakyThrows;
+import net.jqwik.api.Arbitraries;
+import net.jqwik.api.Arbitrary;
+import net.jqwik.api.Combinators;
 import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
+import net.jqwik.api.From;
 import net.jqwik.api.Property;
-import net.jqwik.api.constraints.LongRange;
+import net.jqwik.api.Provide;
+import net.jqwik.api.RandomDistribution;
+import net.jqwik.api.Tuple;
+import net.jqwik.api.constraints.IntRange;
+import net.jqwik.api.constraints.Size;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
@@ -44,40 +53,77 @@ import org.unigrid.hedgehog.proxy.chain.WriterId;
 public class WriterPausesTest {
 	private static final int BOUND = 1_024;
 	private static final int DISTINCT = 2_000;
+	private static final int A_FEW = 10;
 	private static final int THREADS = 8;
 	private static final int ROUNDS = 300;
 	private static final int TIMEOUT_SECONDS = 30;
-	private static final ChainId CHAIN = chain(0);
-	private static final WriterId WRITER = ChainFleet.writer(1);
-	private static final List<WriterId> WRITERS = IntStream.range(0, DISTINCT).mapToObj(ChainFleet::writer).toList();
+
+	/* One writer on one chain */
+	private record Pair(ChainId chainId, WriterId writer) { }
+
+	/* Each writer is on two chains, and its two pairs follow each other */
+	private static final List<Pair> PAIRS = IntStream.range(0, DISTINCT).mapToObj(number ->
+		new Pair(chain(number % 2), ChainFleet.writer(number / 2))).toList();
+
+	/* A member refuses an entry of the pair with that number, or the writer of the pair resumes */
+	private record Step(boolean isResume, int pair, long seq) {
+		private void takeOn(final WriterPauses pauses) {
+			if (isResume) {
+				pauses.resume(PAIRS.get(pair).chainId(), PAIRS.get(pair).writer());
+			} else {
+				pause(pauses, pair, seq);
+			}
+		}
+	}
+
+	/* The numbers are close together for the most part, so that a repeated refusal is lower, higher or the same */
+	private static Arbitrary<Step> steps(final Arbitrary<Integer> pairs) {
+		return Combinators.combine(Arbitraries.frequency(Tuple.of(1, true), Tuple.of(6, false)), pairs,
+			Arbitraries.frequencyOf(Tuple.of(4, Arbitraries.longs().between(0, 9)),
+				Tuple.of(1, Arbitraries.longs().greaterOrEqual(0)))).as(Step::new);
+	}
+
+	@Provide
+	public Arbitrary<Step> stepsOfAFewPairs() {
+		return steps(Arbitraries.integers().between(0, A_FEW - 1));
+	}
+
+	/* The pairs paused first, which are the next to go, and those that come when the table is full */
+	@Provide
+	public Arbitrary<List<Step>> stepsAroundTheBound() {
+		return steps(Arbitraries.frequencyOf(Tuple.of(4, Arbitraries.integers().between(0, 9)),
+			Tuple.of(1, Arbitraries.integers().between(10, BOUND - 5)),
+			Tuple.of(4, Arbitraries.integers().between(BOUND - 4, BOUND + 20)))).list().ofMinSize(1).ofMaxSize(40)
+			.withSizeDistribution(RandomDistribution.uniform());
+	}
 
 	private static ChainId chain(final int number) {
 		return new ChainId(ByteBuffer.allocate(ChainId.SIZE).putInt(number).array());
 	}
 
-	private static EntryRefused refusal(final ChainId chainId, final WriterId writer, final long seq) {
-		return EntryRefused.builder().chainId(chainId).writer(writer).seq(seq).admission(Admission.FULL).build();
-	}
-
-	private static void pause(final WriterPauses pauses, final int writer, final long seq) {
-		pauses.pause(refusal(CHAIN, WRITERS.get(writer), seq));
+	private static void pause(final WriterPauses pauses, final int pair, final long seq) {
+		pauses.pause(EntryRefused.builder().chainId(PAIRS.get(pair).chainId()).writer(PAIRS.get(pair).writer())
+			.seq(seq).admission(Admission.FULL).build());
 	}
 
 	private static void pauseEach(final WriterPauses pauses, final int from, final int to, final long seq) {
-		IntStream.range(from, to).forEach(writer -> pause(pauses, writer, seq));
+		IntStream.range(from, to).forEach(pair -> pause(pauses, pair, seq));
+	}
+
+	private static OptionalLong refusedFrom(final WriterPauses pauses, final int pair) {
+		return pauses.refusedFrom(PAIRS.get(pair).chainId(), PAIRS.get(pair).writer());
+	}
+
+	private static boolean isPaused(final WriterPauses pauses, final int pair) {
+		return pauses.isPaused(PAIRS.get(pair).chainId(), PAIRS.get(pair).writer());
 	}
 
 	private static List<Integer> held(final WriterPauses pauses) {
-		return IntStream.range(0, DISTINCT).filter(writer -> pauses.isPaused(CHAIN, WRITERS.get(writer))).boxed()
-			.toList();
+		return IntStream.range(0, DISTINCT).filter(pair -> isPaused(pauses, pair)).boxed().toList();
 	}
 
 	private static List<Integer> numbers(final int from, final int to) {
 		return IntStream.range(from, to).boxed().toList();
-	}
-
-	private static List<Integer> numbersExcept(final int from, final int to, final int skipped) {
-		return IntStream.range(from, to).filter(number -> number != skipped).boxed().toList();
 	}
 
 	@SneakyThrows
@@ -105,170 +151,66 @@ public class WriterPausesTest {
 		}
 	}
 
-	@Example
-	public void knowsNothingOfAWriterNobodyRefused() {
-		final WriterPauses pauses = new WriterPauses();
+	private static OptionalLong lowestSinceTheLastResume(final List<Step> history, final int pair) {
+		final List<Step> own = history.stream().filter(step -> step.pair() == pair).toList();
+		final int resumed = own.stream().map(Step::isResume).toList().lastIndexOf(true);
 
-		assertThat(pauses.refusedFrom(CHAIN, WRITER), is(OptionalLong.empty()));
-		assertThat(pauses.isPaused(CHAIN, WRITER), is(false));
+		return own.stream().skip(resumed + 1).mapToLong(Step::seq).min();
 	}
 
 	@Property
-	public void keepsTheLowestRefusedSequenceNumberToOfferAgainFromThere(@ForAll @LongRange(min = 0) long first,
-		@ForAll @LongRange(min = 0) long second) {
+	public void offersAgainFromTheLowestNumberRefusedSinceTheWriterLastResumedOnTheChain(
+		@ForAll @Size(min = 1, max = 200) List<@From("stepsOfAFewPairs") Step> steps) {
 
 		final WriterPauses pauses = new WriterPauses();
 
-		pauses.pause(refusal(CHAIN, WRITER, first));
-		pauses.pause(refusal(CHAIN, WRITER, second));
+		for (int taken = 1; taken <= steps.size(); taken++) {
+			steps.get(taken - 1).takeOn(pauses);
 
-		assertThat(pauses.refusedFrom(CHAIN, WRITER), equalTo(OptionalLong.of(Math.min(first, second))));
-		assertThat(pauses.isPaused(CHAIN, WRITER), is(true));
+			for (int pair = 0; pair < A_FEW; pair++) {
+				final OptionalLong lowest = lowestSinceTheLastResume(steps.subList(0, taken), pair);
+
+				assertThat(refusedFrom(pauses, pair), equalTo(lowest));
+				assertThat(isPaused(pauses, pair), is(lowest.isPresent()));
+			}
+		}
 	}
 
-	@Example
-	public void pausesEachWriterOnEachChainOnItsOwn() {
-		final WriterPauses pauses = new WriterPauses();
-		final ChainId other = chain(1);
+	/* A pause takes the last place and a repeated one keeps its own, so the pair that is first in the order goes for
+	   the one that is too many */
+	private static void follow(final List<Integer> inOrder, final Step step) {
+		if (step.isResume()) {
+			inOrder.remove(Integer.valueOf(step.pair()));
+		} else if (!inOrder.contains(step.pair())) {
+			inOrder.add(step.pair());
+		}
 
-		pauses.pause(refusal(CHAIN, WRITER, 4));
-
-		assertThat(pauses.isPaused(other, WRITER), is(false));
-		assertThat(pauses.isPaused(CHAIN, ChainFleet.writer(2)), is(false));
+		if (inOrder.size() > BOUND) {
+			inOrder.removeFirst();
+		}
 	}
 
-	@Example
-	public void resumesAWriterThatOfferedItsEntriesAgain() {
+	@Property(tries = 200)
+	public void holdsThePausesThatCameLastWhateverIsRepeatedAndResumedWhenItIsFull(
+		@ForAll @IntRange(min = BOUND - 4, max = BOUND) int paused,
+		@ForAll("stepsAroundTheBound") List<Step> steps) {
+
 		final WriterPauses pauses = new WriterPauses();
+		final List<Integer> inOrder = new ArrayList<>(numbers(0, paused));
 
-		pauses.pause(refusal(CHAIN, WRITER, 4));
-		pauses.resume(CHAIN, WRITER);
+		pauseEach(pauses, 0, paused, 5);
 
-		assertThat(pauses.isPaused(CHAIN, WRITER), is(false));
-		assertThat(pauses.refusedFrom(CHAIN, WRITER), is(OptionalLong.empty()));
-	}
+		for (final Step step : steps) {
+			step.takeOn(pauses);
+			follow(inOrder, step);
 
-	@Example
-	public void forgetsTheOldestPausesRatherThanGrowWithoutBound() {
-		final WriterPauses pauses = new WriterPauses();
-
-		IntStream.range(0, WriterPauses.MAX_PAUSES + 10).forEach(writer -> pauses.pause(refusal(CHAIN,
-			ChainFleet.writer(writer), 0)));
-
-		assertThat(pauses.isPaused(CHAIN, ChainFleet.writer(0)), is(false));
-		assertThat(pauses.isPaused(CHAIN, ChainFleet.writer(9)), is(false));
-		assertThat(pauses.isPaused(CHAIN, ChainFleet.writer(10)), is(true));
-		assertThat(pauses.isPaused(CHAIN, ChainFleet.writer(WriterPauses.MAX_PAUSES + 9)), is(true));
+			assertThat(held(pauses), equalTo(inOrder.stream().sorted().toList()));
+		}
 	}
 
 	@Example
 	public void boundsTheTableAtOneThousandAndTwentyFourPauses() {
 		assertThat(WriterPauses.MAX_PAUSES, is(BOUND));
-	}
-
-	@Example
-	public void lowersAPauseWhenALowerSequenceNumberIsRefused() {
-		final WriterPauses pauses = new WriterPauses();
-
-		pause(pauses, 0, 7);
-		pause(pauses, 0, 3);
-
-		assertThat(pauses.refusedFrom(CHAIN, WRITERS.get(0)), is(OptionalLong.of(3)));
-	}
-
-	@Example
-	public void keepsTheLowerSequenceNumberWhenAHigherOneIsRefused() {
-		final WriterPauses pauses = new WriterPauses();
-
-		pause(pauses, 0, 3);
-		pause(pauses, 0, 7);
-
-		assertThat(pauses.refusedFrom(CHAIN, WRITERS.get(0)), is(OptionalLong.of(3)));
-	}
-
-	@Example
-	public void keepsTheSequenceNumberWhenTheSameOneIsRefusedAgain() {
-		final WriterPauses pauses = new WriterPauses();
-
-		pause(pauses, 0, 3);
-		pause(pauses, 0, 3);
-
-		assertThat(pauses.refusedFrom(CHAIN, WRITERS.get(0)), is(OptionalLong.of(3)));
-	}
-
-	@Example
-	public void pausesAtTheFirstAndAtTheLastSequenceNumber() {
-		final WriterPauses pauses = new WriterPauses();
-
-		pause(pauses, 0, 0);
-		pause(pauses, 1, Long.MAX_VALUE);
-
-		assertThat(pauses.refusedFrom(CHAIN, WRITERS.get(0)), is(OptionalLong.of(0)));
-		assertThat(pauses.isPaused(CHAIN, WRITERS.get(0)), is(true));
-		assertThat(pauses.refusedFrom(CHAIN, WRITERS.get(1)), is(OptionalLong.of(Long.MAX_VALUE)));
-	}
-
-	@Example
-	public void keepsWhatIsPausedOnOtherChainsAndWritersApart() {
-		final WriterPauses pauses = new WriterPauses();
-
-		pauses.pause(refusal(CHAIN, WRITER, 4));
-		pauses.pause(refusal(chain(1), WRITER, 2));
-		pauses.pause(refusal(CHAIN, ChainFleet.writer(2), 9));
-
-		assertThat(pauses.refusedFrom(CHAIN, WRITER), is(OptionalLong.of(4)));
-		assertThat(pauses.refusedFrom(chain(1), WRITER), is(OptionalLong.of(2)));
-		assertThat(pauses.refusedFrom(CHAIN, ChainFleet.writer(2)), is(OptionalLong.of(9)));
-	}
-
-	@Example
-	public void resumesOnlyThePairItIsGiven() {
-		final WriterPauses pauses = new WriterPauses();
-
-		pauses.pause(refusal(CHAIN, WRITER, 4));
-		pauses.pause(refusal(chain(1), WRITER, 2));
-		pauses.pause(refusal(CHAIN, ChainFleet.writer(2), 9));
-
-		pauses.resume(CHAIN, WRITER);
-
-		assertThat(pauses.isPaused(CHAIN, WRITER), is(false));
-		assertThat(pauses.refusedFrom(chain(1), WRITER), is(OptionalLong.of(2)));
-		assertThat(pauses.refusedFrom(CHAIN, ChainFleet.writer(2)), is(OptionalLong.of(9)));
-	}
-
-	@Example
-	public void resumesAPairThatWasNeverPausedWithoutHarm() {
-		final WriterPauses pauses = new WriterPauses();
-
-		pauses.resume(CHAIN, WRITER);
-		pauses.pause(refusal(CHAIN, ChainFleet.writer(2), 9));
-		pauses.resume(CHAIN, WRITER);
-		pauses.resume(chain(1), ChainFleet.writer(2));
-
-		assertThat(pauses.isPaused(CHAIN, WRITER), is(false));
-		assertThat(pauses.refusedFrom(CHAIN, ChainFleet.writer(2)), is(OptionalLong.of(9)));
-	}
-
-	@Example
-	public void resumesAPairOnceAndThenKnowsNothingOfIt() {
-		final WriterPauses pauses = new WriterPauses();
-
-		pauses.pause(refusal(CHAIN, WRITER, 4));
-		pauses.resume(CHAIN, WRITER);
-		pauses.resume(CHAIN, WRITER);
-
-		assertThat(pauses.refusedFrom(CHAIN, WRITER), is(OptionalLong.empty()));
-	}
-
-	@Example
-	public void pausesFromTheSequenceNumberRefusedAfterTheLastResume() {
-		final WriterPauses pauses = new WriterPauses();
-
-		pauses.pause(refusal(CHAIN, WRITER, 4));
-		pauses.resume(CHAIN, WRITER);
-		pauses.pause(refusal(CHAIN, WRITER, 9));
-
-		assertThat(pauses.refusedFrom(CHAIN, WRITER), is(OptionalLong.of(9)));
 	}
 
 	@Example
@@ -305,72 +247,11 @@ public class WriterPausesTest {
 		pauseEach(pauses, 0, BOUND, 5);
 		pause(pauses, 0, 3);
 
-		assertThat(pauses.refusedFrom(CHAIN, WRITERS.get(0)), is(OptionalLong.of(3)));
+		assertThat(refusedFrom(pauses, 0), is(OptionalLong.of(3)));
 
 		pause(pauses, BOUND, 5);
 
 		assertThat(held(pauses), equalTo(numbers(1, BOUND + 1)));
-	}
-
-	@Example
-	public void keepsAPausedPairOnItsPlaceWhenAHigherSequenceNumberIsRefusedAgain() {
-		final WriterPauses pauses = new WriterPauses();
-
-		pauseEach(pauses, 0, BOUND, 5);
-		pause(pauses, 0, 9);
-
-		assertThat(pauses.refusedFrom(CHAIN, WRITERS.get(0)), is(OptionalLong.of(5)));
-
-		pause(pauses, BOUND, 5);
-
-		assertThat(held(pauses), equalTo(numbers(1, BOUND + 1)));
-	}
-
-	@Example
-	public void keepsAPausedPairOnItsPlaceWhenTheSameSequenceNumberIsRefusedAgain() {
-		final WriterPauses pauses = new WriterPauses();
-
-		pauseEach(pauses, 0, BOUND, 5);
-		pause(pauses, 0, 5);
-		pause(pauses, BOUND, 5);
-
-		assertThat(held(pauses), equalTo(numbers(1, BOUND + 1)));
-	}
-
-	@Example
-	public void givesThePlaceOfAResumedPairToTheNextPause() {
-		final WriterPauses pauses = new WriterPauses();
-
-		pauseEach(pauses, 0, BOUND, 0);
-		pauses.resume(CHAIN, WRITERS.get(5));
-		pause(pauses, BOUND, 0);
-
-		assertThat(held(pauses), equalTo(numbersExcept(0, BOUND + 1, 5)));
-	}
-
-	@Example
-	public void putsAPairThatPausesAgainAfterAResumeLast() {
-		final WriterPauses pauses = new WriterPauses();
-
-		pauseEach(pauses, 0, BOUND, 0);
-		pauses.resume(CHAIN, WRITERS.get(0));
-		pause(pauses, 0, 0);
-		pause(pauses, BOUND, 0);
-
-		assertThat(held(pauses), equalTo(numbersExcept(0, BOUND + 1, 1)));
-	}
-
-	@Example
-	public void countsTheChainAsPartOfThePairWhenForgettingTheOldest() {
-		final WriterPauses pauses = new WriterPauses();
-		final ChainId other = chain(1);
-
-		pauses.pause(refusal(CHAIN, WRITER, 0));
-		pauses.pause(refusal(other, WRITER, 0));
-		IntStream.range(0, BOUND - 1).forEach(writer -> pause(pauses, writer + 2, 0));
-
-		assertThat(pauses.isPaused(CHAIN, WRITER), is(false));
-		assertThat(pauses.isPaused(other, WRITER), is(true));
 	}
 
 	@Example
@@ -383,7 +264,7 @@ public class WriterPausesTest {
 
 				atOnce(threads, thread -> pause(pauses, 0, thread));
 
-				assertThat(pauses.refusedFrom(CHAIN, WRITERS.get(0)), is(OptionalLong.of(0)));
+				assertThat(refusedFrom(pauses, 0), is(OptionalLong.of(0)));
 			}
 		} finally {
 			threads.shutdownNow();
