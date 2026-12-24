@@ -553,13 +553,13 @@ public class SealedCodecTest {
 		}
 	}
 
-	@Property(tries = 5000, seed = "20251013")
+	@Property(tries = 5000)
 	public void shouldOnlyEverRefuseRandomBytesAsMalformed(@ForAll @Size(max = 64) byte[] garbage,
 		@ForAll @IntRange(min = 0, max = 80) int maxBytes) {
 		assertDecodesCanonicallyOrIsRefused(garbage, maxBytes);
 	}
 
-	@Property(tries = 5000, seed = "20251014")
+	@Property(tries = 5000)
 	public void shouldOnlyEverRefuseTamperedEncodingsAsMalformed(@ForAll("tamperedEncodings") byte[] bytes,
 		@ForAll @IntRange(min = 0, max = 400) int maxBytes) {
 		assertDecodesCanonicallyOrIsRefused(bytes, maxBytes);
