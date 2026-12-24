@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Combinators;
@@ -61,6 +62,7 @@ public class PeerLimiterTest {
 	private static final long START = 1_000_000L;
 	private static final int NEVER = Integer.MAX_VALUE;
 	private static final Rate UNLIMITED = new Rate(Integer.MAX_VALUE, Integer.MAX_VALUE);
+	private static final int MOST_PEERS = 10;
 
 	private static Map<Kind, Rate> same(Rate rate) {
 		return Arrays.stream(Kind.values()).collect(Collectors.toMap(Function.identity(), kind -> rate));
@@ -476,7 +478,7 @@ public class PeerLimiterTest {
 	}
 
 	private enum Answer {
-		GRANTED, OWN_BUCKET_EMPTY, SHARED_BUCKET_EMPTY, IGNORED
+		GRANTED, OWN_BUCKET_EMPTY, QUOTA_EMPTY, SHARED_BUCKET_EMPTY, IGNORED
 	}
 
 	/* What one peer does so many milliseconds after the call before, with the weight of a misbehaviour */
@@ -553,15 +555,22 @@ public class PeerLimiterTest {
 				return Answer.OWN_BUCKET_EMPTY;
 			}
 
-			final List<Budget> others = call.what() == What.COPY ? List.of() : List.of(bucket(quota, call.kind(), rate, 4),
-				bucket("all peers", call.kind(), policy.global().get(call.kind()), 1));
+			if (call.what() == What.ITEM) {
+				final Budget site = bucket(quota, call.kind(), rate, 4);
+				final Budget everyone = bucket("all peers", call.kind(), policy.global().get(call.kind()), 1);
 
-			if (!others.stream().allMatch(bucket -> bucket.covers(TOKEN, now))) {
-				return Answer.SHARED_BUCKET_EMPTY;
+				if (!everyone.covers(TOKEN, now)) {
+					return Answer.SHARED_BUCKET_EMPTY;
+				}
+
+				if (!site.covers(TOKEN, now)) {
+					return Answer.QUOTA_EMPTY;
+				}
+
+				Stream.of(site, everyone).forEach(bucket -> bucket.spend(TOKEN, now));
 			}
 
 			own.spend(TOKEN, now);
-			others.forEach(bucket -> bucket.spend(TOKEN, now));
 			return Answer.GRANTED;
 		}
 
@@ -589,15 +598,22 @@ public class PeerLimiterTest {
 		}
 	}
 
+	/* A rate for each kind, up to so many times a small one */
+	private static Arbitrary<Map<Kind, Rate>> rates(int times) {
+		return Arbitraries.maps(Arbitraries.of(Kind.class), Combinators.combine(
+			Arbitraries.integers().between(1, 6 * times), Arbitraries.integers().between(1, 5 * times)).as(Rate::new))
+			.ofSize(Kind.values().length);
+	}
+
+	/* What all peers share is as small as what one of them may take, or has room for the quota of a site to run out
+	   first */
 	@Provide
 	Arbitrary<Policy> tightPolicies() {
-		final Arbitrary<Rate> rates = Combinators.combine(Arbitraries.integers().between(1, 6),
-			Arbitraries.integers().between(1, 5)).as(Rate::new);
-
-		return Combinators.combine(rates, rates, Arbitraries.integers().between(1, 60),
-			Arbitraries.integers().between(0, 60), Arbitraries.of(1L, 1000L, 5000L), Arbitraries.of(250, 1000))
+		return Combinators.combine(rates(1), Arbitraries.of(1, 10).flatMap(PeerLimiterTest::rates),
+			Arbitraries.integers().between(1, 60), Arbitraries.integers().between(0, 60),
+			Arbitraries.of(1L, 1000L, 5000L), Arbitraries.of(250, 1000))
 			.as((own, global, limit, decay, penalty, cost) ->
-				new Policy(same(own), same(global), limit, decay, penalty, 12, cost));
+				new Policy(own, global, limit, decay, penalty, 2 * MOST_PEERS, cost));
 	}
 
 	/* The calls of a few peers. Most follow at once, and others after what makes a token at some rate, or ends a penalty,
@@ -608,11 +624,11 @@ public class PeerLimiterTest {
 			Tuple.of(20, Arbitraries.of(1L, 199L, 200L, 250L, 500L, 999L, 1000L, 4000L)),
 			Tuple.of(10, Arbitraries.longs().between(1, 3000)), Tuple.of(1, Arbitraries.just(Long.MAX_VALUE / 2)));
 
-		return Arbitraries.integers().between(1, 6).flatMap(peers -> Combinators.combine(waits,
+		return Arbitraries.integers().between(1, MOST_PEERS).flatMap(peers -> Combinators.combine(waits,
 			Arbitraries.integers().between(1, peers).map(peer -> "peer" + peer),
 			Arbitraries.frequency(Tuple.of(80, What.ITEM), Tuple.of(10, What.COPY),
 				Tuple.of(5, What.MISBEHAVIOUR), Tuple.of(1, What.BAN), Tuple.of(10, What.QUESTION)),
-			Arbitraries.frequency(Tuple.of(4, Kind.CONSENSUS), Tuple.of(2, Kind.STATUS), Tuple.of(1, Kind.TRANSACTION)),
+			Arbitraries.frequencyOf(Tuple.of(4, Arbitraries.just(Kind.CONSENSUS)), Tuple.of(3, Arbitraries.of(Kind.class))),
 			Arbitraries.integers().between(1, 10)).as(Call::new)
 			.list().ofMaxSize(300).withSizeDistribution(RandomDistribution.uniform()));
 	}
@@ -652,7 +668,8 @@ public class PeerLimiterTest {
 		assertThat(limiter.penalisedIds(), equalTo(rules.penaltyEnds.keySet().stream()
 			.filter(peer -> rules.isPenalised(peer, clock.get())).collect(Collectors.toSet())));
 		Statistics.coverage(coverage -> Arrays.stream(Answer.values())
-			.forEach(answer -> coverage.check(answer).percentage(share -> share > 3)));
+			.forEach(answer -> coverage.check(answer)
+				.percentage(share -> share > (answer == Answer.QUOTA_EMPTY ? 0 : 3))));
 	}
 
 	@Example
