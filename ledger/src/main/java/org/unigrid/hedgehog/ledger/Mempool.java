@@ -239,11 +239,8 @@ public final class Mempool {
 		final Map<AccountKey, ArrayDeque<Transfer>> byNonce = new HashMap<>();
 		final List<Transaction> ordered = new ArrayList<>();
 
-		pending.values().stream().filter(Transfer.class::isInstance).map(Transfer.class::cast)
-			.sorted(Comparator.comparingLong(Transfer::nonce))
-			.collect(Collectors.groupingBy(Transfer::sender))
-			.forEach((sender, transfers) ->
-				byNonce.put(sender, new ArrayDeque<>(take.apply(sender, transfers))));
+		transfersByNonce().forEach((sender, transfers) ->
+			byNonce.put(sender, new ArrayDeque<>(take.apply(sender, transfers))));
 
 		for (final Transaction waiting : pending.values()) {
 			if (ordered.size() >= max) {
@@ -259,6 +256,12 @@ public final class Mempool {
 		}
 
 		return ordered;
+	}
+
+	private Map<AccountKey, List<Transfer>> transfersByNonce() {
+		return pending.values().stream().filter(Transfer.class::isInstance).map(Transfer.class::cast)
+			.sorted(Comparator.comparingLong(Transfer::nonce))
+			.collect(Collectors.groupingBy(Transfer::sender));
 	}
 
 	public synchronized int size() {
@@ -280,7 +283,24 @@ public final class Mempool {
 	public synchronized void removeCommitted(Block block, LedgerState state) {
 		block.getTransactions().forEach(transaction -> pending.remove(slotOf(transaction)));
 		pending.values().removeIf(transaction -> stale(transaction, state));
+		transfersByNonce().forEach((sender, transfers) -> dropUncovered(transfers, state.balanceOf(sender)));
 		heartbeats.clear();
+	}
+
+	/* The block may hold a transfer of the sender that never waited here, and leave too little for all that does. Taken
+	   from the next nonce on, each stays that the balance covers together with those that stay before it. */
+	private void dropUncovered(List<Transfer> byNonce, long balance) {
+		long left = balance;
+
+		for (final Transfer transfer : byNonce) {
+			final long cost = transfer.amount() + transfer.fee();
+
+			if (cost <= left) {
+				left -= cost;
+			} else {
+				pending.remove(slotOf(transfer));
+			}
+		}
 	}
 
 	/* A queued transfer stays while it is still good for a later turn; the others must be good now */

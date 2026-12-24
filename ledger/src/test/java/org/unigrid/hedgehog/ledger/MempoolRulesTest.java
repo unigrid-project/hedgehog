@@ -22,10 +22,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -143,11 +141,6 @@ public class MempoolRulesTest {
 		private final Mempool mempool;
 		private final int places;
 
-		/* The senders of whom a block took a transfer that did not wait here, while others of theirs do. What waits was
-		   covered together with what waited beside it and not with what was spent instead, so the balance may cover
-		   each of these transfers and no longer all of them. */
-		private final Set<AccountKey> spentElsewhere = new HashSet<>();
-
 		private Story(int places) {
 			this.places = places;
 			this.mempool = new Mempool(places);
@@ -159,8 +152,6 @@ public class MempoolRulesTest {
 				case Commit commit -> commit(commit);
 				case DropVotes drop -> dropVotesBefore(state.round() + drop.roundsAhead());
 			}
-
-			spentElsewhere.removeIf(sender -> transfersOf(sender, waiting).isEmpty());
 		}
 
 		/* A pool with room takes all that is good. A full one may refuse that, or drop one transfer for it. */
@@ -216,14 +207,25 @@ public class MempoolRulesTest {
 
 			final Block block = block(state, SEEDS, state.validators().size(), time, taken);
 
-			taken.stream().filter(transaction -> !waiting.contains(transaction)).filter(Transfer.class::isInstance)
-				.forEach(transfer -> spentElsewhere.add(((Transfer) transfer).sender()));
 			state.apply(block);
 			mempool.removeCommitted(block, state);
+			waiting.removeIf(held -> !isStillGood(held));
+			ACCOUNTS.forEach(this::dropWhatIsNotCovered);
+		}
 
-			/* Of a sender who spent elsewhere the pool may drop more than what the balance does not cover alone */
-			waiting.removeIf(held -> !isStillGood(held) || held instanceof Transfer transfer
-				&& spentElsewhere.contains(transfer.sender()) && !mempool.holds(held));
+		/* A block may take a transfer that did not wait here, and leave too little for all that does. In the order
+		   of the nonces each stays that the balance covers with those that stay before it. */
+		private void dropWhatIsNotCovered(AccountKey sender) {
+			final List<Transfer> kept = new ArrayList<>();
+
+			for (final Transfer held : transfersOf(sender, waiting).stream()
+				.sorted(Comparator.comparingLong(Transfer::nonce)).toList()) {
+				if (cost(Stream.concat(kept.stream(), Stream.of(held))) <= state.balanceOf(sender)) {
+					kept.add(held);
+				} else {
+					waiting.remove(held);
+				}
+			}
 		}
 
 		private boolean isStillGood(Transaction held) {
@@ -275,10 +277,8 @@ public class MempoolRulesTest {
 			assertThat(transfersOf(sender, all), equalTo(held));
 			assertThat(transfersOf(sender, proposable), equalTo(run));
 
-			if (!spentElsewhere.contains(sender)) {
-				assertThat(transfersOf(sender, applicable), equalTo(run));
-				assertThat(cost(held.stream()), lessThanOrEqualTo(state.balanceOf(sender)));
-			}
+			assertThat(transfersOf(sender, applicable), equalTo(run));
+			assertThat(cost(held.stream()), lessThanOrEqualTo(state.balanceOf(sender)));
 		}
 	}
 

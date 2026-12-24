@@ -301,6 +301,44 @@ public class MempoolTransferTest {
 		assertThat(mempool.size(), equalTo(0));
 	}
 
+	/* A block took a transfer of the sender that never waited here, and what is left covers each that waits, not both */
+	@Example
+	public void shouldProposeOnlyWhatABlockCanTakeAfterTheSenderSpentElsewhere() {
+		final LedgerState state = funded();
+		final Mempool mempool = new Mempool();
+		final Transfer covered = send(state, 1, 450, 0, 1);
+		final Transfer smaller = send(state, 1, 50, 0, 3);
+
+		mempool.admit(covered, state);
+		mempool.admit(send(state, 1, 450, 0, 2), state);
+		mempool.admit(smaller, state);
+
+		final Block block = soloBlock(state, send(state, 1, 500, 0, 0));
+
+		state.apply(block);
+		mempool.removeCommitted(block, state);
+
+		assertThat(mempool.proposable(10, state), equalTo(List.of(covered)));
+		assertThat(mempool.peek(10), equalTo(List.of(covered, smaller)));
+	}
+
+	/* Nothing of the sender can go in a block before the missing nonce, so that one must not be refused for good */
+	@Example
+	public void shouldTakeTheMissingNonceThatTheBalanceCoversAfterTheSenderSpentElsewhere() {
+		final LedgerState state = funded();
+		final Mempool mempool = new Mempool();
+
+		mempool.admit(send(state, 1, 300, 0, 2), state);
+		mempool.admit(send(state, 1, 300, 0, 3), state);
+
+		final Block block = soloBlock(state, send(state, 1, 500, 0, 0));
+
+		state.apply(block);
+		mempool.removeCommitted(block, state);
+
+		assertThat(mempool.admit(send(state, 1, 1, 0, 1), state).isEmpty(), is(true));
+	}
+
 	@Example
 	public void shouldDropAQueuedTransferWhoseNonceAnotherTransferUsedUp() {
 		final LedgerState state = funded();
