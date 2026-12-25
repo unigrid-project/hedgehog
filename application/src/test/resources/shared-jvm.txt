@@ -100,7 +100,6 @@ org/unigrid/hedgehog/model/storage/erasure/ReedSolomonTest.java
 org/unigrid/hedgehog/model/storage/placement/PlacementTest.java
 org/unigrid/hedgehog/model/storage/placement/TopologyGridnodeDirectoryTest.java
 org/unigrid/hedgehog/model/storage/store/FragmentStoreTest.java
-org/unigrid/hedgehog/model/util/ApplicationLogLevelTest.java
 org/unigrid/hedgehog/model/util/ExceptionUtilTest.java
 org/unigrid/hedgehog/model/util/ReflectionTest.java
 org/unigrid/hedgehog/model/util/TerminalTextTest.java

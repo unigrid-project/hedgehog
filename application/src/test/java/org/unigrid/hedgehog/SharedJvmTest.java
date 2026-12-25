@@ -34,7 +34,8 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.not;
 
 /* The classes of shared-jvm.txt run after each other in one JVM. A fake outlives the class that installs it, so one of
-   them with a fake could fail the next class, or let it pass where it should fail. */
+   them with a fake could fail the next class, or let it pass where it should fail. The log level of the application
+   outlives it as well, and the next class may look for a warning that is no longer logged. */
 public class SharedJvmTest {
 	private static List<String> listed() throws IOException {
 		try (var list = SharedJvmTest.class.getResourceAsStream("/shared-jvm.txt")) {
@@ -63,11 +64,11 @@ public class SharedJvmTest {
 
 	/* Neither the class nor any helper that it uses, however far down */
 	@Example
-	public void shouldListNoClassThatInstallsAFake() throws Exception {
+	public void shouldListNoClassThatInstallsAFakeOrSetsTheLogLevel() throws Exception {
 		final List<String> listed = listed();
 
 		noClasses().that(describe("share a JVM", type -> listed.contains(type.getName())))
-			.should().transitivelyDependOnClassesThat().resideInAPackage("mockit..")
+			.should().transitivelyDependOnClassesThat().haveNameMatching("mockit\\..*|.*\\.ApplicationLogLevel")
 			.check(tests());
 	}
 }
