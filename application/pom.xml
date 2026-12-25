@@ -63,6 +63,36 @@
 				</dependency>
 			</dependencies>
 		</profile>
+		<!-- The classes of shared-jvm.txt share a JVM and every other class has one of its own. A run of the classes that
+		     -Dtest names would run each of them in both executions, so there the split is off. -->
+		<profile>
+			<id>shared-jvm</id>
+			<activation><property><name>!test</name></property></activation>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-surefire-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>default-test</id>
+								<configuration>
+									<excludesFile>${project.basedir}/src/test/resources/shared-jvm.txt</excludesFile>
+								</configuration>
+							</execution>
+							<execution>
+								<id>shared-jvm</id>
+								<goals><goal>test</goal></goals>
+								<configuration>
+									<includesFile>${project.basedir}/src/test/resources/shared-jvm.txt</includesFile>
+									<reuseForks>true</reuseForks>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
 	</profiles>
 	<dependencies>
 		<dependency>
